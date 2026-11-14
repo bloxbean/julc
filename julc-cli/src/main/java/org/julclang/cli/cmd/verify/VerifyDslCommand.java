@@ -1,5 +1,6 @@
 package org.julclang.cli.cmd.verify;
 
+import org.julclang.compiler.OptimizationLevel;
 import org.julclang.verification.ComposedDslProperty;
 import org.julclang.verification.dsl.ComposedDslPromotion;
 import org.julclang.verification.dsl.ir.DslPropertySet;
@@ -46,6 +47,9 @@ public final class VerifyDslCommand implements Callable<Integer> {
     private int workerTimeoutSeconds;
     @Option(names = "--force")
     private boolean force;
+    @Option(names = "--optimization", defaultValue = OptimizationLevel.DEFAULT_SELECTOR,
+            description = VerificationBuild.OPTION_DESCRIPTION)
+    private String optimizationSelection;
 
     @Override
     public Integer call() {
@@ -53,7 +57,9 @@ public final class VerifyDslCommand implements Callable<Integer> {
             if (workerTimeoutSeconds <= 0) {
                 throw new IllegalArgumentException("Worker timeout must be positive");
             }
-            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor);
+            var build = VerificationBuild.forSelection(optimizationSelection);
+            build.warnIfSlowForBlaster(System.out);
+            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor, build);
             var progress = VerificationProgress.console(System.out);
             progress.heading("Preparing typed DSL verification for " + validator + " ...");
             Path worker = loaded.project().resolve("build/verification-dsl-worker")
