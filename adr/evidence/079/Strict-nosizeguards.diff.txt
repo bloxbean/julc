@@ -1,14 +1,30 @@
-125c125
+87c87
+<   static Term cse(Term t) { for (int lap = 0; lap < 64; lap++) { var occ = new LinkedHashMap<Term, Integer>(); closed(t, occ); Term best = null; int bestSize = size(t); Term bestT = null;
+---
+>   static Term cse(Term t) { for (int lap = 0; lap < 6; lap++) { var occ = new LinkedHashMap<Term, Integer>(); closed(t, occ); Term best = null; int bestSize = size(t); Term bestT = null;
+90c90
+<       for (Term c : cands) { if (occ.get(c) * (bits(c) - 12) <= bits(c) + 8 || tried++ > 6) break; Term r = Term.apply(Term.lam("s", repl(t, c, 1)), c); int s = size(r); if (s < bestSize) { bestSize = s; bestT = r; best = c; break; } }
+---
+>       for (Term c : cands) { if (tried++ > 6) break; Term r = Term.apply(Term.lam("s", repl(t, c, 1)), c); int s = size(r); if (bestT == null) { bestSize = s; bestT = r; best = c; break; } }
+97c97
+<     if (f == 0 && !(t instanceof Term.Builtin) && !(t instanceof Term.Error) && shareable(t) && bits(t) > 14) o.merge(norm(t), 1, Integer::sum); return f; }
+---
+>     if (f == 0 && !(t instanceof Term.Builtin) && !(t instanceof Term.Error) && shareable(t) && !(t instanceof Term.Const c0 && bits(c0) <= 14)) o.merge(norm(t), 1, Integer::sum); return f; }
+126c126
 <       if (u != null && !reads(u, bound)) { int b = ubits(u); if (o >= 2 && (o - 1) * b > 8 + 12 * o) { int id = ++next; N val = copy(u, new HashMap<>()); hN++; changed = true; N body = repK(n, k, id); return new N('a', 0, null, new N('l', id, null, passH(body, true)), val); } } } }
 ---
 >       if (u != null && !reads(u, bound)) { int b = ubits(u); if (o >= 2) { int id = ++next; N val = copy(u, new HashMap<>()); hN++; changed = true; N body = repK(n, k, id); return new N('a', 0, null, new N('l', id, null, passH(body, true)), val); } } } }
-138,139c138,139
+140,141c140,141
 <     if (passes.contains("H")) { N n = named(t); alias.clear(); aliasForces.clear(); aliases(n); Term h = simplify(term(passH(n, true)), passes); if (size(h) < size(t)) t = h; }
 <     if (passes.contains("F")) { Term f = cse(fold(t)); if (size(f) < size(t)) t = f; }
 ---
 >     if (passes.contains("H")) { N n = named(t); alias.clear(); aliasForces.clear(); aliases(n); Term h = simplify(term(passH(n, true)), passes); t = h; }
 >     if (passes.contains("F")) { Term f = cse(fold(t)); t = f; }
 154c154
+<     if (u instanceof Term.Apply(Term.Builtin(var fn), Term.Const(Constant.UnitConst _))) { if (fn == DefaultFun.MkNilData) return Term.const_(new Constant.ListConst(DefaultUni.DATA, List.of())); }
+---
+>     if (u instanceof Term.Apply(Term.Builtin(var fn), Term.Const(Constant.UnitConst _))) { if (fn == DefaultFun.MkNilPairData) return Term.const_(new Constant.ListConst(DefaultUni.pairOf(DefaultUni.DATA, DefaultUni.DATA), List.of())); if (fn == DefaultFun.MkNilData) return Term.const_(new Constant.ListConst(DefaultUni.DATA, List.of())); }
+156c156
 <       Term k = Term.const_(Constant.data(new PlutusData.ConstrData(tag.intValue(), vs.stream().map(v -> ((Constant.DataConst) v).value()).toList()))); if (bits(k) <= bits(u)) return k; }
 ---
 >       Term k = Term.const_(Constant.data(new PlutusData.ConstrData(tag.intValue(), vs.stream().map(v -> ((Constant.DataConst) v).value()).toList()))); return k; }

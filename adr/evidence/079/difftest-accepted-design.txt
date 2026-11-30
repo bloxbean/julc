@@ -1,4 +1,4 @@
-# :julc-difftest:test, D3, D5, D6, D7 and D9 at PV11_SAFE and above, b782bf4c
+# :julc-difftest:test, D3, D5, D6, D7 and D9 at PV11_SAFE and above, b782bf4c (rerun on r4's prototypes: the same result)
 Adr068SwitchCorpusOnJavacTest > everyProgramKeepsItsFrozenAnswer() FAILED
 2270 tests completed, 1 failed, 5 skipped
 > Task :julc-difftest:test FAILED

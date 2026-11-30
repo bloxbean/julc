@@ -65,3 +65,26 @@ reviewer ran their own probes and wider fuzzers; the claims reviewer's found no 
 | CX38, CX39, CX40, CX41, CX42 | Frozen-test instructions; I6's unit; prototype wider than the text; I11; CBOR | V9, D1; I6; prototype fixed and re-measured; I11, V7; Compatibility |
 | FB16, FB17, FB18, FB19 | Aliases; force/delay; `constrData` reason; tags in V2 | Definitions; D6; D9; V2 |
 | CL33 to CL35, CL37 to CL40 | Evidence narrower or wider than said | Prototype, fuzzers and text aligned; `sizes.tsv` has the missing columns |
+
+## r3 (`bbc4fe7d`, PR #357), same reviewers
+
+FB and CL: **approve** (no open P0 or P1). CX: **changes requested**.
+
+| Finding | What | r4 |
+|---|---|---|
+| CX43 [P0] | D6 can make an undecodable script decodable | Reproduced (fuzz, directed). Eligible program: the encoding must decode, under limits, to the same term |
+| CX44 [P1] | D3 can end O17's sharing in another handler's loop | I5: the sharing of `PV11_SAFE` is kept. Codex's run |
+| CX45 [P1], CL41, FB20 | I6's fork is after one D3 transformation, and misses routes | I6 |
+| CX46 [P1] | Constants equal as FLAT bytes, unequal in the VM | Reproduced. Eligible program; mutant |
+| CX47 [P1], FB21 | Composition can exceed M5's budget gate | M6, one cost gate |
+| CX48 [P1] | The result oracle cannot tell some results apart | Fixed, with a self-test; I1 |
+| CX49 | Scalus prints terms in messages | I4 |
+| CX50 | The D3 prototype leaks its mode into shared checks | Fixed. The corpus total and the boundary fuzz are unchanged |
+| CX51, FB22, CL43 | D5c's counts; the unused walk | D5: five walks. Fixed in the prototype |
+| CX52 | Size conditions left in the fuzzed copy | Removed; rerun |
+| CX53 | Decompiler expansion | D9 |
+| CX54 | Q3's subset | Q3 |
+| FB18 | `constrData`'s reason | V11 checks every limit the rules rely on |
+| CL42, CL44 | Counts, labels | Corrected |
+
+CX25 (a budget that fits exactly) stays the maintainer's Q3. CX23's classification stays M0's.

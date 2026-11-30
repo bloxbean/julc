@@ -14,23 +14,26 @@ M=[('D7: no scope guard','if (u != null && !reads(u, bound))','if (u != null)','
 ('D6: one-branch case fused',"if (n.k == 'C' && n.c.length == 3) { N s","if (n.k == 'C' && n.c.length == 2 && kb(n.c[0]) != null) { changed = true; return n.c[1]; } if (n.k == 'C' && n.c.length == 3) { N s",'D'),
 ('D5b: x need not lead',"&& leads(n.c[0].c[0], n.c[0].id) == 1",'','AB'),
 ('D5b: x may lead under a delay',"case 'l': case 'd': case 'c': case 'b': return 0;","case 'd': return leads(n.c[0], id); case 'l': case 'c': case 'b': return 0;",'AB'),
-('D5b: stale use counts','if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passC(n, u); }\n      if (passes.contains("B")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passB(n, u); }','if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passC(n, u); n = passB(n, u); }','AB'),
+('D5b: stale use counts','count(n, u); VARS = vars; n = passC(n, u); }','count(n, u); VARS = vars; n = passC(n, u); if (!vars && passes.contains("B")) ; else if (passes.contains("B")) n = passB(n, u); }','AB'),
+('not eligible: undecodable artifact','if (!eligible(t)) return t;','','D'),
+('not eligible: constants that do not round-trip','if (!eligible(t)) return t;','','H'),
 ('D5: an unused computation is dropped','if (k == 0 && partial(v))','if (k == 0)','AB'),
 ('D5a: any value, any use','"ld".indexOf(n.c[1].k) >= 0 && u.getOrDefault(n.c[0].id, 0) == 1','u.getOrDefault(n.c[0].id, 0) == 1','AB'),
 ('D5: a branch taken as unconditional',"default: { int r = leads(n.c[0], id); return r != 0 ? r : -1; } }","default: { for (N q : n.c) { int r = leads(q, id); if (r != 0) return r; } return -1; } }",'AB'),
 ('D9: saturated application shared','if (t instanceof Term.Const || t instanceof Term.Lam','if (t instanceof Term.Apply && !(t instanceof Term.Apply(Term.Lam _, var _))) return true; if (t instanceof Term.Const || t instanceof Term.Lam','F'),
 ('D9: over-forced builtin shared','s.forces() == BuiltinSemantics.find(s.fun()).typeArity(); }','true; }','F'),
 ('D9: any tag folded','tag.signum() >= 0 && tag.bitLength() <= 31','true','F'),
-('D9: list elements not checked','vs.stream().allMatch(v -> v instanceof Constant.DataConst)','true','F'),
+('D9: list elements not checked, and no eligibility','if (!eligible(t)) return t;','','F'),
 ('D9: error shared as a value','t instanceof Term.Delay) return true; if','t instanceof Term.Delay || t instanceof Term.Case) return true; if','F'),
 ('conversion: 32-bit tags','.tag(c.tag());','.tag((int) c.tag());','D')]
 import sys
 for name,a,b,p in [x for x in M if len(sys.argv)<2 or any(k in x[0] for k in sys.argv[1:])]:
     assert base.count(a)>=1,(name,base.count(a))
     s=base.replace(a,b)
+    if 'list elements' in name: s=s.replace('vs.stream().allMatch(v -> v instanceof Constant.DataConst)','true')
     if 'firstAny' in b: s=s.replace('N u = lead(n, k);','N u = find(n, k);').replace('  static int hN = 0;',"  static String firstAny(N n) { String k = key(n); if (k != null && k.startsWith(\"[\")) return k; for (N c : n.c) { if (n.k == 'l') return null; String q = firstAny(c); if (q != null) return q; } return null; }\n  static int hN = 0;",1)
     shutil.rmtree('mz',ignore_errors=True); os.makedirs('mz/src'); open('mz/src/Strict.java','w').write(s); open('mz/src/Fuzz.java','w').write(fuzz)
     r=subprocess.run([J+'javac','-nowarn','-proc:none','-d','mz/classes','-cp',cp,'mz/src/Strict.java','mz/src/Fuzz.java'],capture_output=True,text=True)
     if r.returncode: print(name,'DOES NOT COMPILE',r.stderr[:300]); continue
-    try: r=subprocess.run([J+'java','-Dproto.L=true','-cp','mz/classes:'+cp,'org.julclang.compiler.uplc.Fuzz','20000','7000000',p],capture_output=True,text=True,timeout=200); out=[l for l in r.stdout.splitlines() if l.startswith('programs')]; print(f'{name:52s} {out}',flush=True)
+    try: r=subprocess.run([J+'java','-Dproto.L=true','-cp','mz/classes:'+cp,'org.julclang.compiler.uplc.Fuzz','12000','7000000',p],capture_output=True,text=True,timeout=260); out=[l for l in r.stdout.splitlines() if l.startswith('programs')]; print(f'{name:52s} {out}',flush=True)
     except subprocess.TimeoutExpired: print(name,'TIMEOUT (does not terminate)',flush=True)

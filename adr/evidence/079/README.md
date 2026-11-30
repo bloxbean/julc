@@ -48,7 +48,7 @@ java -cp "classes:$ALL_CP" org.julclang.compiler.uplc.Corpus out corpus
 java -Dproto.G=true -cp "patched:classes:$ALL_CP" org.julclang.compiler.uplc.Corpus2 out/p4G corpus
 java -Dproto.L=true -cp "classes:$JULC_TEST_CP" org.julclang.compiler.uplc.Strict out/p4G A,AB,ABD,ABDH,ABDHF out/strictG
 java -cp "classes:$JULC_TEST_CP" org.julclang.compiler.size.Scen out/strictG/ABDHF/counter.PlainCounter.flat
-java -Dproto.L=true -cp "nosizeguards:$JULC_TEST_CP" org.julclang.compiler.uplc.Fuzz 60000 5000000 ABDHF   # Strict with its size tests removed (Strict-nosizeguards.diff.txt)
+java -Dproto.L=true -cp "nosizeguards:$JULC_TEST_CP" org.julclang.compiler.uplc.Fuzz 40000 7000000 ABDHF   # Strict with its size tests removed (Strict-nosizeguards.diff.txt)
 java [-Dproto.G=true] -cp "patched:classes:$JULC_TEST_CP" org.julclang.compiler.uplc.BFuzz 9000 24 177
 ```
 

@@ -1,6 +1,20 @@
 --- a/StrictBoundaryGenerator.java
 +++ b/StrictBoundaryGenerator.java
-@@ -71,7 +71,7 @@
+@@ -49,11 +49,13 @@
+ 
+     /** A Bool term that validates {@code data} as {@code type} through the shared dispatcher. */
+     public PirTerm checkShared(PirTerm data, PirType type) {
++        G = false;
+         return applyCheck(register(type), data);
+     }
+ 
+     /** {@code body} under the shared dispatcher, or {@code body} itself if nothing was checked. */
+     public PirTerm bindShared(PirTerm body) {
++        G = false;
+         return typeIds.isEmpty() ? body : withDispatcher(body);
+     }
+ 
+@@ -71,7 +73,7 @@
      /** Build a Bool term which eagerly validates {@code data} as {@code rootType}. */
      public PirTerm check(PirTerm data, PirType rootType) {
          typeIds.clear();
@@ -9,7 +23,7 @@
          return withDispatcher(applyCheck(rootId, data));
      }
  
-@@ -83,7 +83,7 @@
+@@ -83,7 +85,7 @@
      public PirTerm checkPrepared(PirTerm data, PirTerm decoded, PirType rootType) {
          typeIds.clear();
          PirType type = resolveNamed(rootType);
@@ -18,7 +32,7 @@
          PirTerm rootCheck = switch (type) {
              case PirType.IntegerType _ ->
                      builtin2(DefaultFun.EqualsInteger, decoded, decoded);
-@@ -114,7 +114,7 @@
+@@ -114,7 +116,7 @@
              throw new IllegalArgumentException("Record boundary field count does not match its type");
          }
          typeIds.clear();
@@ -27,7 +41,7 @@
          var tag = builtin1(DefaultFun.FstPair, pair);
          PirTerm fieldsValid = builtin1(DefaultFun.NullList, remainingFields);
          for (int i = rawFields.size() - 1; i >= 0; i--) {
-@@ -125,6 +125,18 @@
+@@ -125,6 +127,18 @@
      }
  
      private PirTerm withDispatcher(PirTerm rootCheck) {
@@ -46,7 +60,7 @@
  
          var idVar = new PirTerm.Var("#__boundary-type", INTEGER);
          var dataVar = new PirTerm.Var("#__boundary-data", DATA);
-@@ -212,6 +224,7 @@
+@@ -212,6 +226,7 @@
          var fields = builtin1(DefaultFun.SndPair, pair);
          var empty = builtin1(DefaultFun.NullList, fields);
          var validTag = or(equalsInteger(tag, 0), equalsInteger(tag, 1));
@@ -54,7 +68,7 @@
          return new PirTerm.Let(pairName, builtin1(DefaultFun.UnConstrData, data),
                  and(validTag, empty));
      }
-@@ -221,12 +234,14 @@
+@@ -221,12 +236,14 @@
          var pair = new PirTerm.Var(pairName, CONSTRUCTOR_PAIR);
          var tag = builtin1(DefaultFun.FstPair, pair);
          var fields = builtin1(DefaultFun.SndPair, pair);
@@ -69,7 +83,7 @@
      private PirTerm checkSum(PirTerm data, PirType.SumType sum) {
          var pairName = "#__sum-pair";
          var pair = new PirTerm.Var(pairName, CONSTRUCTOR_PAIR);
-@@ -234,6 +249,12 @@
+@@ -234,6 +251,12 @@
          var fields = builtin1(DefaultFun.SndPair, pair);
          PirTerm alternatives = bool(false);
          var constructors = sum.constructors();
@@ -82,7 +96,7 @@
          for (int i = constructors.size() - 1; i >= 0; i--) {
              var constructor = constructors.get(i);
              var branch = and(equalsInteger(tag, constructor.tag()),
-@@ -257,6 +278,13 @@
+@@ -257,6 +280,13 @@
          if (index == expected.size()) {
              return builtin1(DefaultFun.NullList, fields);
          }
@@ -96,7 +110,7 @@
          String headName = "#__field-" + index;
          String tailName = "#__fields-" + (index + 1);
          var head = new PirTerm.Var(headName, DATA);
-@@ -319,6 +347,7 @@
+@@ -319,6 +349,7 @@
  
      private PirTerm forceInteger(PirTerm data) {
          String name = "#__integer";
@@ -104,7 +118,7 @@
          var value = new PirTerm.Var(name, INTEGER);
          return new PirTerm.Let(name, builtin1(DefaultFun.UnIData, data),
                  builtin2(DefaultFun.EqualsInteger, value, value));
-@@ -340,6 +369,8 @@
+@@ -340,6 +371,8 @@
      }
  
      private PirTerm applyCheck(int typeId, PirTerm data) {
@@ -113,7 +127,7 @@
          var checkerType = new PirType.FunType(INTEGER,
                  new PirType.FunType(DATA, BOOL));
          return new PirTerm.App(
-@@ -347,6 +378,20 @@
+@@ -347,6 +380,20 @@
                  data);
      }
  
