@@ -72,7 +72,7 @@ FB and CL: **approve** (no open P0 or P1). CX: **changes requested**.
 
 | Finding | What | r4 |
 |---|---|---|
-| CX43 [P0] | D6 can make an undecodable script decodable | Reproduced (fuzz, directed). Eligible program: the encoding must decode, under limits, to the same term |
+| CX43 [P0] | D6 can make an undecodable script decodable | r4 claimed it reproduced, wrongly: its prototype decoded without limits. Reproduced in r5. Eligible program: the encoding must decode, under limits, to the same term |
 | CX44 [P1] | D3 can end O17's sharing in another handler's loop | I5: the sharing of `PV11_SAFE` is kept. Codex's run |
 | CX45 [P1], CL41, FB20 | I6's fork is after one D3 transformation, and misses routes | I6 |
 | CX46 [P1] | Constants equal as FLAT bytes, unequal in the VM | Reproduced. Eligible program; mutant |
@@ -88,3 +88,16 @@ FB and CL: **approve** (no open P0 or P1). CX: **changes requested**.
 | CL42, CL44 | Counts, labels | Corrected |
 
 CX25 (a budget that fits exactly) stays the maintainer's Q3. CX23's classification stays M0's.
+
+## r4 (`c8cfdf22`), Codex
+
+**Changes requested.** CX44, CX46, CX47, CX49, CX50, CX53 and CX54 resolved; CX43, CX45, CX48, CX51 and CX52 in part.
+
+| Finding | What | r5 |
+|---|---|---|
+| CX55 [P0] | A BLS literal passes JuLC's decoder and not the ledger's | Directed test and mutant. Eligible program: an allowlist |
+| CX56 [P0] | D5 lost "and `V` is trivial" | An editing mistake of r4. Restored; directed test and mutant |
+| CX57 [P1] | D3 can make O17 share a value it did not | I5: exactly `PV11_SAFE`'s values. Codex's run |
+| CX58 [P1] | `compilePirToProgram` bypasses the optimizer | I6: exempt |
+| CX59 [P1] | The decompiler would show no parameters | D9: it refuses |
+| CX43, CX48, CX51, CX52 (rest) | Limits in the prototype, display text in the oracle, the unused walk, a size condition left | Corrected and rerun; every size unchanged |

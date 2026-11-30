@@ -1,6 +1,6 @@
 # ADR-079: Whole-program script size reduction
 
-**Status:** Proposed (2026-11-30), r4. Design only: no compiler, test or build file changes in this PR.
+**Status:** Proposed (2026-11-30), r5. Design only: no compiler, test or build file changes in this PR.
 **Date:** 2026-11-30
 **Risk class:** correctness-sensitive, **high** as a programme. Each rule states its own class.
 **Issue:** [#356](https://github.com/bloxbean/julc/issues/356)
@@ -109,8 +109,8 @@ Two unpublished drafts proposed more, and three independent reviews rejected bot
 - **Checkers in loops and shared checkers (D3).** A checked cast's checker is bound once around the program. Functions bound around each cast instead cost 278,860,066 CPU against 130,025,766 in a loop over a 33-alternative sum
   (Codex's run, not in this folder). A sum with duplicate tags, which the generic backend's public API admits, recovers from a failed first alternative, and a nested `Case` does not.
 - **Stale use counts (D5).** One walk that substitutes and reads counts taken before it can duplicate a trace.
-- **Undecodable scripts (D6).** A dead branch with a 1,025-field `constr` makes a script the ledger cannot decode. Dropping the branch made one it can. A string constant with a lone surrogate changes when it is encoded.
-- **Sharing across handlers (D3).** O17 counts repeated forced builtins over the whole script. Fewer of them in one handler's checker can end their sharing in another's loop: 101,966,828 to 105,966,828 CPU over 128 elements (Codex's run).
+- **Undecodable scripts (D6).** A dead branch with a 1,025-field `constr` makes a script the ledger cannot decode. Dropping the branch made one it can. So does dropping a branch with a BLS literal, which JuLC's decoder accepts and Plutus's does not. A string constant with a lone surrogate changes when it is encoded.
+- **Sharing across handlers (D3).** O17 counts repeated forced builtins over the whole script. Fewer of them in one handler's checker can end their sharing in another's loop: 101,966,828 to 105,966,828 CPU over 128 elements. More fixpoints in a checker can start sharing one, which every handler pays for: 474,916 to 522,916 CPU on a branch that checks nothing (both Codex's runs).
 
 ### F5. Evidence for the rules as now written
 
@@ -118,8 +118,8 @@ None of this approves an implementation. It shows that the rules' text can be te
 
 - **Differential harness** (`:julc-difftest:test`, D3, D5, D6, D7 and D9 in the compiler): 2,264 of 2,265 executed tests pass. The exception is the frozen byte table
   (`Adr068SwitchCorpusOnJavacTest`): 282 differences, at the two levels where the rules ran; the 60 that its message lists are bytes. The deep-program tests were excluded, since the prototype is quadratic. The harness runs methods, so it does not reach D3.
-- **UPLC fuzz.** 40,000 programs for each of eight rule sets, with no size condition: random, effectful, some ill-typed, with recursion, `constr` and `case`, `constrData`, pairs, strings and operand limits, and 14 reviewers' counterexamples. No difference in outcome, traces or result, where constants are compared structurally, constructors by tag and fields,
-  and functions and thunks by use, to depth 3; and no program that cannot be decoded changed. 25 mutants are all caught. Six are caught by one or two programs, in effect by the directed ones, so V5 must catch them with random ones.
+- **UPLC fuzz.** 40,000 programs for each of eight rule sets, with no size condition: random, effectful, some ill-typed, with recursion, `constr` and `case`, `constrData`, pairs, strings and operand limits, and 16 reviewers' counterexamples. No difference in outcome, traces or result, where constants are compared structurally, constructors by tag and fields,
+  and functions and thunks by use, to depth 3; and no ineligible program changed. 26 mutants are all caught. Eight are caught by one or two programs, in effect by the directed ones, so V5 must catch them with random ones.
 - **Boundary fuzz.** 184,521 pairs of a random type and a `Data` value, three quarters mutated, 112,613 of them through the two entry forms D3 changes: no difference. Nor with duplicate tags (183,555). The controls differ: r1's D3 on 3,252, r2's on 4 of the duplicate-tag pairs.
 - **Compiler suite**, on r1's prototype only: 4,933 of 5,717 tests pass. 765 failures compare frozen tables that include bytes, and say nothing either way. The other 19 are byte pins, size
   pins and structural checks by their messages. One of them, `LibraryTieOrderFixturesTest.evaluationsMatchPre21`, compares evaluations, whose results include unapplied functions; it was **not**
@@ -152,8 +152,12 @@ None of this approves an implementation. It shows that the rules' text can be te
 
 ## Definitions
 
-- **Eligible program.** The `PV11_SAFE` result is eligible if it is closed, `UplcTargetValidator` accepts it, and its FLAT encoding decodes, **under the ledger's limits**, to the same term and constants. Nothing is rewritten otherwise: a dropped branch could hide an unbound variable, an unavailable builtin, a field too many, or a constant
-  that has no encoding or another one. The output that is chosen passes the same check.
+- **Eligible program.** The `PV11_SAFE` result, when the **ledger's** deserializer accepts it. JuLC's decoder alone is not that. The result is eligible if all hold, and nothing is rewritten otherwise:
+  - it is closed, and `UplcTargetValidator` accepts it;
+  - its FLAT encoding decodes under the target's limits (32 nodes in a constant's type, 1,024 fields in a `constr`) to the same term and equal constants;
+  - every constant, at any depth and in its type too, is in an **allowlist**: integer, byte string, string, unit, Boolean, `Data`, and lists, pairs, arrays and Values of these. BLS elements are not: Plutus has no literals of them (ADR-033 D9). A type that is added to the language is not on the list until it is added here.
+
+  The output that is chosen passes the same check. M0 pins each limit and the allowlist against the Plutus source, and the node gate runs a rejected example of each.
 - **Builtin, with its forces.** `force^n (builtin b)`, or an **alias**: a variable whose binder is a `let` whose value is `force^m (builtin b)`, under further forces, which add up. Aliases are resolved by declaration. A `lam` parameter is never one. Below, "builtin" includes aliases, and `trace` stays excluded through them.
 - **Trivial term:** a variable, constant, `lam` or `delay`; a builtin forced at most its type arity; a builtin forced exactly its type arity and applied to fewer trivial arguments than its value arity; a `constr` of trivial fields. Evaluating one succeeds, with no effect.
 - **`t` leads `B`** (ADR-042's rule, on UPLC): `B` is `t`; or `B` is an application and `t` leads its function, or its function is trivial and `t` leads its argument, or `B` is `[(\y. C) A]` with `A` trivial and `t` leads
@@ -175,11 +179,12 @@ None of this approves an implementation. It shows that the rules' text can be te
   - D6 never adds a step.
   - D7 adds at most three steps each time its scope is evaluated on a path that reaches only the leading occurrence. In a loop body that is per iteration. The bound needs the value bound to be a copy of the **leading occurrence itself**.
   - D9 adds `2 + v + k(1 − v)` steps to a run that reads a value of `v` steps `k` times: at most three for each shared constant, function or thunk, once per run.
-  - D3 runs at most once per root and per run. It adds three steps for each shared non-recursive checker and a fixed number for each recursive one, and removes an id, a chain and an equality per check. It does not change another handler's cost: O17 (and O16) share in D3's program every value they share in `PV11_SAFE`'s that still occurs, whatever is left of its count. The prototype does not do this; it can cost a few bytes.
+  - D3 runs at most once per root and per run. It adds three steps for each shared non-recursive checker and a fixed number for each recursive one, and removes an id, a chain and an equality per check. It does not change another handler's cost: O17 (and O16) share in D3's program **exactly** the values they share in `PV11_SAFE`'s that still occur: none less, whatever is left of its count, and none more, since a new root binding is paid by every handler. The prototype does not do this. Codex measured both directions, and 14 bytes for the second on its example; the totals in F2 can be that much too low per program.
   - **So an accepting run can cost more** with D3, D7 or D9, and a transaction that fits the limits exactly could stop fitting. Codex's probe: a D9 that takes a script from 227 to 127 bytes takes one path from 265,177 to 313,177 CPU. D5 and D6 never raise an accepting run. Q3 asks the maintainer to accept or refuse this **before** M3, and the rules are ordered so that M1 and M2 need no answer.
 - **I6. Size, per artifact.** The compiler builds two candidates with separate contexts, reports and provenance, and returns the **complete** result whose FLAT encoding is smaller: the compact one, or `PV11_SAFE`'s on a tie or if it is not eligible. *(V8)*
   - For a validator the fork is where the entry points are still untransformed, on every route: `JavacCompilation`, before `strictEntrypoint` embeds a record root's checker; `CompilerBackend`; and `ValidatorCompiler`. A fork at the wrapper would already hold D3's record checker.
   - Everything else (`compileMethod`, library exports, `BoundaryPrograms`, functions) has no D3, and chooses in `PirBackend`, between the optimizer's result with and without the compact phase.
+  - A route whose `PV11_SAFE` result does not come from the optimizer is exempt, and gives at this level what it gives today. `JulcCompiler.compilePirToProgram` is one. M0 lists every public route and pins which of the three it is.
   - A source-map build at the level is `PV11_SAFE`'s, whole.
 - **I7. `NONE`, `BASELINE`, `PV11_SAFE`, `PV11_COSTED`** keep their bytes, budgets, reports and diagnostics, with and without source maps. The list of known levels in the unknown-level diagnostic is the one exception. *(V9)*
 - **I8. Strict boundary.** `strict-data-v1` accepts and rejects exactly the same `Data`, operand limits included. D3 changes what is inside a check and **never where it runs**. Today's order differs by entry point, and each stays:
@@ -230,6 +235,7 @@ For `[(\x. B) V]`, after ADR-076's passes:
 - **D5a.** `V` is a `lam` or a `delay` and `x` occurs exactly once in `B`, anywhere: `x` becomes `V`. Each evaluation of `x` was one step and each evaluation of `V` is one step, however often it happens.
 - **D5b.** `x` occurs exactly once in `B` and **leads** `B`: `x` becomes `V`, any term. The same steps run in the same order.
 - **D5c.** `V` is a variable: every `x` becomes it. `V` is a constant or an unforced builtin, and `x` occurs once: `x` becomes it.
+- **Unused.** `x` does not occur in `B` **and `V` is trivial**: the binding goes. Trivial, not `isPure`, which F4 shows is too wide. Anything else stays, since evaluating it can fail, trace or diverge.
 - **Counts are exact where they are read.** Five walks, in this order, each over counts taken after the one before: D5a; D5c for variables; D5c for constants and builtins; D5b; unused bindings.
 
 A partial application or a forced builtin is never moved to where it may run more often. In particular, O17's shared `force (builtin b)` is not inlined back except by D5b, where the one use that is left is the next thing evaluated and runs exactly as often as the binding did.
@@ -273,7 +279,7 @@ It runs once. Dominating but not leading is not enough: it would move a failure 
 - **Fold,** where FLAT does not grow: `mkNilData ()` and `mkNilPairData ()`; and `constrData t fs` with `t` a constant in `0..2^31−1` and `fs` a constant `list data` whose every element is a `Data` constant. Outside that range the call stays, under a `delay` too: `constrData` fails on a tag that is not a `Word64`.
 - **Share,** by ADR-076 D2's argument and with its closed-program check: closed constants, `lam`s, `delay`s, and builtins forced exactly their type arity, that occur twice or more, bound at the root. A saturated application is **not** shared: it would run on paths that never read it.
 - It runs once and last, over one selection of at most 64 values by saved bits, so nothing undoes it. That answers the reason ADR-076 gave for rejecting CSE.
-- The decompiler's `SharedRootBindings` learns these values in the same milestone. A shared `lam` can read an earlier shared constant, so it must substitute sequentially, without capture and with a bound: a chain in which each value reads the one before twice would double at every step, and stays bound instead. The round trip includes dependent bindings and parameterized validators, and compares applied results.
+- The decompiler's `SharedRootBindings` learns these values in the same milestone. A shared `lam` can read an earlier shared constant, so it must substitute sequentially, without capture and with a bound: a chain in which each value reads the one before twice would double at every step, and stays bound instead. Where it reaches the bound the decompiler reports that it does not support the script. It never prints a signature from what it has not peeled: today's would show no parameters. The round trip includes a parameterized validator that reaches the bound, dependent bindings and parameterized validators, and compares applied results.
 
 ### D10. Order and termination
 
@@ -366,7 +372,7 @@ Independent oracles, each shown to fail on a seeded error before it counts.
   prefixes already differ, which is a failure.
 - **V6. Mutation checks.** Every side condition in D3, D5, D6, D7 and D9 has a mutant that a named test kills. F5's 23 and every defect in `review.md` are required entries.
 - **V7. Scale and determinism.** The deep-program, small-stack and ADR-060 suites at the new level; scaling tests with a stated work bound for wide repeated constants, deep recursive schemas, long binding spines and deep floats; two compilations in two JVMs give the same bytes; ADR-058 locals unchanged.
-- **V8. Corpus gate.** The programs, pinned in the repository or by commit: FLAT, CBOR and deployment-transaction size per program and per rule, node counts, compile time; CPU and memory per scenario where one exists, with the O16/O17 matrix, a hot loop, D3's wide sums, and a loop in one handler with a large checker in another. How many corpus programs were evaluated, accepting and rejecting, is reported. `CounterBenchmarkTest`
+- **V8. Corpus gate.** The programs, pinned in the repository or by commit: FLAT, CBOR and deployment-transaction size per program and per rule, node counts, compile time; CPU and memory per scenario where one exists, with the O16/O17 matrix, a hot loop, D3's wide sums, and a loop in one handler with a large checker in another, and a handler that checks nothing beside one with several recursive checkers. How many corpus programs were evaluated, accepting and rejecting, is reported. `CounterBenchmarkTest`
   gains a matched Aiken token name and datum check. At least four more matched Aiken pairs.
 - **V9. Existing levels.** Every golden, frozen table and budget test passes **unmodified**. An edit to one in a rule's PR blocks it. One exception, in M0 only: a test that looks up frozen rows by iterating `OptimizationLevel.values()` iterates the historical levels instead, with no row changed.
 - **V10. Downstream.** `julc-examples`, JOUST (with its rename gate), Elci and `julc-helloworld` build and pass at both levels, so every corpus program that has a test is evaluated. The CIP-113 programs have none and get one, or leave the corpus. DevKit runs for D3.
@@ -453,3 +459,5 @@ Separately: an ADR for D2, then one for D4, then D8.
 - **r4** (2026-11-30; responds to the reviews of `bbc4fe7d`). Fable and the claims reviewer approve; Codex asks for changes (CX43 to CX54). An eligible program must survive the decoder, and the output is checked too (CX43, CX46). D3 may not cost another handler its sharing (CX44). I6's fork is at the untransformed entry points, on every route, and the other artifacts choose in `PirBackend`
   (CX45, CL41, FB20). M6 repeats every exit on the shipping combination, and there is one cost gate (CX47, FB21). I1's observation is complete and the test's shows its teeth (CX48). I4 names the VMs (CX49). D5 is five walks (CX51, FB22, CL43). The decompiler's substitution is bounded (CX53). Q3 names what was measured (CX54). Prototype and fuzzer corrected (CX46, CX50 to CX52); every size is
   unchanged. Counts corrected (CL42).
+- **r5** (2026-11-30; responds to Codex's review of `c8cfdf22`, changes requested, CX55 to CX59). Eligibility is the ledger's deserializer, with an allowlist of constants (CX55). D5's condition for unused bindings, **lost by an editing mistake in r4**, is back (CX56). D3 may not start sharing either (CX57). Routes that bypass the optimizer are exempt (CX58). The decompiler refuses at its bound (CX59).
+  **Correction to r4:** it said CX43 was reproduced and fixed in the prototype. The prototype called the decoder without the ledger's limits, so the 1,025-field case was not covered. Prototype, oracle and fuzzer are corrected (limits, literals, structural constants, the unused walk, the last size condition) and everything rerun; every size is unchanged.

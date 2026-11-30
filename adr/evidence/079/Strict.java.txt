@@ -36,10 +36,10 @@ public class Strict {
   static N passA(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passA(n.c[i], u);
     if (let(n) && "ld".indexOf(n.c[1].k) >= 0 && u.getOrDefault(n.c[0].id, 0) == 1) { changed = true; return subst(n.c[0].c[0], n.c[0].id, n.c[1]); } return n; }
   // ---- C: beta of var / 1-use const / builtin, unused pure
+  static N passU(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passU(n.c[i], u); if (let(n) && u.getOrDefault(n.c[0].id, 0) == 0 && partial(n.c[1])) { changed = true; return n.c[0].c[0]; } return n; }
   static boolean VARS;
   static N passC(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passC(n.c[i], u);
     if (let(n)) { int k = u.getOrDefault(n.c[0].id, 0); N v = n.c[1];
-      if (k == 0 && partial(v)) { changed = true; return n.c[0].c[0]; }
       if (VARS ? v.k == 'v' : k == 1 && (v.k == 'c' || v.k == 'b')) { changed = true; return substCopy(n.c[0].c[0], n.c[0].id, v); } } return n; }
   static N close(N v) { return new N(v.k, v.id, v.v, v.c); }
   // ---- B: x is the first thing evaluated in body
@@ -133,7 +133,12 @@ public class Strict {
   static N lead(N n, String k) { switch (n.k) { case 'a': { if (n.c[0].k != 'l') { N r = first(n.c[0]) != null ? lead(n.c[0], k) : null; if (r != null || first(n.c[0]) != null) return r; } if (first(n.c[1]) != null) return lead(n.c[1], k); if (n.c[0].k == 'l') return lead(n.c[0].c[0], k); return k.equals(key(n)) ? n : null; }
       case 'f': case 'C': return lead(n.c[0], k); case 'K': { for (N c : n.c) if (first(c) != null) return lead(c, k); return null; } default: return null; } }
   static Term clean(Term t) { var o = new UplcOptimizer(); for (int i = 0; i < 20; i++) { Term p = t; t = o.forceDelayCancel(t); t = o.constantFold(t); t = o.deadCodeElimination(t); t = o.betaReduce(t); t = o.etaReduce(t); t = o.constrCaseReduce(t); if (t.equals(p)) break; } return t; }
-  static boolean eligible(Term t) { if (closed(t, new HashMap<>()) != 0) return false; try { return UplcOptimizer.alphaEquals(t, UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(Program.plutusV3(t))).term()); } catch (RuntimeException e) { return false; } }
+  static final FlatDecodeLimits LIMITS = new FlatDecodeLimits(32, 1024);
+  /** Only constants the ledger's decoder accepts: no BLS literal anywhere. */
+  static boolean literals(Term t) { return switch (t) { case Term.Const c -> ok(c.value()); case Term.Lam l -> literals(l.body()); case Term.Apply a -> literals(a.function()) && literals(a.argument()); case Term.Force f -> literals(f.term()); case Term.Delay d -> literals(d.term()); case Term.Constr k -> k.fields().stream().allMatch(Strict::literals); case Term.Case k -> literals(k.scrutinee()) && k.branches().stream().allMatch(Strict::literals); default -> true; }; }
+  static boolean ok(Constant c) { return switch (c) { case Constant.IntegerConst _, Constant.ByteStringConst _, Constant.StringConst _, Constant.UnitConst _, Constant.BoolConst _, Constant.DataConst _, Constant.ValueConst _ -> true; case Constant.ListConst l -> uni(l.elemType()) && l.values().stream().allMatch(Strict::ok); case Constant.ArrayConst l -> uni(l.elemType()) && l.values().stream().allMatch(Strict::ok); case Constant.PairConst p -> ok(p.first()) && ok(p.second()); default -> false; }; }
+  static boolean uni(DefaultUni u) { return switch (u) { case DefaultUni.Bls12_381_G1_Element _, DefaultUni.Bls12_381_G2_Element _, DefaultUni.Bls12_381_MlResult _ -> false; case DefaultUni.Apply a -> uni(a.f()) && uni(a.arg()); default -> true; }; }
+  static boolean eligible(Term t) { if (closed(t, new HashMap<>()) != 0 || !literals(t)) return false; try { return UplcOptimizer.alphaEquals(t, UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(Program.plutusV3(t)), LIMITS).term()); } catch (RuntimeException e) { return false; } }
   static Term run(Term t, String passes) { if (!eligible(t)) return t; boolean wasClosed = closed(t, new HashMap<>()) == 0; Term r = run0(t, passes); if (wasClosed && closed(r, new HashMap<>()) != 0) throw new IllegalStateException("open result"); return r; }
   static Term run0(Term t, String passes) {
     t = simplify(t, passes);
@@ -145,6 +150,7 @@ public class Strict {
       if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passA(n, u); }
       if (passes.contains("A")) for (boolean vars : new boolean[]{true, false}) { var u = new HashMap<Integer, Integer>(); count(n, u); VARS = vars; n = passC(n, u); }
       if (passes.contains("B")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passB(n, u); }
+      if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passU(n, u); }
       if (passes.contains("D")) { alias.clear(); aliasForces.clear(); aliases(n); n = passD(n); }
       t = term(n); if (!changed) break; }
     return t; }
