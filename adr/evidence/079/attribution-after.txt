@@ -1,0 +1,25 @@
+node.Var                                              291615 B  50.2% n=194409
+node.Apply                                            112930 B  19.5% n=225860
+node.Builtin                                           72258 B  12.4% n=52551
+let single-use nonvalue                                29923 B   5.2% n=11969
+node.Lam                                               29259 B   5.0% n=58517
+node.Const.BoolConst                                   20607 B   3.5% n=13738
+node.Case                                              19869 B   3.4% n=22743
+dup lambdas same binders (upper bound)                 17778 B   3.1% n=133
+node.Const.StringConst                                 15309 B   2.6% n=676
+let multi nonvalue                                     12053 B   2.1% n=12053
+node.Const.IntegerConst                                 6115 B   1.1% n=2036
+let multi value                                         5921 B   1.0% n=5921
+let unused nonvalue                                     4668 B   0.8% n=4668
+node.Const.ByteStringConst                              2981 B   0.5% n=295
+node.Error                                              2668 B   0.5% n=5336
+node.Const.UnitConst                                    2606 B   0.4% n=1737
+node.Delay                                              2096 B   0.4% n=4192
+node.Const.DataConst                                    1869 B   0.3% n=330
+node.Force                                              1798 B   0.3% n=3595
+forced ifThenElse                                       1648 B   0.3% n=338
+node.Const.ListConst                                     305 B   0.1% n=122
+let single-use value                                      48 B   0.0% n=19
+let unused value                                           2 B   0.0% n=2
+var index>127                                              1 B   0.0% n=1
+total 580515.0

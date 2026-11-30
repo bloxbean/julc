@@ -1,0 +1,6 @@
+# 9,000 random types x 24 Data values (three quarters mutated; integers at the 2^262143 limit and 65,536/65,537-byte strings included), old checker against D3
+# entry forms: check as a guard, checkPrepared, checkRecordComponents, a third each. Types naming a type generated later are rejected by both (1,300 of 9,000).
+pairs compared 184521: old accepted 82239 rejected 102282; D3 differs on 0
+with duplicate tags 183555: D3 differs on 0
+negative control, r1's D3: differs on 3252
+negative control, r2's D3 with duplicate tags: differs on 4

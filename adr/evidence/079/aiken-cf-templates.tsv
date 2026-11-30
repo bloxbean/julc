@@ -1,0 +1,25 @@
+# Aiken v1.1.23 --trace-level silent, cardano-template-and-ecosystem-monitoring@cbc86fc5; JuLC: julc-examples@49614db8 ports. Same use case, NOT the same checks.
+use_case	julc_class	aiken_flat	julc_today	julc_accepted_design
+anonymous-data	CfAnonymousDataValidator	848	1542	1190
+atomic-transaction	CfAtomicTxValidator	194	311	159
+auction	CfAuctionValidator	2224	2211	1759
+bet	CfBetValidator	1943	1800	1432
+crowdfund	CfCrowdfundValidator	1713	1587	1177
+decentralized-identity	CfIdentityValidator	1387	1375	1038
+escrow	CfEscrowValidator	3501	1488	1140
+factory	CfFactoryValidator	1314	1739	1328
+factory	CfProductValidator	895	988	778
+htlc	CfHtlcValidator	400	537	353
+payment-splitter	CfPaymentSplitterValidator	888	681	527
+pricebet	CfPriceBetValidator	2160	1737	1386
+simple-transfer	CfSimpleTransferValidator	159	245	156
+simple-wallet	CfWalletFundsValidator	1345	1144	848
+simple-wallet	CfSimpleWalletValidator	1181	1027	768
+storage	CfStorageValidator	1047	1203	881
+token-transfer	CfTokenTransferValidator	863	1309	990
+upgradable-proxy	CfProxyValidator	2685	2672	2059
+upgradable-proxy	CfScriptLogicV1	522	1379	1078
+upgradable-proxy	CfScriptLogicV2	474	1412	1074
+vault	CfVaultValidator	1238	1277	937
+vesting	CfVestingValidator	397	459	298
+TOTAL		27378	28123	21356

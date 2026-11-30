@@ -1,0 +1,166 @@
+package org.julclang.compiler.uplc;
+import org.julclang.core.*; import org.julclang.core.flat.*;
+import java.math.BigInteger; import java.nio.file.*; import java.util.*; import java.util.function.*;
+/** MEASUREMENT ONLY. Candidate UPLC rewrites on a uniquely-named tree, exact FLAT sizes. */
+public class Strict {
+  // ---- named tree
+  static final class N { char k; int id; long tag; N tag(long t) { tag = t; return this; } N[] c; Object v; N(char k, int id, Object v, N... c) { this.k = k; this.id = id; this.v = v; this.c = c; } }
+  // k: v var, l lam, a apply, f force, d delay, c const, b builtin, e error, K constr(id=tag), C case
+  static int next = 0;
+  static N from(Term t, List<Integer> env) { return switch (t) {
+    case Term.Var v -> { int i = env.size() - v.name().index(); yield new N('v', i < 0 ? -v.name().index() : env.get(i), null); }
+    case Term.Lam l -> { int id = ++next; env.add(id); N b = from(l.body(), env); env.remove(env.size() - 1); yield new N('l', id, null, b); }
+    case Term.Apply a -> new N('a', 0, null, from(a.function(), env), from(a.argument(), env));
+    case Term.Force f -> new N('f', 0, null, from(f.term(), env)); case Term.Delay f -> new N('d', 0, null, from(f.term(), env));
+    case Term.Const c -> new N('c', 0, c.value()); case Term.Builtin b -> new N('b', 0, b.fun()); case Term.Error e -> new N('e', 0, null);
+    case Term.Constr c -> new N('K', 0, null, c.fields().stream().map(x -> from(x, env)).toArray(N[]::new)).tag(c.tag());
+    case Term.Case c -> { N[] k = new N[c.branches().size() + 1]; k[0] = from(c.scrutinee(), env); for (int i = 1; i < k.length; i++) k[i] = from(c.branches().get(i - 1), env); yield new N('C', 0, null, k); } }; }
+  static Term to(N n, Map<Integer, Integer> lv, int d) { return switch (n.k) {
+    case 'v' -> Term.var(n.id < 0 ? -n.id : d - lv.getOrDefault(n.id, -1000000)); case 'l' -> { Integer old = lv.put(n.id, d); Term b = to(n.c[0], lv, d + 1); if (old == null) lv.remove(n.id); else lv.put(n.id, old); yield Term.lam("x", b); }
+    case 'a' -> Term.apply(to(n.c[0], lv, d), to(n.c[1], lv, d)); case 'f' -> Term.force(to(n.c[0], lv, d)); case 'd' -> Term.delay(to(n.c[0], lv, d));
+    case 'c' -> Term.const_((Constant) n.v); case 'b' -> Term.builtin((DefaultFun) n.v); case 'e' -> Term.error();
+    case 'K' -> new Term.Constr(n.tag, Arrays.stream(n.c).map(x -> to(x, lv, d)).toList());
+    default -> { var br = new ArrayList<Term>(); for (int i = 1; i < n.c.length; i++) br.add(to(n.c[i], lv, d)); yield new Term.Case(to(n.c[0], lv, d), br); } }; }
+  static Term term(N n) { return to(n, new HashMap<>(), 0); }
+  static N named(Term t) { return from(t, new ArrayList<>()); }
+  static int size(Term t) { return UplcFlatEncoder.encodeProgram(Program.plutusV3(t)).length; }
+  static N copy(N n, Map<Integer, Integer> m) { if (n.k == 'v') return new N('v', m.getOrDefault(n.id, n.id), null); if (n.k == 'l') { m.put(n.id, ++next); } int id = n.k == 'l' ? m.get(n.id) : n.id; return new N(n.k, id, n.v, Arrays.stream(n.c).map(x -> copy(x, m)).toArray(N[]::new)).tag(n.tag); }
+  static void count(N n, Map<Integer, Integer> u) { if (n.k == 'v') u.merge(n.id, 1, Integer::sum); for (N c : n.c) count(c, u); }
+  static int uses(N n, int id) { int s = n.k == 'v' && n.id == id ? 1 : 0; for (N c : n.c) s += uses(c, id); return s; }
+  static N subst(N n, int id, N r) { if (n.k == 'v') return n.id == id ? r : n; for (int i = 0; i < n.c.length; i++) n.c[i] = subst(n.c[i], id, r); return n; }
+  static N substCopy(N n, int id, N r) { if (n.k == 'v') return n.id == id ? copy(r, new HashMap<>()) : n; for (int i = 0; i < n.c.length; i++) n.c[i] = substCopy(n.c[i], id, r); return n; }
+  static boolean let(N n) { return n.k == 'a' && n.c[0].k == 'l'; }
+  static boolean trivial(N n) { if (n.k == 'f') { Term t = term(n); return UplcOptimizer.isValue(t); } return "vldcb".indexOf(n.k) >= 0; }
+  // ---- A: single-use Lam / Delay values
+  static boolean changed;
+  static N passA(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passA(n.c[i], u);
+    if (let(n) && "ld".indexOf(n.c[1].k) >= 0 && u.getOrDefault(n.c[0].id, 0) == 1) { changed = true; return subst(n.c[0].c[0], n.c[0].id, n.c[1]); } return n; }
+  // ---- C: beta of var / 1-use const / builtin, unused pure
+  static N passC(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passC(n.c[i], u);
+    if (let(n)) { int k = u.getOrDefault(n.c[0].id, 0); N v = n.c[1];
+      if (k == 0 && partial(v)) { changed = true; return n.c[0].c[0]; }
+      if (v.k == 'v' || (k == 1 && (v.k == 'c' || v.k == 'b' ))) { changed = true; return substCopy(n.c[0].c[0], n.c[0].id, v); } } return n; }
+  static N close(N v) { return new N(v.k, v.id, v.v, v.c); }
+  // ---- B: x is the first thing evaluated in body
+  static int leads(N n, int id) { // 1 = id evaluated first; 0 = nothing happened (trivial); -1 = something else first
+    switch (n.k) { case 'v': return n.id == id ? 1 : 0; case 'l': case 'd': case 'c': case 'b': return 0; case 'e': return -1;
+      case 'f': { int r = leads(n.c[0], id); return r != 0 ? r : trivial(n) ? 0 : -1; }
+      case 'a': { int r = leads(n.c[0], id); if (r != 0) return r; r = leads(n.c[1], id); if (r != 0) return r; if (let(n)) return leads(n.c[0].c[0], id); return partial(n) ? 0 : -1; }
+      case 'K': { for (N c : n.c) { int r = leads(c, id); if (r != 0) return r; } return 0; }
+      default: { int r = leads(n.c[0], id); return r != 0 ? r : -1; } } }
+  static boolean partial(N n) { return UplcOptimizer.isValue(term(new N(n.k, n.id, n.v, n.c))); }
+  static N passB(N n, Map<Integer, Integer> u) { for (int i = 0; i < n.c.length; i++) n.c[i] = passB(n.c[i], u);
+    if (let(n) && u.getOrDefault(n.c[0].id, 0) == 1 && leads(n.c[0].c[0], n.c[0].id) == 1 ) { changed = true; return subst(n.c[0].c[0], n.c[0].id, n.c[1]); } return n; }
+  // ---- D: case simplifications; E: error propagation
+  static boolean LETFLOAT = Boolean.getBoolean("proto.L");
+  static Boolean kb(N n) { return n.k == 'c' && n.v instanceof Constant.BoolConst b ? b.value() : null; }
+  static boolean bool(N n) { if (kb(n) != null) return true; if (n.k == 'C' && n.c.length == 3) return bool(n.c[1]) && bool(n.c[2]); if (let(n)) return bool(n.c[0].c[0]);
+    int a = 0; N h = n; while (h.k == 'a') { a++; h = h.c[0]; } DefaultFun bf = null; int fo = 0; while (h.k == 'f') { h = h.c[0]; fo++; } if (h.k == 'b') bf = (DefaultFun) h.v; else if (h.k == 'v' && fo == 0) { bf = alias.get(h.id); fo = bf == null ? 0 : aliasForces.get(h.id); } return bf != null && BooleanProof.returnsBoolean(bf) && a == BuiltinSemantics.find(bf).valueArity() && fo == BuiltinSemantics.find(bf).typeArity(); }
+  static int small(N n) { return n.k == 'e' ? 4 : kb(n) != null ? 11 : n.k == 'v' ? 12 : 1000; }
+  static N passD(N n) { for (int i = 0; i < n.c.length; i++) n.c[i] = passD(n.c[i]);
+    if (n.k == 'C' && n.c.length == 3) { N s = n.c[0]; Boolean k = kb(s);
+      if (k != null && n.c.length == 3) { changed = true; return n.c[k ? 2 : 1]; }
+      Boolean x = kb(n.c[1]), y = kb(n.c[2]);
+      if (x != null && y != null && !x && y && bool(s)) { changed = true; return s; }
+      if (s.k == 'C' && s.c.length == 3 && bool(s.c[0])) { Boolean p = kb(s.c[1]), q = kb(s.c[2]);
+        if (p != null && q != null && p != q) { changed = true; return new N('C', 0, null, s.c[0], n.c[p ? 2 : 1], n.c[q ? 2 : 1]); }
+        if (p != null && small(n.c[p ? 2 : 1]) <= 11) { changed = true; N dup = copy(n.c[p ? 2 : 1], new HashMap<>()); return new N('C', 0, null, s.c[0], dup, new N('C', 0, null, s.c[2], n.c[1], n.c[2])); }
+        if (q != null && small(n.c[q ? 2 : 1]) <= 11) { changed = true; N dup = copy(n.c[q ? 2 : 1], new HashMap<>()); return new N('C', 0, null, s.c[0], new N('C', 0, null, s.c[1], n.c[1], n.c[2]), dup); } }
+      if (s.k == 'e') { changed = true; return s; } }
+    if (LETFLOAT && n.k == 'C' && let(n.c[0])) { changed = true; N l = n.c[0]; n.c[0] = l.c[0].c[0]; l.c[0].c[0] = passD(n); return l; }
+    if (LETFLOAT && n.k == 'a' && let(n.c[0])) { changed = true; N l = n.c[0]; n.c[0] = l.c[0].c[0]; l.c[0].c[0] = n; return l; }
+    if (n.k == 'C' && n.c[0].k == 'e') { changed = true; return n.c[0]; }
+    if (n.k == 'a' && n.c[1].k == 'e' && trivial(n.c[0])) { changed = true; return n.c[1]; }
+    if (n.k == 'a' && n.c[0].k == 'e') { changed = true; return n.c[0]; }
+    if (n.k == 'f' && n.c[0].k == 'd') { changed = true; return n.c[0].c[0]; }
+    if (n.k == 'f' && n.c[0].k == 'e') { changed = true; return n.c[0]; }
+    return n; }
+  // E2: null+list case -> list case (upper bound: assumes xs proven a list)
+  static int e2 = 0;
+  static N passE2(N n) { for (int i = 0; i < n.c.length; i++) n.c[i] = passE2(n.c[i]);
+    if (n.k == 'C' && n.c.length == 3 && n.c[0].k == 'a' && n.c[0].c[1].k == 'v' && n.c[1].k == 'C' && n.c[1].c.length == 3 && n.c[1].c[0].k == 'v' && n.c[1].c[0].id == n.c[0].c[1].id && n.c[1].c[2].k == 'e' && isNull(n.c[0].c[0])) { e2++; changed = true; return new N('C', 0, null, n.c[1].c[0], n.c[1].c[1], n.c[2]); } return n; }
+  static Set<Integer> nullVars = new HashSet<>();
+  static boolean isNull(N f) { while (f.k == 'f') f = f.c[0]; return f.k == 'b' && f.v == DefaultFun.NullList || f.k == 'v' && nullVars.contains(f.id); }
+  static void findNull(N n) { if (let(n)) { N v = n.c[1]; while (v.k == 'f') v = v.c[0]; if (v.k == 'b' && v.v == DefaultFun.NullList) nullVars.add(n.c[0].id); } for (N c : n.c) findNull(c); }
+  // ---- F: closed pure CSE at the root
+  static Term cse(Term t) { for (int lap = 0; lap < 64; lap++) { var occ = new LinkedHashMap<Term, Integer>(); closed(t, occ); Term best = null; int bestSize = size(t); Term bestT = null;
+      var cands = new ArrayList<Term>(); for (var e : occ.entrySet()) if (e.getValue() >= 2) cands.add(e.getKey());
+      cands.sort((p, q) -> Integer.compare(occ.get(q) * (bits(q) - 12), occ.get(p) * (bits(p) - 12))); int tried = 0;
+      for (Term c : cands) { if (occ.get(c) * (bits(c) - 12) <= bits(c) + 8 || tried++ > 6) break; Term r = Term.apply(Term.lam("s", repl(t, c, 1)), c); int s = size(r); if (s < bestSize) { bestSize = s; bestT = r; best = c; break; } }
+      if (bestT == null) return t; CSEN.merge(best instanceof Term.Const ? "const" : best instanceof Term.Lam ? "lam" : best.getClass().getSimpleName(), 1, Integer::sum); t = bestT; } return t; }
+  static final Map<String, Integer> CSEN = new TreeMap<>();
+  static int bits(Term t) { var w = new FlatWriter(); new UplcFlatEncoder(w).writeTerm(t); return w.toByteArray().length * 8 - 4; }
+  static int closed(Term t, Map<Term, Integer> o) { // returns max free index (0 = closed)
+    int f = switch (t) { case Term.Var v -> v.name().index(); case Term.Lam l -> Math.max(0, closed(l.body(), o) - 1); case Term.Apply a -> Math.max(closed(a.function(), o), closed(a.argument(), o)); case Term.Force x -> closed(x.term(), o); case Term.Delay x -> closed(x.term(), o);
+      case Term.Constr c -> c.fields().stream().mapToInt(x -> closed(x, o)).max().orElse(0); case Term.Case c -> Math.max(closed(c.scrutinee(), o), c.branches().stream().mapToInt(x -> closed(x, o)).max().orElse(0)); default -> 0; };
+    if (f == 0 && !(t instanceof Term.Builtin) && !(t instanceof Term.Error) && shareable(t) && bits(t) > 14) o.merge(norm(t), 1, Integer::sum); return f; }
+  static boolean shareable(Term t) { if (t instanceof Term.Const || t instanceof Term.Lam || t instanceof Term.Delay) return true; if (t instanceof Term.Force) { var s = UplcOptimizer.builtinSpine(t); return s != null && s.args().isEmpty() && s.forces() == BuiltinSemantics.find(s.fun()).typeArity(); } return false; }
+  static Term norm(Term t) { return t; }
+  static Term repl(Term t, Term c, int d) { if (UplcOptimizer.alphaEquals(t, c)) return Term.var(d); return switch (t) { case Term.Var v -> v.name().index() >= d ? Term.var(v.name().index() + 1) : v; case Term.Lam l -> Term.lam("x", repl(l.body(), c, d + 1)); case Term.Apply a -> Term.apply(repl(a.function(), c, d), repl(a.argument(), c, d)); case Term.Force x -> Term.force(repl(x.term(), c, d)); case Term.Delay x -> Term.delay(repl(x.term(), c, d));
+      case Term.Constr k -> new Term.Constr(k.tag(), k.fields().stream().map(x -> repl(x, c, d)).toList()); case Term.Case k -> new Term.Case(repl(k.scrutinee(), c, d), k.branches().stream().map(x -> repl(x, c, d)).toList()); default -> t; }; }
+  // ---- H: leading-rule CSE of deterministic builtin applications
+  static final Set<Integer> forced = new HashSet<>(); static final Map<Integer, DefaultFun> alias = new HashMap<>();
+  static final Map<Integer, Integer> aliasForces = new HashMap<>();
+  static void aliases(N n) { if (let(n)) { N v = n.c[1]; int f = 0; while (v.k == 'f') { v = v.c[0]; f++; } if (v.k == 'b') { alias.put(n.c[0].id, (DefaultFun) v.v); aliasForces.put(n.c[0].id, f); } } for (N c : n.c) aliases(c); }
+  static byte[] enc(Constant c) { var w = new FlatWriter(); new UplcFlatEncoder(w).writeTerm(Term.const_(c)); w.filler(); return w.toByteArray(); }
+  static String key(N n) { // deterministic, effect-free-besides-failure unit: builtin spine over vars/consts/units; null if not
+    if (n.k == 'v') return "v" + n.id; if (n.k == 'c') { String q = ((Constant) n.v).getClass().getSimpleName() + HexFormat.of().formatHex(enc((Constant) n.v)); return "c" + q.length() + ":" + q; } 
+    if (n.k == 'a') { N h = n; int args = 0; while (h.k == 'a') { h = h.c[0]; args++; } N hh = h; int fo = 0; while (hh.k == 'f') { hh = hh.c[0]; fo++; } DefaultFun fun = hh.k == 'b' ? (DefaultFun) hh.v : hh.k == 'v' && fo == 0 ? alias.get(hh.id) : null; if (fun == null || fun == DefaultFun.Trace) return null; if (hh.k == 'v') fo = aliasForces.get(hh.id); if (fo != BuiltinSemantics.find(fun).typeArity()) return null;
+      if (args != BuiltinSemantics.find(fun).valueArity()) return null; var sb = new StringBuilder("["); N x = n; var ks = new ArrayDeque<String>(); while (x.k == 'a') { String k = key(x.c[1]); if (k == null) return null; ks.push(k); x = x.c[0]; } sb.append(fun); for (String k : ks) sb.append(' ').append(k); return sb.append(']').toString(); }
+    return null; }
+  /** units evaluated first in n, in order: the innermost first-evaluated saturated application. */
+  static String first(N n) { switch (n.k) { case 'a': { String r; N f = n.c[0]; r = f.k == 'l' ? null : first(f); if (r != null) return r; if (f.k != 'l' && f.k != 'v' && f.k != 'b' && !trivial(f) && !part(f)) return "!"; r = first(n.c[1]); if (r != null) return r; if (f.k == 'l') return first(f.c[0]); String k = key(n); return k != null ? k : part(n) ? null : "!"; }
+      case 'f': { String r = first(n.c[0]); return r != null ? r : trivial(n) ? null : "!"; } case 'C': { String r = first(n.c[0]); return r != null ? r : "!"; } case 'K': { for (N c : n.c) { String r = first(c); if (r != null) return r; } return null; } case 'e': return "!"; default: return null; } }
+  static boolean part(N n) { if (trivial(n)) return true; N h = n; int args = 0; while (h.k == 'a') { if (!trivial(h.c[1]) && !part(h.c[1])) return false; h = h.c[0]; args++; } int fo = 0; while (h.k == 'f') { h = h.c[0]; fo++; } DefaultFun fun = h.k == 'b' ? (DefaultFun) h.v : h.k == 'v' && fo == 0 ? alias.get(h.id) : null; if (fun != null && h.k == 'v') fo = aliasForces.get(h.id); return fun != null && fo == BuiltinSemantics.find(fun).typeArity() && args < BuiltinSemantics.find(fun).valueArity(); }
+  static int occ(N n, String k) { if (k.equals(key(n))) return 1; int s = 0; for (N c : n.c) s += occ(c, k); return s; }
+  static N repK(N n, String k, int id) { if (k.equals(key(n))) return new N('v', id, null); for (int i = 0; i < n.c.length; i++) n.c[i] = repK(n.c[i], k, id); return n; }
+  static int ubits(N n) { int s = switch (n.k) { case 'v' -> 12; case 'b' -> 11; case 'c' -> 18; default -> 4; }; for (N c : n.c) s += ubits(c); return s; }
+  static N find(N n, String k) { if (k.equals(key(n))) return n; for (N c : n.c) { N r = find(c, k); if (r != null) return r; } return null; }
+  static void binders(N n, Set<Integer> o) { if (n.k == 'l') o.add(n.id); for (N c : n.c) binders(c, o); }
+  static boolean reads(N n, Set<Integer> o) { if (n.k == 'v' && o.contains(n.id)) return true; for (N c : n.c) if (reads(c, o)) return true; return false; }
+  static int hN = 0;
+  static N lead; // the leading occurrence itself
+  static N passH(N n, boolean scope) {
+    if (scope) { String k = first(n); if (k != null && !k.equals("!")) { int o = occ(n, k); N u = lead(n, k); var bound = new HashSet<Integer>(); binders(n, bound);
+      if (u != null && !reads(u, bound)) { int b = ubits(u); if (o >= 2 && (o - 1) * b > 8 + 12 * o) { int id = ++next; N val = copy(u, new HashMap<>()); hN++; changed = true; N body = repK(n, k, id); return new N('a', 0, null, new N('l', id, null, passH(body, true)), val); } } } }
+    switch (n.k) { case 'l', 'd' -> n.c[0] = passH(n.c[0], true);
+      case 'C' -> { n.c[0] = passH(n.c[0], false); for (int i = 1; i < n.c.length; i++) n.c[i] = passH(n.c[i], true); }
+      case 'a' -> { n.c[1] = passH(n.c[1], false); n.c[0] = passH(n.c[0], false); } // a let's body is its lam's
+      default -> { for (int i = 0; i < n.c.length; i++) n.c[i] = passH(n.c[i], false); } }
+    return n; }
+  /** the occurrence of k that leads n */
+  static N lead(N n, String k) { switch (n.k) { case 'a': { if (n.c[0].k != 'l') { N r = first(n.c[0]) != null ? lead(n.c[0], k) : null; if (r != null || first(n.c[0]) != null) return r; } if (first(n.c[1]) != null) return lead(n.c[1], k); if (n.c[0].k == 'l') return lead(n.c[0].c[0], k); return k.equals(key(n)) ? n : null; }
+      case 'f': case 'C': return lead(n.c[0], k); case 'K': { for (N c : n.c) if (first(c) != null) return lead(c, k); return null; } default: return null; } }
+  static Term clean(Term t) { var o = new UplcOptimizer(); for (int i = 0; i < 20; i++) { Term p = t; t = o.forceDelayCancel(t); t = o.constantFold(t); t = o.deadCodeElimination(t); t = o.betaReduce(t); t = o.etaReduce(t); t = o.constrCaseReduce(t); if (t.equals(p)) break; } return t; }
+  static Term run(Term t, String passes) { boolean wasClosed = closed(t, new HashMap<>()) == 0; Term r = run0(t, passes); if (wasClosed && closed(r, new HashMap<>()) != 0) throw new IllegalStateException("open result"); return r; }
+  static Term run0(Term t, String passes) {
+    t = simplify(t, passes);
+    if (passes.contains("H")) { N n = named(t); alias.clear(); aliasForces.clear(); aliases(n); Term h = simplify(term(passH(n, true)), passes); if (size(h) < size(t)) t = h; }
+    if (passes.contains("F")) { Term f = cse(fold(t)); if (size(f) < size(t)) t = f; }
+    return t; }
+  static Term simplify(Term t, String passes) {
+    for (int i = 0; i < 12; i++) { changed = false; N n = named(t);
+      if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passA(n, u); }
+      if (passes.contains("A")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passC(n, u); }
+      if (passes.contains("B")) { var u = new HashMap<Integer, Integer>(); count(n, u); n = passB(n, u); }
+      if (passes.contains("D")) { alias.clear(); aliasForces.clear(); aliases(n); n = passD(n); }
+      t = term(n); if (!changed) break; }
+    return t; }
+  /** mkNilData (), mkNilPairData () and constrData with a Word64 tag over a constant list of Data, to constants. */
+  static Term fold(Term t) { Term u = switch (t) { case Term.Lam l -> Term.lam("x", fold(l.body())); case Term.Apply a -> Term.apply(fold(a.function()), fold(a.argument())); case Term.Force f -> Term.force(fold(f.term())); case Term.Delay d -> Term.delay(fold(d.term()));
+      case Term.Constr c -> new Term.Constr(c.tag(), c.fields().stream().map(Strict::fold).toList()); case Term.Case c -> new Term.Case(fold(c.scrutinee()), c.branches().stream().map(Strict::fold).toList()); default -> t; };
+    if (u instanceof Term.Apply(Term.Builtin(var fn), Term.Const(Constant.UnitConst _))) { if (fn == DefaultFun.MkNilData) return Term.const_(new Constant.ListConst(DefaultUni.DATA, List.of())); }
+    if (u instanceof Term.Apply(Term.Apply(Term.Builtin(var fn), Term.Const(Constant.IntegerConst(var tag))), Term.Const(Constant.ListConst(var ty, var vs))) && fn == DefaultFun.ConstrData && ty.equals(DefaultUni.DATA) && tag.signum() >= 0 && tag.bitLength() <= 31 && vs.stream().allMatch(v -> v instanceof Constant.DataConst)) {
+      Term k = Term.const_(Constant.data(new PlutusData.ConstrData(tag.intValue(), vs.stream().map(v -> ((Constant.DataConst) v).value()).toList()))); if (bits(k) <= bits(u)) return k; }
+    return u; }
+  public static void main(String[] a) throws Exception {
+    var th = new Thread(null, () -> { try { go(a); } catch (Exception e) { e.printStackTrace(); } }, "m", 1L << 30); th.start(); th.join(); }
+  static void go(String[] a) throws Exception {
+    Path in = Path.of(a[0]); String[] variants = a[1].split(",");
+    long[] tot = new long[variants.length + 1]; int n = 0; var sets = new TreeMap<String, long[]>();
+    Map<String,Term> all = new TreeMap<>(); try (var fs = Files.list(in)) { for (Path f : fs.filter(x -> x.toString().endsWith(".flat")).sorted().toList()) all.put(f.getFileName().toString().replace(".flat",""), UplcFlatDecoder.decodeProgram(Files.readAllBytes(f)).term()); }
+    for (var e : all.entrySet()) { Term t = e.getValue(); n++; var row = sets.computeIfAbsent(e.getKey().split("\\.")[0], k -> new long[variants.length + 1]); int b = size(t); tot[0] += b; row[0] += b;
+      for (int i = 0; i < variants.length; i++) { Term r = run(t, variants[i]); int s = size(r); if (a.length > 2) { Path o = Path.of(a[2]).resolve(variants[i]); Files.createDirectories(o); Files.write(o.resolve(e.getKey() + ".flat"), UplcFlatEncoder.encodeProgram(Program.plutusV3(r))); } tot[i + 1] += s; row[i + 1] += s; if (e.getKey().startsWith("counter")) System.out.println("PlainCounter " + variants[i] + " " + b + " -> " + s); } }
+    System.out.println("programs " + n + " base " + tot[0]); for (int i = 0; i < variants.length; i++) { System.out.printf("%-8s %d  %.2f%%  |", variants[i], tot[i + 1], 100.0 * (tot[i + 1] - tot[0]) / tot[0]); for (var s : sets.entrySet()) System.out.printf(" %s %.1f%%", s.getKey(), 100.0 * (s.getValue()[i + 1] - s.getValue()[0]) / s.getValue()[0]); System.out.println(); }
+    System.out.println("null+case sites " + e2 + " H sites " + hN + " cse " + CSEN); }
+}

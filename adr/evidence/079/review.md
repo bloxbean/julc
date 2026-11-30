@@ -1,0 +1,67 @@
+# Reviews of the unpublished drafts of ADR-079, 2026-11-30
+
+## r1
+
+Three independent reviews: FB = Claude (Fable), soundness; CL = a second Claude agent, claims and evidence; CX = Codex, senior review. All three asked for changes. Reproduced = run on the Java VM at PV11 or by
+the differential harness by the author before revising.
+
+| Finding | What | r2 |
+|---|---|---|
+| FB1, CL1, CX1 [P0] | D4 loses `mkCons`'s check of identity-encoded variables | Reproduced. D4 leaves the decision |
+| FB2 [P1] | D4's proof misses break, branch and join packs | D4 constraint |
+| CX2 [P0] | Dropping `equalsByteString v v` accepts 65,537-byte strings | Reproduced. D3 keeps it; V3, V6 |
+| CX3 [P0] | A representation fact is not a round-trip theorem (`String` limit, pair universes) | Reproduced. D2 and D4 constraints |
+| CX4 [P0] | Re-running the existing fold turns a rejection into an acceptance | Reproduced. D10 runs no existing pass; related finding |
+| FB3, CX10 [P1] | D6's literals and branch counts; shifting under floated binders; open terms | Reproduced (`case` out of range). D6 rewritten; definitions are for closed terms |
+| FB4, CL5 [P1] | D2 underspecified (parameters, polymorphic builtins, pairs, products) | D2 leaves the decision, with these as requirements |
+| FB5, CL6 [P1] | D4: where it decides; the tuple escapes; packers and unpackers differ | Confirmed by the harness (`difftest-D4-hybrid.txt`). D4 constraints |
+| CL2, CX5 [P1] | Fail-fast breaks sparse tags; testkits use the check as a value | Reproduced (`boundary-fuzz.txt`, control). `False` stays; guards only |
+| CX6 [P1] | r1 stated the wrong check order | I8 states today's; related finding |
+| CX7 [P1] | Failure text and location | I4 lists the two changes; V3 checks locations |
+| CX8 [P1] | `constrData` folds on bad tags | Reproduced. D9 range |
+| CX9 [P1] | D5b can raise a failing run's budget | Reproduced. I5 |
+| CX11 [P1] | D7's key ignores forces | Reproduced. D7; mutant |
+| CX12 [P1], FB7, CX13 [P1] | O16/O17 interaction; bounds are dynamic | I5, D5 (no forced builtin inlined), D10, V8 |
+| CX14 [P1] | Fixed-budget acceptance | I5, Q3 |
+| CX15 [P1], FB9 | D8 and D4 break loop provenance; D3 shapes undefined | D8 leaves the decision; D3 rewritten |
+| CX16 [P1], FB8 | Termination; I6 against enabling steps; I11 | D10 rounds; I6 per artifact; I11 |
+| CX17, FB11, CL20, CL21 | V1, V2, V5 | Rewritten |
+| CX18 | Universal three-VM equality cannot hold | V11 |
+| CX19, CL10 | Size and report units | I6, D11 |
+| CX20 | Frozen tables iterate the levels; D2 had no switch; O16 reads names | D1, I9; D2 leaves |
+| CX21 | Decompiler and D9 | D9, M5 |
+| FB6, CL24 | "leads", "trivial", "unit", D6's `error` row | Definitions |
+| FB10, CL3, CL4, CL7, CL8, CL9, CL15 to CL17, CX22 | Numbers and prototypes did not match the text | All re-measured on prototypes that do; `sizes.tsv` |
+| FB12 | Tools at the new level | D1 |
+| FB13, CL18, CL19, CL26 to CL28, CL30 | Wording and references | Corrected |
+| CL11 | Aiken's failures are decode errors | F6 and evidence |
+| CL12 to CL14, CL31, CX23 | Evidence not disclosed or not read | F5, README; M0 classifies |
+| CL22, CL23 | Invariants without tests; unjudgeable exits | Each invariant names its verification; M0 to M6 rewritten |
+| CL25 | Coverage of the issue | Coverage table |
+| CL29 | Tools that take the level | D1 |
+
+## r2, same day, same reviewers
+
+All three asked for changes again: FB14 to FB19, CL32 to CL40, CX24 to CX42. Each reviewer recorded the r1 findings as resolved or said which were not; those are carried by the new findings. Codex and the claims
+reviewer ran their own probes and wider fuzzers; the claims reviewer's found no mismatch in r2's rules.
+
+| Finding | What | r3 |
+|---|---|---|
+| CX24 [P0] | Duplicate tags through `BoundaryPrograms.check`: a nested `Case` fails where today's check recovers | Reproduced (`boundary-fuzz.txt`, control). D3 leaves `check`, and keeps the old checker for duplicate tags |
+| CX25 [P1] | I6 picks a smaller script that exhausts an old budget | I5, Q3 before M3, M5 |
+| CX26, FB15, CL32 [P1] | Shared checks: placement, cost in loops, a crash in the prototype | D3 covers datum and redeemer roots only |
+| CX27 [P1] | D7's representative raises the bound to five steps | Reproduced, fixed: the leading occurrence itself, three steps |
+| CX28 [P1] | Check order differs in the generic backend | I8, V3 on both routes |
+| CX29 [P1] | A failing `Case` loses its source location | Source-map builds are `PV11_SAFE`'s (I6) |
+| CX30 [P1] | The measuring code cut tags to 32 bits | Reproduced, fixed, mutant, re-measured |
+| CX31 [P1] | The measuring code compared constants by display text | Reproduced, fixed, mutant, re-measured; D7 says so |
+| CX32 [P1] | Closed is not enough: unavailable builtins, ill-typed list constants | Closed **and legal**; D9 checks every element |
+| CX33 [P1] | The existing totality table is wrong at PV11, in 31 bytes | Reproduced. I3 uses no table; related finding |
+| CX34 [P1], CL36 | V1, V2, V5 observations | Rewritten; I1 defines the observation |
+| CX36 [P1] | Dependent root bindings in the decompiler | D9, M5 |
+| CX37 [P1] | The composition that ships is not re-verified; unread differences | M6, M0 |
+| FB14 [P1] | Stale use counts let D5b duplicate an effect | D5, mutant, directed test |
+| CX35 | D5b against O17 | D5's last paragraph |
+| CX38, CX39, CX40, CX41, CX42 | Frozen-test instructions; I6's unit; prototype wider than the text; I11; CBOR | V9, D1; I6; prototype fixed and re-measured; I11, V7; Compatibility |
+| FB16, FB17, FB18, FB19 | Aliases; force/delay; `constrData` reason; tags in V2 | Definitions; D6; D9; V2 |
+| CL33 to CL35, CL37 to CL40 | Evidence narrower or wider than said | Prototype, fuzzers and text aligned; `sizes.tsv` has the missing columns |

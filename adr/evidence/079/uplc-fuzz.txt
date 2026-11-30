@@ -1,0 +1,34 @@
+# 40,000 programs per rule set (12 of them the reviewers' counterexamples), size conditions off: the rules against the original, on the Java VM at PV11, budget 2*10^9 CPU
+programs 40000 changed 39974 succeed 14565 inconclusive 0 mismatches 0 (passes A)
+programs 40000 changed 39990 succeed 14565 inconclusive 0 mismatches 0 (passes AB)
+programs 40000 changed 39999 succeed 14565 inconclusive 0 mismatches 0 (passes ABD)
+programs 40000 changed 40000 succeed 14565 inconclusive 0 mismatches 0 (passes ABDH)
+programs 40000 changed 40000 succeed 14565 inconclusive 0 mismatches 0 (passes ABDHF)
+programs 40000 changed 24622 succeed 14565 inconclusive 0 mismatches 0 (passes D)
+programs 40000 changed 28225 succeed 14565 inconclusive 0 mismatches 0 (passes F)
+programs 40000 changed 14930 succeed 14565 inconclusive 0 mismatches 0 (passes H)
+
+# each side condition removed or a wrong rule added, 20,000 programs; every one is caught
+D7: no scope guard                                   ['programs 20000 changed 7252 succeed 7338 inconclusive 0 mismatches 57 (passes H)']
+D6: no boolean proof in the fusion rows              ['programs 20000 changed 12262 succeed 7340 inconclusive 0 mismatches 2 (passes D)']
+D5b: x may lead under a delay                        ['programs 20000 changed 19994 succeed 7340 inconclusive 0 mismatches 179 (passes AB)']
+D9: over-forced builtin shared                       ['programs 20000 changed 13720 succeed 7340 inconclusive 0 mismatches 140 (passes F)']
+D7: force count ignored                              ['programs 20000 changed 7310 succeed 7340 inconclusive 0 mismatches 1 (passes H)']
+D6: no boolean proof in c F T                        ['programs 20000 changed 12261 succeed 7340 inconclusive 0 mismatches 8 (passes D)']
+D5b: stale use counts                                ['programs 20000 changed 19994 succeed 7340 inconclusive 0 mismatches 1 (passes AB)']
+D9: any tag folded                                   ['programs 20000 changed 13523 succeed 7332 inconclusive 0 mismatches 189 (passes F)']
+D7: trace allowed in a unit                          ['programs 20000 changed 8005 succeed 7340 inconclusive 0 mismatches 564 (passes H)']
+D6: [f error] with f not trivial                     ['programs 20000 changed 12422 succeed 7340 inconclusive 0 mismatches 131 (passes D)']
+D5: an unused computation is dropped                 ['programs 20000 changed 19999 succeed 7340 inconclusive 0 mismatches 4372 (passes AB)']
+D9: list elements not checked                        ['programs 20000 changed 13518 succeed 7330 inconclusive 0 mismatches 222 (passes F)']
+D7: a unit that does not lead                        ['programs 20000 changed 9518 succeed 7340 inconclusive 0 mismatches 58 (passes H)']
+D6: an argument floated too                          ['programs 20000 changed 12842 succeed 7340 inconclusive 0 mismatches 404 (passes D)']
+D5a: any value, any use                              ['programs 20000 changed 20000 succeed 7340 inconclusive 0 mismatches 776 (passes AB)']
+D9: error shared as a value                          ['programs 20000 changed 13713 succeed 7340 inconclusive 0 mismatches 4 (passes F)']
+D7: binders by position, not declaration             ['programs 20000 changed 7314 succeed 7340 inconclusive 0 mismatches 1 (passes H)']
+D6: one-branch case fused                            ['programs 20000 changed 12299 succeed 7340 inconclusive 0 mismatches 89 (passes D)']
+D5: a branch taken as unconditional                  ['programs 20000 changed 19994 succeed 7340 inconclusive 0 mismatches 31 (passes AB)']
+conversion: 32-bit tags                              ['programs 20000 changed 12319 succeed 7340 inconclusive 0 mismatches 280 (passes D)']
+D7: constants by display text                        ['programs 20000 changed 7310 succeed 7340 inconclusive 0 mismatches 1 (passes H)']
+D5b: x need not lead                                 ['programs 20000 changed 20000 succeed 7340 inconclusive 0 mismatches 643 (passes AB)']
+D9: saturated application shared                     ['programs 20000 changed 13719 succeed 7340 inconclusive 0 mismatches 1726 (passes F)']

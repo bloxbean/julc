@@ -1,0 +1,71 @@
+package org.julclang.compiler.uplc;
+import org.julclang.core.*; import org.julclang.compiler.CompilerTestVm; import org.julclang.vm.*; import java.math.BigInteger; import java.util.*;
+/** Random closed UPLC with traces, errors, lists, booleans, tags, lambdas and root-bound forced builtins: original against Strict. args: n seed passes */
+public class Fuzz {
+  static Random r; static int tr; static boolean huge;
+  static Term b(DefaultFun f) { return Term.builtin(f); } static Term a(Term f, Term... x) { for (Term t : x) f = Term.apply(f, t); return f; }
+  static Term i(long n) { return Term.const_(Constant.integer(BigInteger.valueOf(n))); }
+  static final DefaultFun[] ROOT = {DefaultFun.HeadList, DefaultFun.TailList, DefaultFun.NullList};
+  // env: kinds of binders, innermost last; 'i' int, 'l' list data, 'b' bool, 'f' int->int, 'd' data, '0'..'2' root builtins
+  static Term v(List<Character> env, char k) { var ix = new ArrayList<Integer>(); for (int j = 0; j < env.size(); j++) if (env.get(j) == k) ix.add(env.size() - j); return ix.isEmpty() ? null : Term.var(ix.get(r.nextInt(ix.size()))); }
+  static Term bf(List<Character> env, int which) { if (r.nextInt(12) == 0) return Term.force(Term.force(b(ROOT[which]))); return r.nextInt(4) == 0 ? Term.force(b(ROOT[which])) : v(env, (char) ('0' + which)); }
+  static Term gen(List<Character> env, char k, int d) {
+    int c = r.nextInt(100); Term x = v(env, k);
+    if (c < 3) return Term.error(); if (c < 8) k = "ildb".charAt(r.nextInt(4)); // sometimes ill typed
+    if (d <= 0 || c < 24) { if (x != null && r.nextInt(3) > 0) return x; return switch (k) { case 'i' -> i(r.nextInt(4) - 1); case 'b' -> Term.const_(Constant.bool(r.nextBoolean())); case 'd' -> Term.const_(Constant.data(new PlutusData.IntData(BigInteger.valueOf(r.nextInt(3))))); case 'l' -> a(b(DefaultFun.MkNilData), Term.const_(Constant.unit())); default -> Term.lam("z", a(b(DefaultFun.AddInteger), Term.var(1), i(1))); }; }
+    int w = d > 0 && r.nextInt(5) == 0 ? 72 + r.nextInt(8) : 0; final char kk = k;
+    if (w == 72) return new Term.Case(new Term.Constr(new long[]{0, 1, 4294967296L, -1}[r.nextInt(4)], List.of()), List.of(gen(env, k, d - 1), gen(env, k, d - 1)));
+    if (w == 73) { var e2 = push(push(env, 'i'), 'd'); return new Term.Case(new Term.Constr(0, List.of(gen(env, 'i', d - 1), gen(env, 'd', d - 1))), List.of(Term.lam("p", Term.lam("q", gen(e2, k, d - 1))))); }
+    if (w == 74) return Term.force(a(Term.force(b(DefaultFun.IfThenElse)), gen(env, 'b', d - 1), Term.delay(gen(env, k, d - 1)), Term.delay(gen(env, k, d - 1))));
+    if (w == 75 && k == 'd') return a(b(DefaultFun.ConstrData), i(r.nextInt(5) == 0 ? -1 : r.nextInt(3)), r.nextInt(6) == 0 ? Term.const_(new Constant.ListConst(DefaultUni.DATA, List.of(Constant.integer(BigInteger.ZERO)))) : r.nextBoolean() ? a(b(DefaultFun.MkNilData), Term.const_(Constant.unit())) : gen(env, 'l', d - 1));
+    if (w == 76 && k == 'l') return a(Term.force(Term.force(b(DefaultFun.SndPair))), a(b(DefaultFun.UnConstrData), gen(env, 'd', d - 1)));
+    if (w == 76 && k == 'i') { Term pr = Term.const_(new Constant.PairConst(Constant.integer(BigInteger.valueOf(r.nextInt(3))), Constant.integer(BigInteger.TWO))); return a(Term.force(Term.force(b(DefaultFun.FstPair))), pr); }
+    if (w == 77 && k == 'b') { String D = "] cStringConst[value="; Term S1 = Term.const_(Constant.string(new String[]{"a", "a" + D + "b", "b" + D + "a" + D + "b", ""}[r.nextInt(4)])), S2 = Term.const_(Constant.string(new String[]{"a", "a" + D + "b", "b" + D + "a" + D + "b", ""}[r.nextInt(4)])); Term eq = a(b(DefaultFun.EqualsString), S1, S2); return new Term.Case(eq, List.of(a(b(DefaultFun.EqualsString), S2, S1), a(b(DefaultFun.EqualsString), S1, S1))); }
+    if (w == 77 && k == 'i' && huge) { BigInteger L = BigInteger.ONE.shiftLeft(262143); return a(b(r.nextBoolean() ? DefaultFun.AddInteger : DefaultFun.SubtractInteger), Term.const_(Constant.integer(r.nextBoolean() ? L : L.subtract(BigInteger.ONE))), i(1)); }
+    if (w == 79 && r.nextInt(3) == 0) return Term.apply(Term.lam("w", shiftBody(gen(push(env, 'f'), k, d - 1))), Term.apply(UplcOptimizerZ(), Term.lam("g", Term.lam("n", new Term.Case(a(b(DefaultFun.LessThanEqualsInteger), Term.var(1), i(0)), List.of(a(b(DefaultFun.AddInteger), i(1), Term.apply(Term.var(2), a(b(DefaultFun.SubtractInteger), Term.var(1), i(2)))), i(0)))))));
+    if (c < 32) return a(Term.force(b(DefaultFun.Trace)), Term.const_(Constant.string("t" + (r.nextInt(3) == 0 ? 0 : tr++))), gen(env, k, d - 1));
+    if (c < 56) { char t = "ilbdf".charAt(r.nextInt(5)); Term val = gen(env, t, d - 1); env.add(t); Term body = gen(env, k, d - 1); env.remove(env.size() - 1); return Term.apply(Term.lam("x", body), val); }
+    if (c < 70) return new Term.Case(gen(env, r.nextInt(8) == 0 ? "il".charAt(r.nextInt(2)) : 'b', d - 1), r.nextInt(14) == 0 ? List.of(gen(env, k, d - 1)) : List.of(gen(env, k, d - 1), gen(env, k, d - 1)));
+    if (c < 74) return Term.force(Term.delay(gen(env, k, d - 1)));
+    if (c < 78) { Term g = gen(env, 'l', d - 1); env.add('d'); env.add('l'); Term cons = Term.lam("h", Term.lam("t", gen(env, k, d - 1))); env.remove(env.size() - 1); env.remove(env.size() - 1); return new Term.Case(g, List.of(cons, gen(env, k, d - 1))); }
+    if (c == 78 && r.nextBoolean()) { Term x1 = i(7); Term u = a(Term.force(b(DefaultFun.Trace)), Term.const_(Constant.string("twice")), v(env, 'd') == null ? x1 : v(env, 'd')); return Term.apply(Term.lam("_", shift(gen(env, k, d - 1))), new Term.Constr(0, List.of(u, u))); }
+    if (c == 79 && r.nextBoolean()) return Term.apply(Term.lam("th", new Term.Constr(0, List.of(Term.delay(Term.var(1)), shift(gen(env, k, d - 1))))), gen(env, 'i', d - 1));
+    if (c < 80 && r.nextInt(3) == 0) { Term of = Term.force(Term.force(b(DefaultFun.HeadList))); return Term.apply(Term.lam("_", shift(gen(env, k, d - 1))), Term.delay(new Term.Constr(0, List.of(of, of, of, of)))); }
+    if (c < 80) return Term.apply(Term.lam("x", gen(push(env, 'f'), k, d - 1)), Term.lam("y", a(b(DefaultFun.DivideInteger), i(6), Term.var(1))));
+    return switch (k) { case 'i' -> switch (r.nextInt(4)) { case 0 -> a(b(DefaultFun.AddInteger), gen(env, 'i', d - 1), gen(env, 'i', d - 1)); case 1 -> a(b(DefaultFun.DivideInteger), gen(env, 'i', d - 1), gen(env, 'i', d - 1)); case 2 -> a(gen(env, 'f', d - 1), gen(env, 'i', d - 1)); default -> a(b(DefaultFun.UnIData), gen(env, 'd', d - 1)); };
+      case 'b' -> r.nextInt(3) == 0 ? a(bf(env, 2), gen(env, 'l', d - 1)) : r.nextBoolean() ? a(b(DefaultFun.LessThanInteger), gen(env, 'i', d - 1), gen(env, 'i', d - 1)) : a(b(DefaultFun.EqualsInteger), gen(env, 'i', d - 1), gen(env, 'i', d - 1));
+      case 'd' -> r.nextBoolean() ? a(bf(env, 0), gen(env, 'l', d - 1)) : a(b(DefaultFun.IData), gen(env, 'i', d - 1));
+      case 'l' -> r.nextBoolean() ? a(bf(env, 1), gen(env, 'l', d - 1)) : a(Term.force(b(DefaultFun.MkCons)), gen(env, 'd', d - 1), gen(env, 'l', d - 1));
+      default -> Term.lam("z", gen(push(env, 'i'), 'i', d - 1)); }; }
+  static Term shiftBody(Term t) { return t; }
+  static Term UplcOptimizerZ() { return ClosedValueSharing.Z; }
+  static Term shift(Term t) { return UplcOptimizer.shiftUp(t, 1); }
+  /** The reviewers' counterexamples, tried before the random programs. */
+  static List<Term> directed() { var o = new ArrayList<Term>(); Term hl = Term.force(b(DefaultFun.HeadList)), mk = Term.force(b(DefaultFun.MkCons)), nil = a(b(DefaultFun.MkNilData), Term.const_(Constant.unit())); Term d1 = Term.const_(Constant.data(new PlutusData.IntData(BigInteger.ONE))), d2 = Term.const_(Constant.data(new PlutusData.IntData(BigInteger.TWO)));
+    Term xs = a(mk, d1, nil), ys = a(mk, d2, nil); String D = "] cStringConst[value="; Term S1 = Term.const_(Constant.string("a" + D + "b")); Term T = Term.const_(Constant.bool(true)), F = Term.const_(Constant.bool(false));
+    o.add(Term.apply(Term.lam("xs", new Term.Constr(0, List.of(a(hl, Term.var(1)), a(hl, Term.var(1)), a(Term.force(hl), Term.var(1))))), xs)); // forces (CX11)
+    o.add(new Term.Case(a(b(DefaultFun.EqualsString), S1, S1), List.of(Term.error(), new Term.Case(a(b(DefaultFun.EqualsString), Term.const_(Constant.string("a")), Term.const_(Constant.string("b" + D + "a" + D + "b"))), List.of(Term.error(), i(1)))))); // constants (CX31)
+    o.add(Term.apply(Term.lam("f", Term.apply(Term.lam("x", Term.apply(Term.lam("z", a(Term.var(3), Term.var(1), Term.var(1))), Term.var(1))), a(Term.force(b(DefaultFun.Trace)), Term.const_(Constant.string("m")), i(1)))), Term.lam("p", Term.lam("q", a(b(DefaultFun.AddInteger), Term.var(1), Term.var(2)))))); // stale counts (FB14)
+    o.add(Term.apply(Term.lam("c", new Term.Case(new Term.Case(Term.var(1), List.of(F, T)), List.of(Term.lam("h", Term.lam("t", i(7))), Term.lam("h", Term.lam("t", i(8)))))), xs)); // a list scrutinee
+    o.add(Term.apply(Term.lam("c", new Term.Case(new Term.Case(Term.var(1), List.of(T, F)), List.of(Term.lam("h", Term.lam("t", i(7))), Term.lam("h", Term.lam("t", i(8)))))), xs));
+    o.add(Term.apply(Term.lam("x", Term.apply(Term.lam("y", a(mk, a(hl, Term.var(2)), a(mk, a(hl, Term.var(1)), a(mk, a(hl, Term.var(2)), a(mk, a(hl, Term.var(1)), nil))))), ys)), xs)); // binders
+    o.add(a(b(DefaultFun.AddInteger), Term.apply(Term.lam("x", a(b(DefaultFun.UnIData), a(hl, Term.var(1)))), xs), Term.apply(Term.lam("x", a(b(DefaultFun.UnIData), a(hl, Term.var(1)))), ys)));
+    o.add(Term.lam("l", a(Term.force(b(DefaultFun.Trace)), Term.const_(Constant.string("first")), i(0)))); // a function result
+    o.add(Term.apply(Term.lam("l", new Term.Constr(0, List.of(a(Term.force(b(DefaultFun.Trace)), Term.const_(Constant.string("first")), i(0)), a(hl, Term.var(1)), a(hl, Term.var(1)), a(hl, Term.var(1))))), nil)); // dominated, not leading
+    o.add(new Term.Case(new Term.Constr(4294967296L, List.of()), List.of(i(1), Term.error()))); // tag width (CX30)
+    o.add(a(b(DefaultFun.ConstrData), i(-1), nil)); o.add(Term.delay(a(b(DefaultFun.ConstrData), i(-1), nil))); return o; }
+  static List<Character> push(List<Character> e, char k) { var n = new ArrayList<>(e); n.add(k); return n; }
+  record Obs(String kind, String value, List<String> traces) {}
+  static Obs obs(JulcVm vm, Term t) { var x = obs0(vm, t); if (!x.kind.equals("ok") || !x.value.equals("<fun>")) return x;
+    // a function, thunk or constructor: what it does when applied, forced and matched
+    var sb = new StringBuilder("<fun>"); for (Term u : List.of(Term.force(t), Term.apply(t, i(1)), Term.apply(t, Term.const_(Constant.bool(true))), new Term.Case(t, List.of(i(0), i(1))), new Term.Case(t, List.of(Term.lam("a", Term.var(1)), i(1))), new Term.Case(t, List.of(Term.lam("a", Term.lam("b", Term.var(2))), i(1))))) { var o = obs0(vm, u); sb.append('|').append(o.kind).append(o.value).append(o.traces); } return new Obs("ok", sb.toString(), x.traces); }
+  static Obs obs0(JulcVm vm, Term t) { return switch (vm.evaluate(Program.plutusV3(t), new ExBudget(2_000_000_000L, 14_000_000L))) { case EvalResult.Success s -> new Obs("ok", first(s.resultTerm()) ? s.resultTerm().toString() : "<fun>", s.traces()); case EvalResult.Failure f -> new Obs("fail", "", f.traces()); case EvalResult.BudgetExhausted x -> new Obs("budget", "", x.traces()); }; }
+  static boolean first(Term t) { return t instanceof Term.Const; }
+  public static void main(String[] z) throws Exception { var th = new Thread(null, () -> go(z), "f", 1L << 29); th.start(); th.join(); }
+  static void go(String[] z) { var vm = CompilerTestVm.pv11(); int n = Integer.parseInt(z[0]), bad = 0, ok = 0, changed = 0, inconclusive = 0; long seed = Long.parseLong(z[1]); boolean costly = false; int dearer = 0;
+    for (int k = 0; k < n; k++) { r = new Random(seed + k); tr = 0; huge = k % 400 == 0; var env = new ArrayList<>(List.of('0', '1', '2')); Term t = gen(env, "ibld".charAt(r.nextInt(4)), 7); var dir = directed(); if (k < dir.size()) t = UplcOptimizer.shiftUp(dir.get(k), 3);
+      for (int j = 2; j >= 0; j--) t = Term.apply(Term.lam("r" + j, t), Term.force(b(ROOT[j])));
+      Term u; try { u = Strict.run(t, z[2]); } catch (RuntimeException e) { bad++; if (bad <= 3) System.out.println("CRASH seed " + (seed + k) + " " + e); continue; }
+      var x = obs(vm, t); var y = obs(vm, u); if (x.kind.equals("budget") || y.kind.equals("budget")) { int m = Math.min(x.traces.size(), y.traces.size()); if (!x.traces.subList(0, m).equals(y.traces.subList(0, m))) { bad++; } inconclusive++; continue; } if (!UplcOptimizer.alphaEquals(t, u)) changed++; if (x.kind.equals("ok")) ok++;
+      if (!x.equals(y)) { bad++; if (bad <= 2) System.out.println("MISMATCH seed " + (seed + k) + " " + x + " vs " + y); } }
+    System.out.printf("programs %d changed %d succeed %d inconclusive %d mismatches %d (passes %s)%n", n, changed, ok, inconclusive, bad, z[2]); } }

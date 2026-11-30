@@ -1,0 +1,22 @@
+# :julc-difftest:test, D4 study: each variable encoded in the tuple, the list kept where the encoding checks nothing (and D3 of r1)
+Adr068LoopRepresentationsPropertyTest > aCursorInATuple FAILED
+2270 tests completed, 1 failed, 5 skipped
+> Task :julc-difftest:test FAILED
+org.opentest4j.AssertionFailedError: import java.math.BigInteger;
+import org.julclang.core.PlutusData;
+import org.julclang.core.types.JulcList;
+import org.julclang.stdlib.Builtins;
+
+public class Case {
+    static PlutusData next(PlutusData c) { return Builtins.tailList(c); }
+    public static long m(PlutusData d, PlutusData e, JulcList<BigInteger> xs) {
+        PlutusData c = Builtins.unListData(d); long s = 0; for (var x : xs) { PlutusData r = c; while (!Builtins.nullList(r)) { r = Builtins.tailList(r); s = s + 1; } } return s;
+    }
+}
+
+cursors
+  JVM: Value[data=IntData[value=6], traces=[]]
+  Java/NONE: MISMATCH Failure[detail=HeadList: expected list, got VLam, traces=[]] (cpu 9748688 mem 46159 size 206)
+  Java/BASELINE: MISMATCH Failure[detail=HeadList: expected list, got VLam, traces=[]] (cpu 9508688 mem 44659 size 191)
+  Java/PV11_SAFE: MISMATCH Failure[detail=HeadList: expected list, got VLam, traces=[]] (cpu 7667434 mem 38386 size 164)
+  Java/PV11_COSTED: MISMATCH Failure[detail=HeadList: expected list, got VLam, traces=[]] (cpu 7667434 mem 38386 size 164) ==> expected: <true> but was: <false>

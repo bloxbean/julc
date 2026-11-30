@@ -1,0 +1,34 @@
+package org.julclang.state.toolchain;
+import java.nio.file.*; import java.util.*; import java.util.stream.*;
+/** Writes the generated validator and library sources of JOUST .jsc files. args: outDir, dslDir|EXAMPLES */
+public class Dump {
+  public static void main(String[] a) throws Exception {
+    Path out = Path.of(a[0]);
+    if (a[1].equals("EXAMPLES")) {
+      for (Path p : JscV2HashStabilityTest.examples()) {
+        String src = Files.readString(p);
+        var files = new LinkedHashMap<String,String>(JscV2HashStabilityTest.libraries());
+        files.put(JscV2HashStabilityTest.PKG + p.getFileName(), src);
+        var others = JscV2HashStabilityTest.imported(src);
+        for (String o : others) files.put(JscV2HashStabilityTest.PKG + o + ".jsc", Files.readString(JscV2HashStabilityTest.DSL.resolve(o + ".jsc")));
+        write(out, p.getFileName().toString().replace(".jsc",""), files, JscV2HashStabilityTest.javaSources(), others);
+      }
+    } else {
+      Path root = Path.of(a[1]);
+      try (var s = Files.walk(root)) { for (Path p : s.filter(x -> x.toString().endsWith(".jsc")).sorted().toList())
+        write(out, p.getFileName().toString().replace(".jsc",""), Map.of(root.relativize(p).toString(), Files.readString(p)), Map.of(), List.of()); }
+    }
+  }
+  static void write(Path out, String name, Map<String,String> files, Map<String,String> java, List<String> others) throws Exception {
+    try {
+      var r = Toolchain.build(files, Map.of(), java);
+      if (!r.ok()) { System.out.println("FAIL " + name + " " + r.diagnostics()); return; }
+      for (var c : r.contracts()) { if (others.contains(c.name())) continue;
+        Path d = out.resolve(name + "-" + c.name()); Files.createDirectories(d.resolve("libs"));
+        Files.writeString(d.resolve("validator.java"), c.validatorSource()); int i = 0;
+        for (var g : r.generated()) Files.writeString(d.resolve("libs/g" + (i++) + ".java"), g.java());
+        for (var t : java.values()) Files.writeString(d.resolve("libs/j" + (i++) + ".java"), t);
+        Files.writeString(d.resolve("size.txt"), c.scriptHash() + " " + c.scriptSizeBytes()); }
+    } catch (Throwable t) { System.out.println("FAIL " + name + " " + t); }
+  }
+}

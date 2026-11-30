@@ -1,0 +1,14 @@
+125c125
+<       if (u != null && !reads(u, bound)) { int b = ubits(u); if (o >= 2 && (o - 1) * b > 8 + 12 * o) { int id = ++next; N val = copy(u, new HashMap<>()); hN++; changed = true; N body = repK(n, k, id); return new N('a', 0, null, new N('l', id, null, passH(body, true)), val); } } } }
+---
+>       if (u != null && !reads(u, bound)) { int b = ubits(u); if (o >= 2) { int id = ++next; N val = copy(u, new HashMap<>()); hN++; changed = true; N body = repK(n, k, id); return new N('a', 0, null, new N('l', id, null, passH(body, true)), val); } } } }
+138,139c138,139
+<     if (passes.contains("H")) { N n = named(t); alias.clear(); aliasForces.clear(); aliases(n); Term h = simplify(term(passH(n, true)), passes); if (size(h) < size(t)) t = h; }
+<     if (passes.contains("F")) { Term f = cse(fold(t)); if (size(f) < size(t)) t = f; }
+---
+>     if (passes.contains("H")) { N n = named(t); alias.clear(); aliasForces.clear(); aliases(n); Term h = simplify(term(passH(n, true)), passes); t = h; }
+>     if (passes.contains("F")) { Term f = cse(fold(t)); t = f; }
+154c154
+<       Term k = Term.const_(Constant.data(new PlutusData.ConstrData(tag.intValue(), vs.stream().map(v -> ((Constant.DataConst) v).value()).toList()))); if (bits(k) <= bits(u)) return k; }
+---
+>       Term k = Term.const_(Constant.data(new PlutusData.ConstrData(tag.intValue(), vs.stream().map(v -> ((Constant.DataConst) v).value()).toList()))); return k; }
