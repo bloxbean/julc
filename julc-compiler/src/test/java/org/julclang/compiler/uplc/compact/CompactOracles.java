@@ -8,6 +8,7 @@ import org.julclang.vm.ExBudget;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
@@ -47,6 +48,17 @@ final class CompactOracles {
         for (int i = 0; i < Math.min(one.probes().size(), other.probes().size()); i++) {
             assertSameEffects(one.probes().get(i), other.probes().get(i), what, agree);
         }
+    }
+
+    /** {@link #assertSame}, but for calls that are not made again: D7's exception in I3. */
+    static void assertSameUpToRepetition(Term before, Term after, Supplier<String> what) {
+        assertSame(before, after, what, CompactEffects.Log::agreesUpToRepetition);
+    }
+
+    /** {@link #assertSame} of what {@code rules} made, with D7's exception only if D7 is one of them. */
+    static void assertSame(Set<String> rules, Term before, Term after, Supplier<String> what) {
+        if (rules.contains(LeadingUnits.RULE)) assertSameUpToRepetition(before, after, what);
+        else assertSame(before, after, what);
     }
 
     /** The directed programs that the ledger decodes, and the random ones of {@code count} seeds. */

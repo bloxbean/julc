@@ -180,7 +180,7 @@ final class CompactPrograms {
         if (chance(16)) kind = pick(VALUES); // ill typed
         Kind wanted = kind;
         if (depth <= 0 || chance(6)) return leaf(scope, wanted);
-        return switch (random.nextInt(26)) {
+        return switch (random.nextInt(28)) {
             case 0, 1 -> trace(message(), term(scope, wanted, depth - 1));
             case 2, 3, 4, 5, 6, 7 -> {
                 Kind bound = pick(VALUES);
@@ -207,6 +207,7 @@ final class CompactPrograms {
                     term(scope, Kind.INT, depth - 1));
             case 19 -> recursion(scope, wanted, depth);
             case 20 -> unread(scope, wanted, depth);
+            case 21, 22 -> repeated(scope, wanted, depth);
             default -> operation(scope, wanted, depth);
         };
     }
@@ -290,6 +291,40 @@ final class CompactPrograms {
             default -> term(scope, pick(VALUES), depth - 1);
         };
         return let(value, rest);
+    }
+
+    /** A record of reads of one list, some of them made again, some under a function or a thunk, some behind an effect. */
+    private Term repeated(List<Kind> scope, Kind kind, int depth) {
+        var inner = push(scope, Kind.LIST);
+        var reads = new ArrayList<Term>();
+        for (int i = 2 + random.nextInt(4); i > 0; i--) reads.add(read(inner, 1));
+        Term record = new Term.Constr(0, reads);
+        Term result = record;
+        if (!chance(3)) {
+            Term taken = leaf(inner, kind);
+            taken = TestTerms.shift(taken, reads.size());
+            for (int i = 0; i < reads.size(); i++) taken = Term.lam("r", taken);
+            result = new Term.Case(record, List.of(taken));
+        }
+        return let(term(scope, Kind.LIST, depth - 1), result);
+    }
+
+    private Term read(List<Kind> scope, int list) {
+        Term read = switch (random.nextInt(5)) {
+            case 0 -> call(list(scope, Kind.HEAD), Term.var(list));
+            case 1 -> call(list(scope, Kind.TAIL), Term.var(list));
+            case 2 -> call(list(scope, Kind.HEAD), call(list(scope, Kind.TAIL), Term.var(list)));
+            case 3 -> call(list(scope, Kind.NULL), Term.var(list));
+            default -> call(builtin(Kind.HEAD), Term.var(list));
+        };
+        return switch (random.nextInt(9)) {
+            case 0 -> Term.lam("z", TestTerms.shift(read, 1));
+            case 1 -> Term.delay(read);
+            case 2 -> trace(message(), read);
+            case 3 -> let(integer(0), TestTerms.shift(read, 1));
+            case 4 -> call(DefaultFun.IData, unInt(read));
+            default -> read;
+        };
     }
 
     private Term operation(List<Kind> scope, Kind kind, int depth) {

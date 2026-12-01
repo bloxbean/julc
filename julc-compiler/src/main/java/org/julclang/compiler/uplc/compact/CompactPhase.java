@@ -30,7 +30,7 @@ public final class CompactPhase {
      * The rules of the compact level, which {@code CompilerOptions.disableOptimizationRule} accepts at that level only, in
      * the order they run.
      */
-    public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE);
+    public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE);
 
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
@@ -100,13 +100,32 @@ public final class CompactPhase {
     /** {@code term}, which must be closed, after {@code rules}. */
     static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
         var steps = new ArrayList<Step>();
-        Node program = Node.of(term);
+        Node program = rounds(Node.of(term), rules, steps, observer);
+        if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
+        return new Rewritten(steps.isEmpty() ? term : Node.term(program), steps);
+    }
+
+    /**
+     * D7, and D5 and D6 after it, or the program as it was if it is no smaller then: a binding counts what it saves where it is
+     * read, and not the variables that are one more lambda away for it, whose indexes may take a byte more.
+     */
+    private static Node leadingUnits(Node program, Set<String> rules, List<Step> steps, Observer observer) {
+        int before = steps.size();
+        var shared = walked(LeadingUnits.RULE, "SCOPES", program, LeadingUnits.run(program), steps, observer);
+        if (steps.size() == before) return program;
+        shared = rounds(shared, rules, steps, observer);
+        if (steps.getLast().flatBytes() < size(Node.term(program))) return shared;
+        steps.subList(before, steps.size()).clear();
+        return program;
+    }
+
+    /** D5 and D6 until a round changes nothing, or {@link #ROUNDS} times. */
+    private static Node rounds(Node program, Set<String> rules, List<Step> steps, Observer observer) {
         for (int round = 0; round < ROUNDS; round++) {
             int before = steps.size();
             if (rules.contains(SingleUseInline.RULE)) {
                 for (var walk : SingleUseInline.Walk.values()) {
-                    var result = SingleUseInline.run(walk, program);
-                    program = walked(SingleUseInline.RULE, walk.name(), program, result, steps, observer);
+                    program = walked(SingleUseInline.RULE, walk.name(), program, SingleUseInline.run(walk, program), steps, observer);
                 }
             }
             if (rules.contains(CaseSimplify.RULE)) {
@@ -114,7 +133,7 @@ public final class CompactPhase {
             }
             if (steps.size() == before) break;
         }
-        return new Rewritten(steps.isEmpty() ? term : Node.term(program), steps);
+        return program;
     }
 
     /** The program after a walk, which is recorded if it changed anything. */
