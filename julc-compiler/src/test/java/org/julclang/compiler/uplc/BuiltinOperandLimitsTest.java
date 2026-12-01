@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,7 +51,7 @@ class BuiltinOperandLimitsTest {
     private static final BigInteger INT64_LIMIT = BigInteger.ONE.shiftLeft(63);
 
     /** Ordinary values of every kind, and the values on both sides of every limit. */
-    private static List<Constant> operands() {
+    static List<Constant> operands() {
         var out = new ArrayList<Constant>();
         for (var limit : List.of(INTEGER_LIMIT, INT64_LIMIT)) {
             out.add(Constant.integer(limit));
@@ -58,7 +59,12 @@ class BuiltinOperandLimitsTest {
             out.add(Constant.integer(limit.negate()));
             out.add(Constant.integer(limit.negate().subtract(BigInteger.ONE)));
         }
-        out.add(Constant.integer(3));
+        // The end of constrData's Word64 and of replicateByte's length, the ends of CONSTR_TAG, and small values.
+        for (var i : List.of(BigInteger.ONE.shiftLeft(64), BigInteger.ONE.shiftLeft(31))) {
+            out.add(Constant.integer(i));
+            out.add(Constant.integer(i.subtract(BigInteger.ONE)));
+        }
+        for (int i : new int[]{8_193, 8_192, 3, 0, -1}) out.add(Constant.integer(i));
         for (int length : new int[]{0, 3, 65_536, 65_537}) out.add(Constant.byteString(new byte[length]));
         for (int length : new int[]{3, 65_537}) out.add(Constant.string("a".repeat(length)));
         out.add(Constant.bool(true));
@@ -70,7 +76,7 @@ class BuiltinOperandLimitsTest {
         return out;
     }
 
-    private static Term call(DefaultFun fun, List<Term> args) {
+    static Term call(DefaultFun fun, List<Term> args) {
         Term call = Term.builtin(fun);
         for (int i = 0; i < BuiltinSemantics.find(fun).typeArity(); i++) call = Term.force(call);
         for (var arg : args) call = Term.apply(call, arg);
@@ -78,20 +84,20 @@ class BuiltinOperandLimitsTest {
     }
 
     /** One of the two terms, by a conditional the passes leave alone. */
-    private static Term choice(boolean condition, Term then, Term otherwise) {
+    static Term choice(boolean condition, Term then, Term otherwise) {
         return Term.force(call(DefaultFun.IfThenElse,
                 List.of(Term.const_(Constant.bool(condition)), Term.delay(then), Term.delay(otherwise))));
     }
 
-    private static Term discard(Term term) {
+    static Term discard(Term term) {
         return Term.apply(Term.lam("_", Term.const_(Constant.unit())), term);
     }
 
-    private static EvalResult run(Term term) {
+    static EvalResult run(Term term) {
         return VM.evaluate(Program.plutusV3(term), OPTIONS);
     }
 
-    private static void assertSameOutcome(String what, Term term) {
+    static void assertSameOutcome(String what, Term term) {
         var before = run(term);
         var after = run(new UplcOptimizer().optimize(term));
         assertEquals(before.isSuccess(), after.isSuccess(), what);
@@ -146,6 +152,8 @@ class BuiltinOperandLimitsTest {
         }
         assertTrue(producers.size() > 15, "the producers must reach the limits: " + producers.size());
         for (var fun : DefaultFun.values()) {
+            // A multiplication by every large scalar takes most of the time; the other tests have each once.
+            if (fun == DefaultFun.Bls12_381_G1_scalarMul || fun == DefaultFun.Bls12_381_G2_scalarMul) continue;
             int arity = BuiltinSemantics.find(fun).valueArity();
             for (var base : ordinary(fun).stream().limit(2).toList()) {
                 for (int position = 0; position < arity; position++) {
@@ -175,18 +183,62 @@ class BuiltinOperandLimitsTest {
         return tuples(arity, kinds);
     }
 
-    /** The lists of small operands {@code fun} accepts; none for a builtin that accepts none of these. */
-    private static List<List<Constant>> ordinary(DefaultFun fun) {
+    /**
+     * The lists of small operands {@code fun} accepts, found by trying: those of {@link #particular} for a builtin that takes
+     * no list of simple values; none for a builtin that is in neither.
+     */
+    static List<List<Constant>> ordinary(DefaultFun fun) {
         int arity = BuiltinSemantics.find(fun).valueArity();
-        var kinds = List.of(Constant.integer(3), Constant.byteString(new byte[3]), Constant.string("abc"),
+        var kinds = List.of(Constant.integer(2), Constant.byteString(new byte[3]), Constant.string("abc"),
                 Constant.bool(true), Constant.unit(), Constant.data(PlutusData.integer(1)),
                 new Constant.ListConst(DefaultUni.DATA, List.of()),
                 new Constant.ListConst(DefaultUni.pairOf(DefaultUni.DATA, DefaultUni.DATA), List.of()),
                 new Constant.PairConst(Constant.data(PlutusData.integer(1)), Constant.data(PlutusData.integer(2))));
-        var lists = arity > 3 ? List.of(Collections.nCopies(arity, (Constant) Constant.data(PlutusData.integer(1))))
-                : tuples(arity, kinds);
+        List<List<Constant>> lists = new ArrayList<>(particular(fun));
+        lists.addAll(arity > 3 ? List.of(Collections.nCopies(arity, (Constant) Constant.data(PlutusData.integer(1))))
+                : tuples(arity, kinds));
         return lists.stream()
                 .filter(args -> run(call(fun, args.stream().map(Term::const_).toList())).isSuccess()).limit(MAX_LISTS).toList();
+    }
+
+    /** Operands for the builtins that need a key, a point, an array or a Value. */
+    private static List<List<Constant>> particular(DefaultFun fun) {
+        var two = Constant.integer(2);
+        var bytes = Constant.byteString(new byte[3]);
+        var value = new Constant.ValueConst(List.of());
+        // The generator of secp256k1, compressed, and a signature of two small numbers: well-formed, and not valid.
+        var key = HexFormat.of().parseHex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
+        var signature = new byte[64];
+        signature[31] = signature[63] = 1;
+        return switch (fun) {
+            case VerifyEd25519Signature -> List.of(List.of(Constant.byteString(new byte[32]), bytes, Constant.byteString(new byte[64])));
+            case VerifyEcdsaSecp256k1Signature ->
+                    List.of(List.of(Constant.byteString(key), Constant.byteString(new byte[32]), Constant.byteString(signature)));
+            case VerifySchnorrSecp256k1Signature ->
+                    List.of(List.of(Constant.byteString(Arrays.copyOfRange(key, 1, 33)), bytes, Constant.byteString(signature)));
+            case InsertCoin -> List.of(List.of(bytes, bytes, two, value));
+            case LookupCoin -> List.of(List.of(bytes, bytes, value));
+            case ScaleValue -> List.of(List.of(two, value), List.of(two, new Constant.ValueConst(List.of(
+                    new Constant.ValueConst.ValueEntry(new byte[3], List.of(
+                            new Constant.ValueConst.TokenEntry(new byte[3], BigInteger.ONE)))))));
+            case IndexArray -> List.of(List.of(new Constant.ArrayConst(DefaultUni.INTEGER, List.of(two)), Constant.integer(0)));
+            case Bls12_381_G1_scalarMul -> List.of(List.of(two, point(DefaultFun.Bls12_381_G1_hashToGroup)));
+            case Bls12_381_G2_scalarMul -> List.of(List.of(two, point(DefaultFun.Bls12_381_G2_hashToGroup)));
+            case Bls12_381_G1_uncompress -> List.of(List.of(
+                    result(call(DefaultFun.Bls12_381_G1_compress, List.of(Term.const_(point(DefaultFun.Bls12_381_G1_hashToGroup)))))));
+            case Bls12_381_G2_uncompress -> List.of(List.of(
+                    result(call(DefaultFun.Bls12_381_G2_compress, List.of(Term.const_(point(DefaultFun.Bls12_381_G2_hashToGroup)))))));
+            default -> List.of();
+        };
+    }
+
+    private static Constant point(DefaultFun hash) {
+        var bytes = Term.const_(Constant.byteString(new byte[3]));
+        return result(call(hash, List.of(bytes, bytes)));
+    }
+
+    private static Constant result(Term call) {
+        return ((Term.Const) assertInstanceOf(EvalResult.Success.class, run(call)).resultTerm()).value();
     }
 
     private static List<List<Constant>> tuples(int arity, List<? extends Constant> kinds) {
@@ -211,11 +263,11 @@ class BuiltinOperandLimitsTest {
         return bytes;
     }
 
-    private static boolean sized(Constant c) {
+    static boolean sized(Constant c) {
         return c instanceof Constant.IntegerConst || c instanceof Constant.ByteStringConst || c instanceof Constant.StringConst;
     }
 
-    private static String name(Constant c) {
+    static String name(Constant c) {
         return switch (c) {
             case Constant.IntegerConst(var i) -> "an integer of " + i.bitLength() + " bits, sign " + i.signum();
             case Constant.ByteStringConst(var b) -> b.length + " bytes";
