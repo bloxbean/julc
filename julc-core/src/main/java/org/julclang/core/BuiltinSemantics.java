@@ -48,12 +48,26 @@ public final class BuiltinSemantics {
      * a total builtin is guaranteed error-free only when each argument matches
      * its tag. {@code ANY} marks polymorphic positions that the builtin returns
      * or discards without inspecting (branch arguments of {@code ifThenElse}).
-     * {@code CONSTR_TAG} is an integer restricted to [0, Integer.MAX_VALUE] —
-     * the range where {@code constrData} cannot fail.
+     * <p>
+     * Some builtins reject an operand for its size. The types that carry the
+     * size are refinements of {@code INTEGER} and {@code BYTESTRING}:
+     * <ul>
+     *   <li>{@code BOUNDED_INTEGER} — [−2^262143, 2^262143), Plutus's
+     *       {@code CInteger}</li>
+     *   <li>{@code INT64} — what a builtin takes as a Haskell {@code Int}</li>
+     *   <li>{@code CONSTR_TAG} — [0, Integer.MAX_VALUE], where
+     *       {@code constrData} cannot fail</li>
+     *   <li>{@code BOUNDED_BYTESTRING} — at most 65,536 bytes, Plutus's
+     *       {@code CByteString}</li>
+     * </ul>
+     * The limits are those of Plutus V3 at PV11 (semantics variant E), read from
+     * {@code PlutusCore/Default/Builtins.hs} and {@code Universe/Cardano.hs} at
+     * Plutus commit {@code f92b7d7d}. Earlier variants have fewer of them, so a call that is
+     * total under these types is total under every variant.
      */
     public enum ArgType {
-        INTEGER, CONSTR_TAG, BYTESTRING, STRING, BOOL, UNIT, DATA,
-        LIST, LIST_DATA, LIST_PAIR_DATA, PAIR, ANY
+        INTEGER, BOUNDED_INTEGER, INT64, CONSTR_TAG, BYTESTRING, BOUNDED_BYTESTRING,
+        STRING, BOOL, UNIT, DATA, LIST, LIST_DATA, LIST_PAIR_DATA, PAIR, ANY
     }
 
     /**
@@ -88,7 +102,10 @@ public final class BuiltinSemantics {
 
     static {
         var I = ArgType.INTEGER;
+        var CI = ArgType.BOUNDED_INTEGER;
+        var INT = ArgType.INT64;
         var B = ArgType.BYTESTRING;
+        var CB = ArgType.BOUNDED_BYTESTRING;
         var S = ArgType.STRING;
         var BOOL = ArgType.BOOL;
         var U = ArgType.UNIT;
@@ -101,31 +118,31 @@ public final class BuiltinSemantics {
         var ANY = ArgType.ANY;
 
         // === Integer (V1) ===
-        total(DefaultFun.AddInteger, 0, I, I, I);
-        total(DefaultFun.SubtractInteger, 0, I, I, I);
-        total(DefaultFun.MultiplyInteger, 0, I, I, I);
+        total(DefaultFun.AddInteger, 0, I, CI, CI);
+        total(DefaultFun.SubtractInteger, 0, I, CI, CI);
+        total(DefaultFun.MultiplyInteger, 0, I, CI, CI);
         partial(DefaultFun.DivideInteger, 0, 2);        // divisor 0
         partial(DefaultFun.QuotientInteger, 0, 2);      // divisor 0
         partial(DefaultFun.RemainderInteger, 0, 2);     // divisor 0
         partial(DefaultFun.ModInteger, 0, 2);           // divisor 0
         total(DefaultFun.EqualsInteger, 0, BOOL, I, I);
-        total(DefaultFun.LessThanInteger, 0, BOOL, I, I);
-        total(DefaultFun.LessThanEqualsInteger, 0, BOOL, I, I);
+        total(DefaultFun.LessThanInteger, 0, BOOL, CI, CI);
+        total(DefaultFun.LessThanEqualsInteger, 0, BOOL, CI, CI);
 
         // === ByteString (V1) ===
-        total(DefaultFun.AppendByteString, 0, B, B, B);
+        total(DefaultFun.AppendByteString, 0, B, CB, CB);
         partial(DefaultFun.ConsByteString, 0, 2);       // byte out of [0,255]
-        total(DefaultFun.SliceByteString, 0, B, I, I, B);  // indices clamp
-        total(DefaultFun.LengthOfByteString, 0, I, B);
+        total(DefaultFun.SliceByteString, 0, CB, INT, INT, CB);  // indices clamp
+        total(DefaultFun.LengthOfByteString, 0, INT, B);
         partial(DefaultFun.IndexByteString, 0, 2);      // index out of bounds
-        total(DefaultFun.EqualsByteString, 0, BOOL, B, B);
-        total(DefaultFun.LessThanByteString, 0, BOOL, B, B);
-        total(DefaultFun.LessThanEqualsByteString, 0, BOOL, B, B);
+        total(DefaultFun.EqualsByteString, 0, BOOL, CB, CB);
+        total(DefaultFun.LessThanByteString, 0, BOOL, CB, CB);
+        total(DefaultFun.LessThanEqualsByteString, 0, BOOL, CB, CB);
 
         // === Crypto (V1) ===
-        total(DefaultFun.Sha2_256, 0, B, B);
-        total(DefaultFun.Sha3_256, 0, B, B);
-        total(DefaultFun.Blake2b_256, 0, B, B);
+        total(DefaultFun.Sha2_256, 0, CB, CB);
+        total(DefaultFun.Sha3_256, 0, CB, CB);
+        total(DefaultFun.Blake2b_256, 0, CB, CB);
         partial(DefaultFun.VerifyEd25519Signature, 0, 3);  // malformed key/signature
 
         // === String (V1) ===
@@ -194,28 +211,28 @@ public final class BuiltinSemantics {
         partial(DefaultFun.Bls12_381_finalVerify, 0, 2);
 
         // === V3 Crypto ===
-        total(DefaultFun.Keccak_256, 0, B, B);
-        total(DefaultFun.Blake2b_224, 0, B, B);
-        total(DefaultFun.Ripemd_160, 0, B, B);
+        total(DefaultFun.Keccak_256, 0, CB, CB);
+        total(DefaultFun.Blake2b_224, 0, CB, CB);
+        total(DefaultFun.Ripemd_160, 0, CB, CB);
 
         // === V3 Integer/ByteString conversions (CIP-121) ===
         partial(DefaultFun.IntegerToByteString, 0, 3);  // negative/oversized inputs
-        total(DefaultFun.ByteStringToInteger, 0, I, BOOL, B);
+        total(DefaultFun.ByteStringToInteger, 0, I, BOOL, CB);
 
         // === V3 Bitwise (CIP-122) ===
-        total(DefaultFun.AndByteString, 0, B, BOOL, B, B);
-        total(DefaultFun.OrByteString, 0, B, BOOL, B, B);
-        total(DefaultFun.XorByteString, 0, B, BOOL, B, B);
-        total(DefaultFun.ComplementByteString, 0, B, B);
+        total(DefaultFun.AndByteString, 0, CB, BOOL, CB, CB);
+        total(DefaultFun.OrByteString, 0, CB, BOOL, CB, CB);
+        total(DefaultFun.XorByteString, 0, CB, BOOL, CB, CB);
+        total(DefaultFun.ComplementByteString, 0, CB, CB);
         partial(DefaultFun.ReadBit, 0, 2);              // index out of range
         partial(DefaultFun.WriteBits, 0, 3);            // index out of range
         partial(DefaultFun.ReplicateByte, 0, 2);        // negative/oversized length
 
         // === V3 Shift/Rotate (CIP-123) ===
-        total(DefaultFun.ShiftByteString, 0, B, B, I);
-        total(DefaultFun.RotateByteString, 0, B, B, I);
-        total(DefaultFun.CountSetBits, 0, I, B);
-        total(DefaultFun.FindFirstSetBit, 0, I, B);
+        total(DefaultFun.ShiftByteString, 0, B, B, INT);
+        total(DefaultFun.RotateByteString, 0, B, B, INT);
+        total(DefaultFun.CountSetBits, 0, INT, CB);
+        total(DefaultFun.FindFirstSetBit, 0, INT, CB);
 
         // === PV11 Batch 6: modular exponentiation (CIP-109) ===
         partial(DefaultFun.ExpModInteger, 0, 3);        // non-invertible cases
@@ -251,6 +268,10 @@ public final class BuiltinSemantics {
     }
 
     private static final BigInteger MAX_INT = BigInteger.valueOf(Integer.MAX_VALUE);
+    /** {@code bitLength} leaves out the sign: an integer is in [−2^n, 2^n) exactly when its bit length is at most n. */
+    private static final int BOUNDED_INTEGER_BITS = 262_143;
+    private static final int INT64_BITS = 63;
+    private static final int BOUNDED_BYTESTRING_LENGTH = 65_536;
 
     /**
      * Check whether a constant matches an {@link ArgType} tag.
@@ -269,9 +290,13 @@ public final class BuiltinSemantics {
     public static boolean constantMatches(Constant c, ArgType t) {
         return switch (t) {
             case INTEGER -> c instanceof Constant.IntegerConst;
+            case BOUNDED_INTEGER -> c instanceof Constant.IntegerConst(var v) && v.bitLength() <= BOUNDED_INTEGER_BITS;
+            case INT64 -> c instanceof Constant.IntegerConst(var v) && v.bitLength() <= INT64_BITS;
             case CONSTR_TAG -> c instanceof Constant.IntegerConst(var v)
                     && v.signum() >= 0 && v.compareTo(MAX_INT) <= 0;
             case BYTESTRING -> c instanceof Constant.ByteStringConst;
+            case BOUNDED_BYTESTRING -> c instanceof Constant.ByteStringConst bytes
+                    && bytes.size() <= BOUNDED_BYTESTRING_LENGTH;
             case STRING -> c instanceof Constant.StringConst;
             case BOOL -> c instanceof Constant.BoolConst;
             case UNIT -> c instanceof Constant.UnitConst;
@@ -291,8 +316,9 @@ public final class BuiltinSemantics {
     }
 
     /**
-     * The most specific {@link ArgType} tag of a constant, or null for
-     * constants with no tag (BLS elements, arrays, values).
+     * The {@link ArgType} tag of a constant, the most specific one but for
+     * {@code CONSTR_TAG}, or null for constants with no tag (BLS elements,
+     * arrays, values).
      * <p>
      * A list whose contents do not match its declared element type tags as
      * plain {@code LIST}: list-ness is still true (safe for {@code nullList}/
@@ -302,8 +328,10 @@ public final class BuiltinSemantics {
      */
     public static ArgType constantType(Constant c) {
         return switch (c) {
-            case Constant.IntegerConst ignored -> ArgType.INTEGER;
-            case Constant.ByteStringConst ignored -> ArgType.BYTESTRING;
+            case Constant.IntegerConst i -> constantMatches(i, ArgType.INT64) ? ArgType.INT64
+                    : constantMatches(i, ArgType.BOUNDED_INTEGER) ? ArgType.BOUNDED_INTEGER : ArgType.INTEGER;
+            case Constant.ByteStringConst b -> constantMatches(b, ArgType.BOUNDED_BYTESTRING)
+                    ? ArgType.BOUNDED_BYTESTRING : ArgType.BYTESTRING;
             case Constant.StringConst ignored -> ArgType.STRING;
             case Constant.BoolConst ignored -> ArgType.BOOL;
             case Constant.UnitConst ignored -> ArgType.UNIT;
@@ -320,17 +348,28 @@ public final class BuiltinSemantics {
 
     /**
      * Check whether a value of certified type {@code actual} satisfies the
-     * declared type {@code expected}. Exact match plus the safe widenings:
-     * any list satisfies {@code LIST}, and a {@code CONSTR_TAG} is an integer.
+     * declared type {@code expected}: the same type, or one it refines.
      */
     public static boolean typeSatisfies(ArgType actual, ArgType expected) {
         if (actual == null) return false;
         if (actual == expected) return true;
         return switch (expected) {
             case LIST -> actual == ArgType.LIST_DATA || actual == ArgType.LIST_PAIR_DATA;
-            case INTEGER -> actual == ArgType.CONSTR_TAG;
+            case INTEGER -> actual == ArgType.BOUNDED_INTEGER || actual == ArgType.INT64 || actual == ArgType.CONSTR_TAG;
+            case BOUNDED_INTEGER -> actual == ArgType.INT64 || actual == ArgType.CONSTR_TAG;
+            case INT64 -> actual == ArgType.CONSTR_TAG;
+            case BYTESTRING -> actual == ArgType.BOUNDED_BYTESTRING;
             case ANY -> true;
             default -> false;
         };
+    }
+
+    /**
+     * The one of two certified types that the other refines, which a value of
+     * either has, or null when one is null or neither refines the other.
+     */
+    public static ArgType commonType(ArgType a, ArgType b) {
+        if (a == null || b == null) return null;
+        return typeSatisfies(a, b) ? b : typeSatisfies(b, a) ? a : null;
     }
 }
