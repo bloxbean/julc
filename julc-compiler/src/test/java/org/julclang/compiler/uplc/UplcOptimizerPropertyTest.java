@@ -1,5 +1,6 @@
 package org.julclang.compiler.uplc;
 
+import org.julclang.compiler.CompilerTestVm;
 import org.julclang.core.*;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.ExBudget;
@@ -28,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class UplcOptimizerPropertyTest {
 
-    static final JulcVm VM = JulcVm.create("Java");
+    /** The operand limits are PV11's: PV10, the provider's default, accepts some calls that PV11 fails. */
+    static final List<JulcVm> VMS = List.of(CompilerTestVm.pv11("Java"), JulcVm.create("Java"));
     static final ExBudget BUDGET = new ExBudget(200_000_000L, 20_000_000L);
 
     static final List<DefaultFun> BUILTIN_POOL = List.of(
@@ -41,14 +43,21 @@ class UplcOptimizerPropertyTest {
             DefaultFun.UnIData, DefaultFun.UnBData, DefaultFun.UnConstrData,
             DefaultFun.Sha2_256, DefaultFun.LengthOfByteString, DefaultFun.EqualsByteString,
             DefaultFun.AppendByteString, DefaultFun.MkNilData,
-            DefaultFun.ListData, DefaultFun.MapData);
+            DefaultFun.ListData, DefaultFun.MapData,
+            // Builtins that reject an operand past a limit
+            DefaultFun.SliceByteString, DefaultFun.LessThanEqualsInteger, DefaultFun.ShiftByteString,
+            DefaultFun.DecodeUtf8, DefaultFun.EncodeUtf8, DefaultFun.ByteStringToInteger);
 
     @Property(tries = 3000)
     void optimizePreservesEvaluationOutcome(@ForAll("closedTerms") Term term) {
         var optimizedTerm = new UplcOptimizer().optimize(term);
 
-        var original = VM.evaluate(Program.plutusV3(term), BUDGET);
-        var optimized = VM.evaluate(Program.plutusV3(optimizedTerm), BUDGET);
+        for (var vm : VMS) assertSameOutcome(vm, term, optimizedTerm);
+    }
+
+    private static void assertSameOutcome(JulcVm vm, Term term, Term optimizedTerm) {
+        var original = vm.evaluate(Program.plutusV3(term), BUDGET);
+        var optimized = vm.evaluate(Program.plutusV3(optimizedTerm), BUDGET);
 
         if (original instanceof EvalResult.BudgetExhausted
                 || optimized instanceof EvalResult.BudgetExhausted) {
@@ -216,6 +225,10 @@ class UplcOptimizerPropertyTest {
                         .map(v -> Term.const_(Constant.integer(BigInteger.valueOf(v)))),
                 Arbitraries.of(
                         Term.const_(Constant.integer(BigInteger.ZERO)),
+                        // Past the operand limits of PV11: an Int64, a CInteger and a CByteString
+                        Term.const_(Constant.integer(BigInteger.ONE.shiftLeft(63))),
+                        Term.const_(Constant.integer(BigInteger.ONE.shiftLeft(262_143))),
+                        Term.const_(Constant.byteString(new byte[65_537])),
                         Term.const_(Constant.bool(true)),
                         Term.const_(Constant.bool(false)),
                         Term.const_(Constant.unit()),

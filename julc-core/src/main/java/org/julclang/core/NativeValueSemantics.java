@@ -32,6 +32,9 @@ public final class NativeValueSemantics {
     public static final BigInteger MAX_QUANTITY = BigInteger.ONE.shiftLeft(127).subtract(BigInteger.ONE);
     public static final BigInteger MIN_QUANTITY = BigInteger.ONE.shiftLeft(127).negate();
 
+    /** {@code valueDataMaxSize} in {@code PlutusCore/Value.hs}: the tokens, over all policies, that {@code ValueData} takes. */
+    public static final int MAX_VALUE_DATA_SIZE = 40_000;
+
     public static final ValueConst EMPTY = new ValueConst(List.of());
 
     private NativeValueSemantics() {}
@@ -178,9 +181,17 @@ public final class NativeValueSemantics {
         return new ValueConst(result);
     }
 
-    /** {@code ValueData}: the canonical {@code Map[B policyId, Map[B tokenName, I quantity]]} encoding. Total. */
+    /**
+     * {@code ValueData}: the canonical {@code Map[B policyId, Map[B tokenName, I quantity]]} encoding.
+     * It fails over {@link #MAX_VALUE_DATA_SIZE} tokens.
+     */
     public static PlutusData valueData(ValueConst value) {
         Objects.requireNonNull(value, "value");
+        long size = 0;
+        for (var entry : value.entries()) size += entry.tokens().size();
+        if (size > MAX_VALUE_DATA_SIZE) {
+            throw new EvaluationFailure("ValueData: maximum input size (" + MAX_VALUE_DATA_SIZE + ") exceeded");
+        }
         var outerEntries = new ArrayList<PlutusData.Pair>();
         for (var entry : value.entries()) {
             var innerEntries = new ArrayList<PlutusData.Pair>();
