@@ -61,6 +61,12 @@ final class CompactOracles {
         return programs;
     }
 
+    /** What a run costs that ends by itself, or null. */
+    static ExBudget budget(Term program) {
+        var result = CompilerTestVm.pv11().evaluate(Program.plutusV3(program), new ExBudget(2_000_000_000L, 14_000_000L));
+        return result instanceof EvalResult.BudgetExhausted ? null : result.budgetConsumed();
+    }
+
     /** What a run that succeeds costs, or null if it does not. */
     static ExBudget successBudget(Term program) {
         return CompilerTestVm.pv11().evaluate(Program.plutusV3(program), new ExBudget(2_000_000_000L, 14_000_000L))

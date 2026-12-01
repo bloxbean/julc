@@ -30,7 +30,7 @@ public final class CompactPhase {
      * The rules of the compact level, which {@code CompilerOptions.disableOptimizationRule} accepts at that level only, in
      * the order they run.
      */
-    public static final List<String> RULES = List.of(SingleUseInline.RULE);
+    public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE);
 
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
@@ -108,6 +108,9 @@ public final class CompactPhase {
                     var result = SingleUseInline.run(walk, program);
                     program = walked(SingleUseInline.RULE, walk.name(), program, result, steps, observer);
                 }
+            }
+            if (rules.contains(CaseSimplify.RULE)) {
+                program = walked(CaseSimplify.RULE, "TABLE", program, CaseSimplify.run(program), steps, observer);
             }
             if (steps.size() == before) break;
         }
