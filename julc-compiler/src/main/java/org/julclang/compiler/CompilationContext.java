@@ -10,6 +10,7 @@ import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.pir.ValueLiteralFoldPass;
 import org.julclang.compiler.uplc.UplcOptimizer;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.vm.OptimizationCostProfile;
 import org.julclang.vm.ProtocolCapability;
 
@@ -57,6 +58,8 @@ public final class CompilationContext {
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
     private final Consumer<String> logger;
+    private final CompactCandidate compactCandidate;
+    private CompactReport compactReport;
     private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
     private final LinkedHashSet<String> appliedOptimizationRules = new LinkedHashSet<>();
     private Predicate<String> binderNamespace;
@@ -71,7 +74,8 @@ public final class CompilationContext {
             OptimizationLevel optimizationLevel,
             OptimizationCostProfile optimizationCostProfile,
             Set<String> disabledOptimizationRules,
-            Consumer<String> logger) {
+            Consumer<String> logger,
+            CompactCandidate compactCandidate) {
         this.resolvedTarget = Objects.requireNonNull(resolvedTarget, "resolvedTarget");
         this.verbose = verbose;
         this.sourceMapEnabled = sourceMapEnabled;
@@ -80,6 +84,7 @@ public final class CompilationContext {
         this.optimizationCostProfile = optimizationCostProfile;
         this.disabledOptimizationRules = Set.copyOf(disabledOptimizationRules);
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.compactCandidate = compactCandidate;
     }
 
     /** Resolve and snapshot options for one compilation. */
@@ -94,9 +99,11 @@ public final class CompilationContext {
                     costProfile, resolvedTarget.target());
         }
         for (var ruleId : effectiveOptions.getDisabledOptimizationRules()) {
-            if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId)) {
-                throw CompilerTargetDiagnostics.unknownOptimizationRule(
-                        ruleId, switchableOptimizationRules());
+            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && CompactPhase.RULES.contains(ruleId);
+            if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId) && !compactRule) {
+                var known = new ArrayList<>(switchableOptimizationRules());
+                if (optimizationLevel.pv11CompactRulesEnabled()) known.addAll(CompactPhase.RULES);
+                throw CompilerTargetDiagnostics.unknownOptimizationRule(ruleId, known);
             }
         }
         return new CompilationContext(
@@ -106,7 +113,38 @@ public final class CompilationContext {
                 optimizationLevel,
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
-                effectiveOptions.getLogger());
+                effectiveOptions.getLogger(),
+                CompactCandidate.CHOSEN);
+    }
+
+    /**
+     * A new context of the same options that builds one candidate of {@link CompactFork}: it shares no diagnostics, rules,
+     * provenance or report with this one, only what the caller set before it compiled. The second candidate logs nothing,
+     * since the first has.
+     */
+    CompilationContext compactCandidate(CompactCandidate candidate) {
+        boolean first = candidate == CompactCandidate.SAFE;
+        var context = new CompilationContext(resolvedTarget, first && verbose, sourceMapEnabled, optimizationLevel,
+                optimizationCostProfile, disabledOptimizationRules, first ? logger : message -> { }, candidate);
+        context.jarSources.addAll(jarSources);
+        context.diagnostics.addAll(diagnostics);
+        context.javacProvenance = javacProvenance;
+        context.binderNamespace = binderNamespace;
+        return context;
+    }
+
+    /** Which candidate of {@link CompactFork} this compilation builds, if the level has two. */
+    public CompactCandidate compactCandidate() {
+        return compactCandidate;
+    }
+
+    /** What the script-size rules of ADR-079 did, or null below their level and in a source-map build. */
+    public CompactReport compactReport() {
+        return compactReport;
+    }
+
+    public void recordCompactReport(CompactReport report) {
+        this.compactReport = report;
     }
 
     /** Marks sources this compilation's class-path scan found: on the javac frontend they rank as JAR sources (D8). */

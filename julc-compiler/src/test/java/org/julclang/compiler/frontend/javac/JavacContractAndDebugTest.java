@@ -159,7 +159,7 @@ class JavacContractAndDebugTest {
     // --- Contract schema ---
 
     @ParameterizedTest
-    @EnumSource(OptimizationLevel.class)
+    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void aContractHasTheReferencesBytesAndSchema(OptimizationLevel level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = contract(source, level);
@@ -215,7 +215,7 @@ class JavacContractAndDebugTest {
     // --- Debug metadata ---
 
     @ParameterizedTest
-    @EnumSource(OptimizationLevel.class)
+    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void debugMetadataIsTheReferences(OptimizationLevel level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = debug(source, level);
@@ -336,7 +336,7 @@ class JavacContractAndDebugTest {
      * in an annotation's string or a comment, a type across a line break. Their ranges and spellings are the reference's.
      */
     @ParameterizedTest
-    @EnumSource(OptimizationLevel.class)
+    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void declaratorsAreTheReferences(OptimizationLevel level) {
         for (var source : List.of(DECLARATIONS, EDGES)) {
             var javac = debug(source, level);
@@ -395,7 +395,7 @@ class JavacContractAndDebugTest {
 
     /** A library the program reads is scanned under its own id, its scopes and bindings the reference's. */
     @ParameterizedTest
-    @EnumSource(OptimizationLevel.class)
+    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void aLibraryTheProgramReadsIsTheReferences(OptimizationLevel level) {
         var javac = new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, true))
                 .compileForDebug(USES_LIBRARY, List.of(LIBRARY));

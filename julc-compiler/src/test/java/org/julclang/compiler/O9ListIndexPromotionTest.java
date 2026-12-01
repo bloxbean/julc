@@ -60,7 +60,7 @@ class O9ListIndexPromotionTest {
         var model = CostModel.get();
         for (int i = 0; i < FIXTURES.size(); i++) {
             var fixture = FIXTURES.get(i);
-            for (var level : OptimizationLevel.values()) {
+            for (var level : HistoricalLevels.LEVELS) {
                 for (boolean maps : List.of(false, true)) {
                     String label = fixture.name() + "/" + level + "/" + maps;
                     var compiled = compile(fixture.source(), fixture.method(), level, maps);

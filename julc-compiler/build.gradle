@@ -23,7 +23,7 @@ dependencies {
     testImplementation project(':julc-testkit')
     testImplementation project(':julc-cardano-client-lib')
     testImplementation "net.jqwik:jqwik:${jqwikVersion}"
-    testRuntimeOnly project(':julc-vm-java')
+    testImplementation project(':julc-vm-java')
     pairCaseBackend project(':julc-vm-truffle')
     testRuntimeOnly project(':julc-vm-scalus')
 }
@@ -31,7 +31,7 @@ dependencies {
 // Keep Truffle's higher-priority provider off the existing compiler-test classpath.
 // These tests deliberately compare Java, Truffle and Scalus with explicit selection.
 tasks.named('test') {
-    useJUnitPlatform { excludeTags 'pair-case-backends', 'adr068-tools' }
+    useJUnitPlatform { excludeTags 'pair-case-backends', 'adr068-tools', 'adr079-corpus' }
 }
 
 tasks.register('pairCaseTest', Test) {
@@ -44,6 +44,29 @@ tasks.register('pairCaseTest', Test) {
 
 tasks.named('check') {
     dependsOn tasks.named('pairCaseTest')
+}
+
+// ADR-079 V8: the corpus gate. The corpus is pinned by commit in adr/evidence/079/README.md and is not in the repository.
+//   ./gradlew :julc-compiler:compactCorpus -Padr079.corpus=<dir> [-Padr079.out=<file.tsv>]
+// <dir>/classpath holds JOUST's jars, and <dir>/classpath/onchain-sources its on-chain sources, which its programs import.
+tasks.register('compactCorpus', Test) {
+    description = 'ADR-079: the sizes of the corpus at pv11-safe and at the compact level.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'adr079-corpus' }
+    def corpus = providers.gradleProperty('adr079.corpus')
+    if (corpus.isPresent()) {
+        classpath += fileTree("${rootProject.file(corpus.get())}/classpath") { include '*.jar' }
+        classpath += files("${rootProject.file(corpus.get())}/classpath/onchain-sources")
+    }
+    ['adr079.corpus', 'adr079.out'].each { key ->
+        def value = providers.gradleProperty(key)
+        if (value.isPresent()) systemProperty key, rootProject.file(value.get()).absolutePath
+    }
+    maxHeapSize = '4g'
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
 }
 
 def diagnosticCatalogFile = layout.projectDirectory.file('src/main/resources/diagnostics.json')

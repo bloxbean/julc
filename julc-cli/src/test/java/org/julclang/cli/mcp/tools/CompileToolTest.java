@@ -224,6 +224,13 @@ class CompileToolTest {
             if (expectedUplc == null) expectedUplc = (String) costedBody.get("uplc");
             assertEquals(expectedUplc, costedBody.get("uplc"));
         }
+
+        var compact = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile",
+                Map.of("source", src, "optimization", "pv11-compact-preview1")), jsonMapper);
+        @SuppressWarnings("unchecked")
+        var compactBody = (Map<String, Object>) compact.structuredContent();
+        assertEquals(Boolean.TRUE, compactBody.get("ok"), compactBody.toString());
+        assertEquals("pv11-compact-preview1", ((Map<?, ?>) compactBody.get("optimization")).get("level"));
     }
 
     @Test

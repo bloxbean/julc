@@ -38,7 +38,9 @@ public final class CompilerBackend {
      * purpose to typed handlers through the shared validator wrapper.
      */
     public ValidatorResult compile(ValidatorProgram program, CompilerOptions options) {
-        return ValidatorCompiler.compile(program, CompilationContext.resolve(options));
+        return CompactFork.choose(CompilationContext.resolve(options),
+                candidate -> ValidatorCompiler.compile(program, candidate), ValidatorResult::program,
+                (result, report) -> new ValidatorResult(result.backend().withCompactReport(report), result.abi()));
     }
 
     static void requireTarget(CompilerTarget produced, CompilationContext context, String subject) {
@@ -49,6 +51,12 @@ public final class CompilerBackend {
 
     public PirBackend.Result compile(FrontendProgram program, CompilerOptions options) {
         var context = CompilationContext.resolve(options);
+        if (program.entrypoint().purpose() == FrontendProgram.Purpose.FUNCTION) return compile(program, context);
+        return CompactFork.choose(context, candidate -> compile(program, candidate), PirBackend.Result::program,
+                PirBackend.Result::withCompactReport);
+    }
+
+    private static PirBackend.Result compile(FrontendProgram program, CompilationContext context) {
         if (!program.target().equals(context.target()))
             throw new IllegalArgumentException("Frontend/backend target mismatch");
         if (!program.entrypoint().boundary().equals("julc-strict-v1"))

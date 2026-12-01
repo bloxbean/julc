@@ -23,7 +23,7 @@ import java.util.Objects;
 public record CompileResult(Program program, List<CompilerDiagnostic> diagnostics, List<ParamInfo> params,
                              PirTerm pirTerm, Term uplcTerm, SourceMap sourceMap,
                              CompilerTarget target, OptimizationReport optimizationReport,
-                             JavacProvenance javacProvenance) {
+                             JavacProvenance javacProvenance, CompactReport compactReport) {
 
     public CompileResult {
         diagnostics = List.copyOf(diagnostics);
@@ -32,6 +32,14 @@ public record CompileResult(Program program, List<CompilerDiagnostic> diagnostic
         optimizationReport = Objects.requireNonNull(
                 optimizationReport, "optimizationReport");
         javacProvenance = Objects.requireNonNull(javacProvenance, "javacProvenance");
+    }
+
+    /** Backward-compatible constructor without the report of ADR-079's script-size rules. */
+    public CompileResult(Program program, List<CompilerDiagnostic> diagnostics, List<ParamInfo> params,
+                         PirTerm pirTerm, Term uplcTerm, SourceMap sourceMap,
+                         CompilerTarget target, OptimizationReport optimizationReport,
+                         JavacProvenance javacProvenance) {
+        this(program, diagnostics, params, pirTerm, uplcTerm, sourceMap, target, optimizationReport, javacProvenance, null);
     }
 
     /** Backward-compatible constructor without javac provenance, which is reported as unavailable. */
@@ -82,6 +90,12 @@ public record CompileResult(Program program, List<CompilerDiagnostic> diagnostic
     public CompileResult(Program program, List<CompilerDiagnostic> diagnostics) {
         this(program, diagnostics, List.of(), null, null, null,
                 CompilerTarget.PLUTUS_V3_PV11, OptimizationReport.baseline());
+    }
+
+    /** This result with another {@link #compactReport()}, which is null unless the level has script-size rules (ADR-079). */
+    public CompileResult withCompactReport(CompactReport report) {
+        return new CompileResult(program, diagnostics, params, pirTerm, uplcTerm, sourceMap, target, optimizationReport,
+                javacProvenance, report);
     }
 
     /**

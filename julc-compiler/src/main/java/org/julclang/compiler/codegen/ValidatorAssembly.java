@@ -204,7 +204,7 @@ public final class ValidatorAssembly {
         var result = new CompileResult(
                 program, context.diagnostics(), paramInfos(validator.params()),
                 captureDetails ? lowered.pir() : null, captureDetails ? program.term() : null, lowered.sourceMap(),
-                context.target(), context.optimizationReport(), context.javacProvenance());
+                context.target(), context.optimizationReport(), context.javacProvenance(), lowered.compactReport());
         return new Assembled(result, lowered);
     }
 
@@ -384,7 +384,7 @@ public final class ValidatorAssembly {
         return new CompileResult(
                 lowered.program(), context.diagnostics(), paramInfos(program.params()), lowered.pir(),
                 lowered.program().term(), lowered.sourceMap(),
-                context.target(), context.optimizationReport(), context.javacProvenance());
+                context.target(), context.optimizationReport(), context.javacProvenance(), lowered.compactReport());
     }
 
     // --- Bindings ---
