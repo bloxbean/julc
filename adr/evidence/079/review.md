@@ -1,4 +1,4 @@
-# Reviews of the unpublished drafts of ADR-079, 2026-11-30
+# Reviews of ADR-079, 2026-11-30 and 2026-12-01
 
 ## r1
 
@@ -116,3 +116,19 @@ CX25 (a budget that fits exactly) stays the maintainer's Q3. CX23's classificati
 | CX65 [P3] | V6's count | "All of F5's" |
 
 A form of CX60's fix with one shared thunk per root was measured and not chosen: 704,644 after D3, which is smaller, and 587,846 after all rules, which is larger.
+
+## r6 (`2e61ecd0`), all three
+
+**Approve**: Fable, the claims reviewer and Codex. No open P0 or P1. CX60 to CX65 resolved, CX63's self-test excepted.
+
+| Finding | What | r7 |
+|---|---|---|
+| FB23 [P2] | "`trace` is the only builtin that logs on success" is unstated | Definitions; D7; M0 pins it |
+| FB24 [P2], FB25 [P3] | Why V2, which cannot see failure logs, is enough; budget | I1, V2, V11 |
+| CL45 [P2] | The prototype's O17 difference is generalized from one example | Measured by the reviewer: 18 programs, +27 bytes. I5 |
+| CL46 [P2] | "The same ledger log" was read and not run | D3, PR |
+| CL47 [P2] | Two of the ten mutants are caught by random programs too | F5 |
+| CL48 [P2] | Figures without a file | `sizes.tsv`, four study columns |
+| CL49 [P3] | Counts of changed forms only, labels, stale lines | F4, F5, README, related findings |
+| CX63 (rest) [P2] | The self-test passes with the defect | The pair in the right order |
+| CX66 [P2] | An empty list of an ill-kinded type passes the prototype's eligibility | Definitions; prototype; four directed programs; a mutant |

@@ -17,6 +17,7 @@ M=[('D7: no scope guard','if (u != null && !reads(u, bound))','if (u != null)','
 ('D5b: stale use counts','count(n, u); VARS = vars; n = passC(n, u); }','count(n, u); VARS = vars; n = passC(n, u); if (!vars && passes.contains("B")) ; else if (passes.contains("B")) n = passB(n, u); }','AB'),
 ('not eligible: field limit','encodeProgram(Program.plutusV3(t)), LIMITS)','encodeProgram(Program.plutusV3(t)))','D'),
 ('not eligible: Value literals','case Constant.ValueConst v -> v.equals(Constant.ValueConst.normalize(v.entries())) && v.entries().stream().allMatch(e -> e.policyId().length <= 32 && e.tokens().stream().allMatch(t -> t.tokenName().length <= 32 && t.quantity().bitLength() <= 127));','case Constant.ValueConst v -> true;','D'),
+('not eligible: ill-kinded types','case DefaultUni.ProtoList _, DefaultUni.ProtoPair _, DefaultUni.ProtoArray _, DefaultUni.Bls','case DefaultUni.ProtoList _, DefaultUni.ProtoPair _, DefaultUni.ProtoArray _ -> true; case DefaultUni.Bls','D'),
 ('not eligible: BLS literals','|| !literals(t)','','D'),
 ('not eligible: constants that do not round-trip','if (!eligible(t)) return t;','','H'),
 ('D5: an unused computation is dropped','u.getOrDefault(n.c[0].id, 0) == 0 && partial(n.c[1])','u.getOrDefault(n.c[0].id, 0) == 0','AB'),

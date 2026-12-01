@@ -1,38 +1,39 @@
-# 40,000 programs per rule set (20 of them directed, the reviewers' counterexamples among them), every size condition off: the rules against the original, on the Java VM at PV11, budget 2*10^9 CPU
-programs 40000 changed 39436 succeed 14570 inconclusive 0 mismatches 0 (passes ABD)
-programs 40000 changed 39437 succeed 14570 inconclusive 0 mismatches 0 (passes ABDH)
-programs 40000 changed 39411 succeed 14570 inconclusive 0 mismatches 0 (passes A)
-programs 40000 changed 39427 succeed 14570 inconclusive 0 mismatches 0 (passes AB)
-programs 40000 changed 28583 succeed 14570 inconclusive 0 mismatches 0 (passes F)
-programs 40000 changed 14576 succeed 14570 inconclusive 0 mismatches 0 (passes H)
-programs 40000 changed 39437 succeed 14570 inconclusive 0 mismatches 0 (passes ABDHF)
-programs 40000 changed 24120 succeed 14570 inconclusive 0 mismatches 0 (passes D)
+# 40,000 programs per rule set (24 of them directed, the reviewers' counterexamples among them), every size condition off: the rules against the original, on the Java VM at PV11, budget 2*10^9 CPU
+programs 40000 changed 39432 succeed 14572 inconclusive 0 mismatches 0 (passes ABD)
+programs 40000 changed 39433 succeed 14572 inconclusive 0 mismatches 0 (passes ABDH)
+programs 40000 changed 39407 succeed 14572 inconclusive 0 mismatches 0 (passes A)
+programs 40000 changed 39423 succeed 14572 inconclusive 0 mismatches 0 (passes AB)
+programs 40000 changed 28579 succeed 14572 inconclusive 0 mismatches 0 (passes F)
+programs 40000 changed 14576 succeed 14572 inconclusive 0 mismatches 0 (passes H)
+programs 40000 changed 39433 succeed 14572 inconclusive 0 mismatches 0 (passes ABDHF)
+programs 40000 changed 24118 succeed 14572 inconclusive 0 mismatches 0 (passes D)
 
-# 27 mutants, each a side condition removed, a wrong rule added or a conversion broken, 12,000 programs; every one is caught
-D7: no scope guard                                   ['programs 12000 changed 4224 succeed 4399 inconclusive 0 mismatches 41 (passes H)']
-D6: no boolean proof in the fusion rows              ['programs 12000 changed 7177 succeed 4401 inconclusive 0 mismatches 2 (passes D)']
-D5b: x may lead under a delay                        ['programs 12000 changed 11823 succeed 4401 inconclusive 0 mismatches 112 (passes AB)']
-D5: an unused computation is dropped                 ['programs 12000 changed 11827 succeed 4401 inconclusive 0 mismatches 2552 (passes AB)']
-D9: list elements not checked, and no eligibility    ['programs 12000 changed 8323 succeed 4397 inconclusive 0 mismatches 165 (passes F)']
-D7: force count ignored                              ['programs 12000 changed 4266 succeed 4401 inconclusive 0 mismatches 1 (passes H)']
-D6: no boolean proof in c F T                        ['programs 12000 changed 7176 succeed 4401 inconclusive 0 mismatches 5 (passes D)']
-D5b: stale use counts                                ['programs 12000 changed 11823 succeed 4401 inconclusive 0 mismatches 1 (passes AB)']
-D5a: any value, any use                              ['programs 12000 changed 11828 succeed 4401 inconclusive 0 mismatches 466 (passes AB)']
-D9: error shared as a value                          ['programs 12000 changed 8322 succeed 4401 inconclusive 0 mismatches 3 (passes F)']
-D7: trace allowed in a unit                          ['programs 12000 changed 4653 succeed 4401 inconclusive 0 mismatches 326 (passes H)']
-D6: [f error] with f not trivial                     ['programs 12000 changed 7273 succeed 4401 inconclusive 0 mismatches 77 (passes D)']
-not eligible: field limit                            ['programs 12000 changed 7174 succeed 4400 inconclusive 0 mismatches 1 (passes D)']
-D5: a branch taken as unconditional                  ['programs 12000 changed 11823 succeed 4401 inconclusive 0 mismatches 20 (passes AB)']
-conversion: 32-bit tags                              ['programs 12000 changed 7216 succeed 4401 inconclusive 0 mismatches 176 (passes D)']
-D7: a unit that does not lead                        ['programs 12000 changed 5534 succeed 4401 inconclusive 0 mismatches 34 (passes H)']
-D6: an argument floated too                          ['programs 12000 changed 7527 succeed 4401 inconclusive 0 mismatches 225 (passes D)']
-not eligible: Value literals                         ['programs 12000 changed 7174 succeed 4397 inconclusive 0 mismatches 4 (passes D)']
-D9: saturated application shared                     ['programs 12000 changed 8322 succeed 4401 inconclusive 0 mismatches 985 (passes F)']
-D7: binders by position, not declaration             ['programs 12000 changed 4268 succeed 4401 inconclusive 0 mismatches 1 (passes H)']
-D6: one-branch case fused                            ['programs 12000 changed 7201 succeed 4401 inconclusive 0 mismatches 60 (passes D)']
-not eligible: BLS literals                           ['programs 12000 changed 7174 succeed 4396 inconclusive 0 mismatches 5 (passes D)']
-D9: over-forced builtin shared                       ['programs 12000 changed 8322 succeed 4401 inconclusive 0 mismatches 349 (passes F)']
-D7: constants by display text                        ['programs 12000 changed 4266 succeed 4401 inconclusive 0 mismatches 1 (passes H)']
-D5b: x need not lead                                 ['programs 12000 changed 11828 succeed 4401 inconclusive 0 mismatches 408 (passes AB)']
-not eligible: constants that do not round-trip       ['programs 12000 changed 4267 succeed 4400 inconclusive 0 mismatches 102 (passes H)']
-D9: any tag folded                                   ['programs 12000 changed 8218 succeed 4396 inconclusive 0 mismatches 104 (passes F)']
+# 28 mutants, each a side condition removed, a wrong rule added or a conversion broken, 12,000 programs; every one is caught. Nine only by the directed programs: the claims reviewer ran eight of them without (0 mismatches), and no random program has an ill-kinded type
+D7: no scope guard                                   ['programs 12000 changed 4224 succeed 4401 inconclusive 0 mismatches 41 (passes H)']
+D6: no boolean proof in the fusion rows              ['programs 12000 changed 7175 succeed 4403 inconclusive 0 mismatches 2 (passes D)']
+D5b: x may lead under a delay                        ['programs 12000 changed 11819 succeed 4403 inconclusive 0 mismatches 112 (passes AB)']
+not eligible: constants that do not round-trip       ['programs 12000 changed 4267 succeed 4402 inconclusive 0 mismatches 102 (passes H)']
+D9: any tag folded                                   ['programs 12000 changed 8214 succeed 4398 inconclusive 0 mismatches 104 (passes F)']
+D7: force count ignored                              ['programs 12000 changed 4266 succeed 4403 inconclusive 0 mismatches 1 (passes H)']
+D6: no boolean proof in c F T                        ['programs 12000 changed 7174 succeed 4403 inconclusive 0 mismatches 5 (passes D)']
+D5b: stale use counts                                ['programs 12000 changed 11819 succeed 4403 inconclusive 0 mismatches 1 (passes AB)']
+D5: an unused computation is dropped                 ['programs 12000 changed 11823 succeed 4403 inconclusive 0 mismatches 2551 (passes AB)']
+D9: list elements not checked, and no eligibility    ['programs 12000 changed 8319 succeed 4399 inconclusive 0 mismatches 165 (passes F)']
+D7: trace allowed in a unit                          ['programs 12000 changed 4652 succeed 4403 inconclusive 0 mismatches 325 (passes H)']
+D6: [f error] with f not trivial                     ['programs 12000 changed 7271 succeed 4403 inconclusive 0 mismatches 77 (passes D)']
+not eligible: field limit                            ['programs 12000 changed 7172 succeed 4402 inconclusive 0 mismatches 1 (passes D)']
+D5a: any value, any use                              ['programs 12000 changed 11824 succeed 4403 inconclusive 0 mismatches 466 (passes AB)']
+D9: error shared as a value                          ['programs 12000 changed 8318 succeed 4403 inconclusive 0 mismatches 3 (passes F)']
+D7: a unit that does not lead                        ['programs 12000 changed 5533 succeed 4403 inconclusive 0 mismatches 34 (passes H)']
+D6: an argument floated too                          ['programs 12000 changed 7525 succeed 4403 inconclusive 0 mismatches 225 (passes D)']
+not eligible: Value literals                         ['programs 12000 changed 7172 succeed 4399 inconclusive 0 mismatches 4 (passes D)']
+D5: a branch taken as unconditional                  ['programs 12000 changed 11819 succeed 4403 inconclusive 0 mismatches 20 (passes AB)']
+conversion: 32-bit tags                              ['programs 12000 changed 7214 succeed 4403 inconclusive 0 mismatches 176 (passes D)']
+D7: binders by position, not declaration             ['programs 12000 changed 4268 succeed 4403 inconclusive 0 mismatches 1 (passes H)']
+D6: one-branch case fused                            ['programs 12000 changed 7199 succeed 4403 inconclusive 0 mismatches 60 (passes D)']
+not eligible: ill-kinded types                       ['programs 12000 changed 7172 succeed 4399 inconclusive 0 mismatches 4 (passes D)']
+D9: saturated application shared                     ['programs 12000 changed 8318 succeed 4403 inconclusive 0 mismatches 984 (passes F)']
+D7: constants by display text                        ['programs 12000 changed 4266 succeed 4403 inconclusive 0 mismatches 1 (passes H)']
+D5b: x need not lead                                 ['programs 12000 changed 11824 succeed 4403 inconclusive 0 mismatches 408 (passes AB)']
+not eligible: BLS literals                           ['programs 12000 changed 7172 succeed 4394 inconclusive 0 mismatches 9 (passes D)']
+D9: over-forced builtin shared                       ['programs 12000 changed 8318 succeed 4403 inconclusive 0 mismatches 349 (passes F)']

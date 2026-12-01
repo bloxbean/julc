@@ -61,5 +61,5 @@ The harness runs use a `git clone --shared` of `b782bf4c` in a scratch directory
 - 91.5% of the bytes are JOUST's.
 - CPU and memory are measured for `PlainCounter` only, and the other optimized programs were not evaluated.
 - The frozen table's 282 differences are cut at 60 by its message; the 60 are bytes.
-- `compiler-suite-r1.txt` was not rerun on r3's rules.
+- `compiler-suite-r1.txt` was not rerun on the final rules. The harness run is r6's; r7 only narrows the prototype's eligibility. D3's failure text and answers were compared on the Java VM; that the ledger's log is the same is read from the Plutus source.
 - The fuzzers are the author's own and small. ADR-079 V3 and V5 replace them.
