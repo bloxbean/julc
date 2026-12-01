@@ -186,7 +186,13 @@ final class CompactPrograms {
                 Kind bound = pick(VALUES);
                 yield let(term(scope, bound, depth - 1), term(push(scope, bound), wanted, depth - 1));
             }
-            case 8 -> let(Term.builtin(DefaultFun.HeadList), term(push(scope, Kind.UNFORCED_HEAD), wanted, depth - 1));
+            case 8 -> {
+                Term unforced = variable(scope, Kind.UNFORCED_HEAD);
+                // Sometimes a force of an alias, which is none itself.
+                yield unforced != null && chance(2)
+                        ? let(Term.force(unforced), term(push(scope, Kind.HEAD), wanted, depth - 1))
+                        : let(Term.builtin(DefaultFun.HeadList), term(push(scope, Kind.UNFORCED_HEAD), wanted, depth - 1));
+            }
             case 9, 10, 11 -> choice(scope, wanted, depth);
             case 12 -> new Term.Case(term(scope, pick(VALUES), depth - 1), List.of(term(scope, wanted, depth - 1)));
             case 13 -> new Term.Case(term(scope, Kind.LIST, depth - 1), List.of(
@@ -244,6 +250,15 @@ final class CompactPrograms {
             return new Term.Case(new Term.Constr(TAGS[random.nextInt(TAGS.length)], List.of()),
                     List.of(term(scope, kind, depth - 1), term(scope, kind, depth - 1)));
         }
+        if (chance(3)) {
+            // Three fields, of which some are trivial, for what may lead the last; what they hold decides nothing.
+            Kind bound = pick(VALUES);
+            var body = push(scope, bound);
+            Term fields = new Term.Constr(0, List.of(chance(2) ? integer(0) : term(body, pick(VALUES), depth - 1),
+                    chance(2) ? integer(1) : term(body, pick(VALUES), depth - 1), variableOr(body, bound, depth)));
+            return let(term(scope, bound, depth - 1), new Term.Case(fields,
+                    List.of(Term.lam("p", Term.lam("q", Term.lam("r", TestTerms.shift(leaf(body, kind), 3)))))));
+        }
         Kind first = pick(VALUES);
         Kind second = pick(VALUES);
         var inner = push(push(scope, first), second);
@@ -264,7 +279,9 @@ final class CompactPrograms {
     /** A binding that nothing reads, of a value that may fail, trace, or be over-forced. */
     private Term unread(List<Kind> scope, Kind kind, int depth) {
         Term rest = TestTerms.shift(term(scope, kind, depth - 1), 1);
-        Term value = switch (random.nextInt(6)) {
+        Term value = switch (random.nextInt(8)) {
+            case 5 -> call(Term.builtin(DefaultFun.MkCons), leaf(scope, Kind.DATA));
+            case 6 -> call(Term.force(Term.builtin(DefaultFun.IfThenElse)), leaf(scope, Kind.BOOL), leaf(scope, Kind.INT));
             case 0 -> Term.force(builtin(Kind.HEAD));
             case 1 -> trace(message(), integer(0));
             case 2 -> new Term.Constr(0, List.of(trace(message(), integer(0)), integer(1)));
