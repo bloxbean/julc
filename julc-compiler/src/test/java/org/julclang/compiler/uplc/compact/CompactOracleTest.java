@@ -21,6 +21,7 @@ import static org.julclang.compiler.uplc.compact.CompactPrograms.integer;
 import static org.julclang.compiler.uplc.compact.CompactPrograms.let;
 import static org.julclang.compiler.uplc.compact.CompactPrograms.trace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -43,6 +44,16 @@ class CompactOracleTest {
                 pair(constant(Constant.string("1")), integer(1)),
                 pair(new Term.Constr(2, List.of(integer(5))), new Term.Constr(3, List.of(integer(5)))),
                 pair(new Term.Constr(0, List.of()), new Term.Constr(1L << 32, List.of())),
+                pair(new Term.Constr(64, List.of(integer(1))), new Term.Constr(64, List.of(integer(2)))),
+                pair(new Term.Constr(1_500, List.of(integer(1))), new Term.Constr(1_500, List.of(integer(2)))),
+                pair(new Term.Constr(1L << 40, List.of(Term.delay(integer(1)))), new Term.Constr(1L << 40, List.of(Term.delay(integer(2))))),
+                pair(Term.lam("x", call(DefaultFun.LessThanInteger, Term.var(1), integer(5))),
+                        Term.lam("x", call(DefaultFun.LessThanInteger, Term.var(1), integer(3)))),
+                pair(Term.lam("x", call(DefaultFun.AppendByteString, Term.var(1), constant(Constant.byteString(new byte[] {1})))),
+                        Term.lam("x", call(DefaultFun.AppendByteString, Term.var(1), constant(Constant.byteString(new byte[] {2}))))),
+                pair(Term.lam("x", new Term.Case(Term.var(1), List.of(Term.lam("f", integer(1))))),
+                        Term.lam("x", new Term.Case(Term.var(1), List.of(Term.lam("f", integer(2)))))),
+                pair(Term.lam("x", call(DefaultFun.AddInteger, Term.var(1), integer(0))), Term.lam("x", Term.var(1))),
                 pair(new Term.Constr(0, List.of(integer(5))), new Term.Constr(0, List.of(integer(6)))),
                 pair(new Term.Constr(0, List.of(integer(5), integer(6))), new Term.Constr(0, List.of(integer(6), integer(5)))),
                 pair(new Term.Constr(3, List.of(integer(5), Term.delay(integer(6)))),
@@ -67,7 +78,8 @@ class CompactOracleTest {
         for (var pair : pairs) {
             assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(pair.get(0), pair.get(1)), pair.toString());
             for (var same : pair) {
-                assertEquals(CompactObservation.Verdict.SAME, CompactObservation.compare(same, let(UNIT, same)), same.toString());
+                // A probe may end for lack of budget, where the VM charges for an operand before it looks at its type.
+                assertNotEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(same, let(UNIT, same)), same.toString());
             }
         }
     }
@@ -92,6 +104,9 @@ class CompactOracleTest {
         assertEquals(CompactObservation.Verdict.INCONCLUSIVE, CompactObservation.compare(loop, UNIT));
         assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(after("a", loop), after("b", UNIT)));
         assertEquals(CompactObservation.Verdict.INCONCLUSIVE, CompactObservation.compare(Term.delay(loop), Term.delay(UNIT)));
+        // A probe that does not end hides nothing that another one shows.
+        assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(
+                new Term.Constr(0, List.of(Term.delay(loop), integer(1))), new Term.Constr(0, List.of(Term.delay(loop), integer(2)))));
     }
 
     /** The effects differ where the observation cannot: what a call was given, whether it ran, in which order, which one failed. */
@@ -152,7 +167,7 @@ class CompactOracleTest {
             switch (run.ending()) {
                 case RETURNED -> {
                     returned++;
-                    if (run.value().startsWith("use")) functions++;
+                    if (run.value().startsWith("a function")) functions++;
                 }
                 case FAILED -> failed++;
                 case EXHAUSTED -> exhausted++;

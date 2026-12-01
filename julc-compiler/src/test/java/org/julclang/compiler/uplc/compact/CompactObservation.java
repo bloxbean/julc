@@ -34,16 +34,10 @@ final class CompactObservation {
     /** How two observations compare. A run that ended for lack of budget says nothing but what it had traced. */
     enum Verdict { SAME, DIFFERENT, INCONCLUSIVE }
 
-    /** One run: how it ended, what it returned as text that identifies it, and its traces. */
-    record Run(Ending ending, String value, List<String> traces) {
+    /** One run: how it ended, what it returned or failed with, its traces, and the runs that take a result apart. */
+    record Run(Ending ending, String value, List<String> traces, List<Run> probes) {
         enum Ending { RETURNED, FAILED, EXHAUSTED }
-
-        boolean exhausted() {
-            return ending == Ending.EXHAUSTED || value.contains(EXHAUSTED_PROBE);
-        }
     }
-
-    private static final String EXHAUSTED_PROBE = "<<exhausted>>";
 
     private CompactObservation() {
     }
@@ -57,54 +51,60 @@ final class CompactObservation {
         return compare(of(one), of(other));
     }
 
+    /**
+     * Probe by probe: a probe that ended for lack of budget on one side says nothing, and the others still say what they say.
+     */
     static Verdict compare(Run one, Run other) {
         if (one.ending() == Run.Ending.EXHAUSTED || other.ending() == Run.Ending.EXHAUSTED) {
             int common = Math.min(one.traces().size(), other.traces().size());
             return one.traces().subList(0, common).equals(other.traces().subList(0, common))
                     ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
         }
-        if (one.equals(other)) return one.exhausted() ? Verdict.INCONCLUSIVE : Verdict.SAME;
-        // The two ended alike and only a probe of a result ran out of budget on one side.
-        boolean probe = one.ending() == other.ending() && one.traces().equals(other.traces())
-                && (one.exhausted() || other.exhausted());
-        return probe ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
+        if (one.ending() != other.ending() || !one.value().equals(other.value()) || !one.traces().equals(other.traces())
+                || one.probes().size() != other.probes().size()) return Verdict.DIFFERENT;
+        var verdict = Verdict.SAME;
+        for (int i = 0; i < one.probes().size(); i++) {
+            var probe = compare(one.probes().get(i), other.probes().get(i));
+            if (probe == Verdict.DIFFERENT) return probe;
+            if (probe == Verdict.INCONCLUSIVE) verdict = probe;
+        }
+        return verdict;
     }
 
     static Run of(Term program, int depth) {
         return switch (VM.get().evaluate(Program.plutusV3(program), BUDGET)) {
-            case EvalResult.Failure failure -> new Run(Run.Ending.FAILED, sized(failure.error()), failure.traces());
-            case EvalResult.BudgetExhausted exhausted -> new Run(Run.Ending.EXHAUSTED, EXHAUSTED_PROBE, exhausted.traces());
-            case EvalResult.Success success ->
-                    new Run(Run.Ending.RETURNED, value(program, success.resultTerm(), depth), success.traces());
+            case EvalResult.Failure failure -> new Run(Run.Ending.FAILED, failure.error(), failure.traces(), List.of());
+            case EvalResult.BudgetExhausted exhausted -> new Run(Run.Ending.EXHAUSTED, "", exhausted.traces(), List.of());
+            case EvalResult.Success success -> returned(program, success, depth);
         };
     }
 
-    /** The value that {@code program} returns, which the VM reports as {@code result}. */
-    private static String value(Term program, Term result, int depth) {
-        return switch (result) {
-            case Term.Const(var constant) -> constant(constant);
+    /** A run of {@code program} that returned, with what is seen of the value that the VM reports. */
+    private static Run returned(Term program, EvalResult.Success success, int depth) {
+        var probes = new ArrayList<Run>();
+        String value;
+        switch (success.resultTerm()) {
+            case Term.Const(var constant) -> value = constant(constant);
             case Term.Constr(var tag, var fields) -> {
-                var text = new StringBuilder("constr ").append(Long.toUnsignedString(tag)).append(' ').append(fields.size());
-                // A tag this wide is matched by no case that could be written down.
-                if (depth > 0 && tag >= 0 && tag < 64) {
-                    for (int i = 0; i < fields.size(); i++) text.append(' ').append(probe(field(program, tag, fields.size(), i), depth - 1));
+                value = "constr " + Long.toUnsignedString(tag) + " " + fields.size();
+                for (int i = 0; i < fields.size() && depth > 0; i++) {
+                    // A case with a branch for every tag up to this one can be written down only so far; past that the field
+                    // is the VM's own, whose functions have nothing left of the program around them but what they hold.
+                    probes.add(tag >= 0 && tag < 1_024 ? of(field(program, tag, fields.size(), i), depth - 1)
+                            : of(fields.get(i), depth - 1));
                 }
-                yield text.toString();
             }
             default -> {
-                if (depth == 0) yield "a function or thunk";
-                var text = new StringBuilder("use");
-                for (var use : uses(program)) text.append(' ').append(probe(use, depth - 1));
-                yield text.toString();
+                value = "a function or thunk";
+                if (depth > 0) {
+                    for (var use : uses(program)) probes.add(of(use, depth - 1));
+                }
+                if (depth == DEPTH) {
+                    for (var argument : ARGUMENTS) probes.add(of(Term.apply(program, argument), depth - 1));
+                }
             }
-        };
-    }
-
-    private static String probe(Term use, int depth) {
-        var run = of(use, depth);
-        var text = new StringBuilder(run.ending().name()).append(' ').append(run.value());
-        run.traces().forEach(trace -> text.append(' ').append(sized(trace)));
-        return sized(text.toString());
+        }
+        return new Run(Run.Ending.RETURNED, value, success.traces(), List.copyOf(probes));
     }
 
     /** {@code case program of} a branch for each tag, of which {@code tag}'s gives the field {@code i}. */
@@ -115,6 +115,29 @@ final class CompactObservation {
         for (int j = 0; j < fields; j++) select = Term.lam("f", select);
         branches.add(select);
         return new Term.Case(program, branches);
+    }
+
+    /** More arguments, of every kind and around the numbers that programs compare with, for a result that is a function. */
+    private static final List<Term> ARGUMENTS = arguments();
+
+    private static List<Term> arguments() {
+        var arguments = new ArrayList<Term>();
+        for (var value : List.of(BigInteger.ONE.negate(), BigInteger.ZERO, BigInteger.TWO, BigInteger.valueOf(3), BigInteger.valueOf(4),
+                BigInteger.ONE.shiftLeft(64))) {
+            arguments.add(Term.const_(Constant.integer(value)));
+        }
+        for (int size : new int[] {0, 1, 2}) arguments.add(Term.const_(Constant.byteString(new byte[size])));
+        arguments.add(Term.const_(Constant.string("a")));
+        arguments.add(Term.const_(Constant.unit()));
+        arguments.add(Term.const_(Constant.bool(false)));
+        arguments.add(Term.const_(new Constant.PairConst(Constant.integer(1), Constant.integer(2))));
+        arguments.add(Term.const_(new Constant.ListConst(DefaultUni.DATA, List.of())));
+        arguments.add(Term.const_(Constant.data(new PlutusData.ConstrData(1, List.of(new PlutusData.IntData(BigInteger.TEN))))));
+        arguments.add(Term.const_(Constant.data(new PlutusData.ListData(List.of()))));
+        arguments.add(new Term.Constr(0, List.of(Term.const_(Constant.integer(5)))));
+        arguments.add(new Term.Constr(1, List.of()));
+        arguments.add(Term.delay(Term.const_(Constant.integer(6))));
+        return List.copyOf(arguments);
     }
 
     /** Every way to use a function or a thunk, on arguments of the kinds a program is written for. */
@@ -164,7 +187,7 @@ final class CompactObservation {
 
     private static String data(PlutusData data) {
         return sized(switch (data) {
-            case PlutusData.ConstrData constr -> "constr " + constr.tag() + datas(constr.fields());
+            case PlutusData.ConstrData constr -> "constr " + constr.constructorTag() + datas(constr.fields());
             case PlutusData.ListData(var items) -> "list" + datas(items);
             case PlutusData.MapData(var entries) -> {
                 var text = new StringBuilder("map ").append(entries.size());

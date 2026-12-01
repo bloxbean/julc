@@ -64,6 +64,7 @@ class CompactCorpusTest {
         totals.forEach((set, total) -> System.out.printf("%-9s %3d programs %7d -> %7d FLAT bytes (%.2f%%), smaller %d, larger 0%n",
                 set, total[0], total[1], total[2], 100.0 * (total[2] - total[1]) / total[1], total[3]));
         assertEquals(133, totals.get("ALL")[0], "the pinned corpus");
+        assertEquals(733_114, totals.get("ALL")[1], "the pinned corpus at PV11_SAFE");
         if (System.getProperty("adr079.out") != null) Files.write(Path.of(System.getProperty("adr079.out")), rows);
     }
 

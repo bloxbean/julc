@@ -29,15 +29,30 @@ public final class CompactFork {
         if (!context.optimizationLevel().pv11CompactRulesEnabled() || context.isSourceMapEnabled()) {
             return compile.apply(context);
         }
-        T safe = compile.apply(context.compactCandidate(CompactCandidate.SAFE));
+        var safeContext = context.compactCandidate(CompactCandidate.SAFE);
+        T safe;
+        try {
+            safe = compile.apply(safeContext);
+        } catch (RuntimeException e) {
+            context.adopt(safeContext);
+            throw e;
+        }
         var ineligible = CompactPhase.ineligible(program.apply(safe), context);
         if (ineligible.isPresent()) {
-            return reported.apply(safe, CompactPhase.notRewritten(program.apply(safe), ineligible.get()));
+            return chosen(context, safeContext, safe, CompactPhase.notRewritten(program.apply(safe), ineligible.get()), reported);
         }
         var compactContext = context.compactCandidate(CompactCandidate.COMPACT);
         T compact = compile.apply(compactContext);
         var report = CompactPhase.compare(program.apply(safe), program.apply(compact),
                 compactContext.compactReport().steps(), context);
-        return reported.apply(report.emitted() == CompactReport.Emitted.COMPACT ? compact : safe, report);
+        return report.emitted() == CompactReport.Emitted.COMPACT
+                ? chosen(context, compactContext, compact, report, reported) : chosen(context, safeContext, safe, report, reported);
+    }
+
+    private static <T> T chosen(CompilationContext context, CompilationContext candidate, T result, CompactReport report,
+                                BiFunction<T, CompactReport, T> reported) {
+        context.adopt(candidate);
+        context.recordCompactReport(report);
+        return reported.apply(result, report);
     }
 }

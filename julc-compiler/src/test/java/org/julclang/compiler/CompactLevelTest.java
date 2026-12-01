@@ -7,6 +7,8 @@ import org.julclang.compiler.backend.FrontendProgram;
 import org.julclang.compiler.backend.FunctionProgram;
 import org.julclang.compiler.backend.ValidatorProgram;
 import org.julclang.compiler.error.CompilerDiagnostic;
+import org.julclang.compiler.frontend.javac.JavacCompilation;
+import org.julclang.compiler.frontend.javac.JavacFrontend;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.schema.ContractSchema;
@@ -176,7 +178,11 @@ class CompactLevelTest {
         NONE
     }
 
-    /** Every public method of the compiler's entry classes that takes a program to compile; a new one must be classified. */
+    /**
+     * Every public method, by name, of the three classes that producers compile through; one with a new name must be
+     * classified. What is below them ({@code JavacCompilation}, which forks, {@code ValidatorAssembly} and {@code PirBackend},
+     * which choose) is the compiler's own.
+     */
     private static final Map<String, Route> ROUTES = new LinkedHashMap<>(Map.of(
             "JulcCompiler.compile", Route.FORK,
             "JulcCompiler.compileWithDetails", Route.FORK,
@@ -300,11 +306,33 @@ class CompactLevelTest {
         assertEquals(CompactReport.Emitted.COMPACT, smaller.report().emitted());
         assertEquals(flat(LARGE).length, smaller.report().safe().flatBytes());
         assertEquals(flat(SMALL).length, smaller.report().compact().flatBytes());
-        // Its own context's diagnostics and rules, and none of the other's or of the caller's.
+        // Its own context's diagnostics and rules, and none of the other's, which the caller's context then has too.
         assertEquals(List.of("COMPACT"), smaller.context().diagnostics().stream().map(CompilerDiagnostic::message).toList());
         assertEquals(List.of("COMPACT"), smaller.context().optimizationReport().appliedRules());
-        assertEquals(List.of(), context.diagnostics());
-        assertEquals(List.of(), context.optimizationReport().appliedRules());
+        assertEquals(smaller.context().diagnostics(), context.diagnostics());
+        assertEquals(List.of("COMPACT"), context.optimizationReport().appliedRules());
+        assertEquals(smaller.report(), context.compactReport());
+    }
+
+    /** A caller's own context holds after a compilation what it holds at every other level, rejected or not. */
+    @Test
+    void theCallersContextIsFilledAsAtAnyLevel() {
+        for (var source : List.of(VALIDATOR, VALIDATOR.replace("redeemer.value()", "redeemer.missing()"))) {
+            var contexts = new ArrayList<CompilationContext>();
+            for (var options : List.of(options(OptimizationLevel.PV11_SAFE), off())) {
+                var context = CompilationContext.resolve(options);
+                try {
+                    JavacCompilation.validator(JavacFrontend.Unit.of(source), List.of(), StdlibRegistry.defaultRegistry(), context, false);
+                } catch (CompilerException rejected) {
+                    assertFalse(source.equals(VALIDATOR), rejected.getMessage());
+                }
+                contexts.add(context);
+            }
+            assertEquals(contexts.get(0).diagnostics(), contexts.get(1).diagnostics());
+            assertEquals(contexts.get(0).optimizationReport().appliedRules(), contexts.get(1).optimizationReport().appliedRules());
+            assertEquals(contexts.get(0).javacProvenance().outcome(), contexts.get(1).javacProvenance().outcome());
+            assertEquals(source.equals(VALIDATOR), contexts.get(1).compactReport() != null);
+        }
     }
 
     @Test

@@ -106,8 +106,8 @@ Optimization rollout is selected independently with `--optimization`. Its
 default is `pv11-safe`, which enables the reviewed ADR-032 rules. Select
 `baseline` explicitly to reproduce the pre-ADR-032 generated program. The
 `pv11-costed` level needs no cost profile: its list-to-array rule is structural.
-`pv11-compact-preview1` is an opt-in preview level for smaller scripts: the same
-source has another script hash there, and a later release may change it.
+`pv11-compact-preview1` is an opt-in preview level for smaller scripts: a script
+it makes smaller has another hash there, and a later release may change it.
 The optional `--cost-profile plutus-v3-pv11-costs-v1` remains accepted for
 compatibility, but does not affect compilation or configure evaluation. The
 legacy ID is also accepted. All identifiers are case-sensitive and fail closed.

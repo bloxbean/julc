@@ -34,8 +34,8 @@ final class LedgerEligibility {
     /** The magnitude bits of a Value's quantity, at most: a signed 128-bit integer ({@code Value.hs}, {@code Quantity}). */
     static final int MAX_VALUE_QUANTITY_BITS = 127;
     /**
-     * The nesting of a {@code Data} constant, at most. Plutus has no such limit: JuLC's CBOR codec and the equality of
-     * {@code PlutusData} recurse on the Java stack, and whether a program is eligible must not depend on the stack.
+     * The nesting of a {@code Data} constant, at most. Plutus has no such limit: JuLC's CBOR decoder and the equality
+     * of {@code PlutusData} recurse on the Java stack, and whether a program is eligible must not depend on the stack.
      */
     static final int MAX_DATA_DEPTH = 256;
 

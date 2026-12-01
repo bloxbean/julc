@@ -133,6 +133,18 @@ public final class CompilationContext {
         return context;
     }
 
+    /**
+     * Takes over what {@code candidate} reported, so that a caller that reads its own context after a compilation finds there
+     * what it finds at every other level.
+     */
+    void adopt(CompilationContext candidate) {
+        diagnostics.clear();
+        diagnostics.addAll(candidate.diagnostics);
+        appliedOptimizationRules.addAll(candidate.appliedOptimizationRules);
+        javacProvenance = candidate.javacProvenance;
+        compactReport = candidate.compactReport;
+    }
+
     /** Which candidate of {@link CompactFork} this compilation builds, if the level has two. */
     public CompactCandidate compactCandidate() {
         return compactCandidate;

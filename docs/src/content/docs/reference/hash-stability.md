@@ -16,8 +16,8 @@ The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target, `pv1
 default and bounded rule set. `pv11-costed` remains opt-in and adds structural list-to-array
 promotion; it does not require or consume a numeric compiler cost model. `pv11-compact-preview1`
 is opt-in too, and a preview: it is for measuring script size, a release may change what it emits
-(its identifier then takes a new number), and the same source has another hash, and so another
-address, than at `pv11-safe`. Performance-only
+(its identifier then takes a new number), and a script that it makes smaller has another hash, and so
+another address, than at `pv11-safe`. Performance-only
 improvements must not silently change existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.
 

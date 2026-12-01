@@ -31,6 +31,12 @@ enum CompactUnsoundRewrite {
     NARROW_TAG,
     /** D9's {@code constrData} of any tag. */
     FOLD_ANY_TAG,
+    /** D9's {@code mkNilData} of any constant. */
+    FOLD_ANY_NIL,
+    /** D6's binding that moves out of a scrutinee, without shifting what it moves around. */
+    FLOAT_WITHOUT_SHIFT,
+    /** D7 of a call that is repeated in a constructor, whatever is evaluated before it. */
+    HOIST_PAST_AN_EFFECT,
     /** D3's {@code equalsByteString v v}, left out as always true. */
     DROP_EQUALITY,
     /** A call whose arguments are literals, computed at compile time. */
@@ -59,6 +65,15 @@ enum CompactUnsoundRewrite {
                     && (int) tag >= 0 && (int) tag < branches.size() ? branches.get((int) tag) : term;
             case FOLD_ANY_TAG -> term instanceof Term.Apply(Term.Apply(Term.Builtin(var fun), Term.Const(Constant.IntegerConst(var tag))), _)
                     && fun == DefaultFun.ConstrData && tag.signum() < 0 ? CompactPrograms.data(0) : term;
+            case FOLD_ANY_NIL -> term instanceof Term.Apply(Term.Builtin(var fun), Term.Const _) && fun == DefaultFun.MkNilData
+                    ? CompactPrograms.constant(new Constant.ListConst(org.julclang.core.DefaultUni.DATA, List.of())) : term;
+            case FLOAT_WITHOUT_SHIFT -> term instanceof Term.Case(Term.Apply(Term.Lam(var name, var body), var value), var branches)
+                    ? Term.apply(Term.lam(name, new Term.Case(body, branches)), value) : term;
+            case HOIST_PAST_AN_EFFECT -> term instanceof Term.Constr(var tag, var fields) && fields.size() > 1
+                    && fields.getLast() instanceof Term.Apply call && !(call.function() instanceof Term.Lam)
+                    ? Term.apply(Term.lam("hoisted", new Term.Constr(tag, java.util.stream.Stream.concat(
+                            fields.subList(0, fields.size() - 1).stream().map(field -> TestTerms.shift(field, 1)),
+                            java.util.stream.Stream.of(Term.var(1))).toList())), call) : term;
             case DROP_EQUALITY -> term instanceof Term.Apply(Term.Apply(Term.Builtin(var fun), var one), var other)
                     && fun == DefaultFun.EqualsByteString && one.equals(other) ? CompactPrograms.bool(true) : term;
             case FOLD_AN_ADDITION -> addition(term) && left(term) instanceof Term.Const(Constant.IntegerConst(var a))

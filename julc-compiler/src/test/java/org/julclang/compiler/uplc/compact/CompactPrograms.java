@@ -195,7 +195,8 @@ final class CompactPrograms {
                     Term.delay(term(scope, wanted, depth - 1)), Term.delay(term(scope, wanted, depth - 1))));
             case 16 -> constr(scope, wanted, depth);
             case 17 -> Term.force(term(scope, Kind.THUNK, depth - 1));
-            case 18 -> call(term(scope, Kind.FUNCTION, depth - 1), term(scope, Kind.INT, depth - 1));
+            case 18 -> call(chance(4) ? variableOr(scope, pick(VALUES), depth) : term(scope, Kind.FUNCTION, depth - 1),
+                    term(scope, Kind.INT, depth - 1));
             case 19 -> recursion(scope, wanted, depth);
             case 20 -> unread(scope, wanted, depth);
             default -> operation(scope, wanted, depth);
@@ -296,7 +297,7 @@ final class CompactPrograms {
             };
             case DATA -> switch (random.nextInt(4)) {
                 case 0, 1 -> call(list(scope, Kind.HEAD), term(scope, Kind.LIST, depth - 1));
-                case 2 -> call(DefaultFun.ConstrData, integer(chance(5) ? -1 : random.nextInt(3)), switch (random.nextInt(6)) {
+                case 2 -> call(DefaultFun.ConstrData, tag(), switch (random.nextInt(6)) {
                     case 0 -> constant(new Constant.ListConst(DefaultUni.DATA, List.of(Constant.integer(0))));
                     case 1, 2, 3 -> nil();
                     default -> term(scope, Kind.LIST, depth - 1);
@@ -305,6 +306,8 @@ final class CompactPrograms {
             };
             case LIST -> switch (random.nextInt(5)) {
                 case 0, 1 -> call(list(scope, Kind.TAIL), term(scope, Kind.LIST, depth - 1));
+                case 3 -> chance(3) ? call(DefaultFun.MkNilData, chance(2) ? integer(0) : constant(Constant.unit()))
+                        : cons(term(scope, Kind.DATA, depth - 1), term(scope, Kind.LIST, depth - 1));
                 case 2 -> call(Term.force(Term.force(Term.builtin(DefaultFun.SndPair))),
                         call(DefaultFun.UnConstrData, term(scope, Kind.DATA, depth - 1)));
                 default -> cons(term(scope, Kind.DATA, depth - 1), term(scope, Kind.LIST, depth - 1));
@@ -389,6 +392,14 @@ final class CompactPrograms {
 
     static Term add(Term one, Term other) {
         return call(DefaultFun.AddInteger, one, other);
+    }
+
+    /** A tag of constrData: small, or at and past what its Word64 and D9's 31 bits hold. */
+    private Term tag() {
+        if (!chance(4)) return integer(random.nextInt(3));
+        var wide = List.of(BigInteger.valueOf(-1), BigInteger.ONE.shiftLeft(31).subtract(BigInteger.ONE), BigInteger.ONE.shiftLeft(31),
+                BigInteger.ONE.shiftLeft(32), BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE), BigInteger.ONE.shiftLeft(64));
+        return constant(Constant.integer(wide.get(random.nextInt(wide.size()))));
     }
 
     private static Term unInt(Term data) {
