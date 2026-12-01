@@ -1,7 +1,7 @@
 # ADR-079 evidence
 
 **Measurement only.** The prototypes are not implementations, are recursive and quadratic, and must not be ported or deployed.
-Run on 2026-11-30, Liberica JDK 25.0.4, macOS arm64.
+Run on 2026-11-30 (r6: 2026-12-01), Liberica JDK 25.0.4, macOS arm64.
 
 Files marked **r1** or **UNSOUND** belong to the unpublished drafts. They are kept because they are the evidence for what the ADR leaves out.
 
@@ -31,7 +31,7 @@ Files marked **r1** or **UNSOUND** belong to the unpublished drafts. They are ke
 | `UplcFuzz.java.txt`, `mutate.py.txt`, `uplc-fuzz.txt` | Random effectful UPLC, original against `Strict`, and every side condition removed in turn |
 | `BoundaryFuzz.java.txt`, `boundary-fuzz.txt` | Random types and `Data`, old checker against D3, with r1's D3 as negative control |
 | `Probes*.java.txt`, `review-probes.txt` | The reviewers' counterexamples on the Java VM at PV11 |
-| `review.md` | Every finding on the two drafts and what became of it |
+| `review.md` | Every review finding and what became of it |
 | `difftest-accepted-design.txt` | The harness on D3, D5, D6, D7 and D9 as specified |
 | `difftest-r1-*.txt`, `difftest-D4-hybrid.txt` | The harness on r1's rules and on the D4 study |
 | `compiler-suite-r1.txt` | `:julc-compiler:test` with r1's UPLC prototype; classified by message only |

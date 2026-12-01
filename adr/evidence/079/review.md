@@ -101,3 +101,18 @@ CX25 (a budget that fits exactly) stays the maintainer's Q3. CX23's classificati
 | CX58 [P1] | `compilePirToProgram` bypasses the optimizer | I6: exempt |
 | CX59 [P1] | The decompiler would show no parameters | D9: it refuses |
 | CX43, CX48, CX51, CX52 (rest) | Limits in the prototype, display text in the oracle, the unused walk, a size condition left | Corrected and rerun; every size unchanged |
+
+## r5 (`4ae2bc2b`), Codex
+
+**Changes requested,** no P0. All earlier findings resolved in the design's text.
+
+| Finding | What | r6 |
+|---|---|---|
+| CX60 [P1] | D3's nil branch `error` fails without the ledger log of `headList []` | Confirmed in the Plutus source (`Default/Builtins.hs`, `Builtin/Result.hs`, the CEK machine); no JuLC VM shows it. The branch keeps the failing `headList`. I1, I4, D3, V3, V11, Q5. Costs 6,553 bytes after all rules |
+| CX61 [P2] | A Value literal that Plutus rejects passes the prototype's eligibility | Definitions; prototype; four directed programs; a mutant |
+| CX62 [P2] | Arrays compared by display text | Every constant compared structurally; self-tests |
+| CX63 [P2] | Trace lists joined as text in probes | Each message with its length; self-test |
+| CX64 [P2] | The variant without size conditions shared 6 values | 64 |
+| CX65 [P3] | V6's count | "All of F5's" |
+
+A form of CX60's fix with one shared thunk per root was measured and not chosen: 704,644 after D3, which is smaller, and 587,846 after all rules, which is larger.

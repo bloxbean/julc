@@ -1,7 +1,3 @@
-87c87
-<   static Term cse(Term t) { for (int lap = 0; lap < 64; lap++) { var occ = new LinkedHashMap<Term, Integer>(); closed(t, occ); Term best = null; int bestSize = size(t); Term bestT = null;
----
->   static Term cse(Term t) { for (int lap = 0; lap < 6; lap++) { var occ = new LinkedHashMap<Term, Integer>(); closed(t, occ); Term best = null; int bestSize = size(t); Term bestT = null;
 90c90
 <       for (Term c : cands) { if (occ.get(c) * (bits(c) - 12) <= bits(c) + 8 || tried++ > 6) break; Term r = Term.apply(Term.lam("s", repl(t, c, 1)), c); int s = size(r); if (s < bestSize) { bestSize = s; bestT = r; best = c; break; } }
 ---

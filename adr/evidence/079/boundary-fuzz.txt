@@ -1,7 +1,7 @@
 # 9,000 random types x 24 Data values (three quarters mutated; integers at the 2^262143 limit and 65,536/65,537-byte strings included), old checker against D3
 # types naming a type generated later are rejected by both (1,300 of 9,000, all in the third form)
-# entry forms: check as a guard (a control: D3 does not change it) 71,908; checkPrepared 71,907; checkRecordComponents 40,706. With duplicate tags: 71,908; 71,915; 39,732
+# entry forms: check as a guard (a control: D3 does not change it) 71,908; checkPrepared 71,907; checkRecordComponents 40,706. With duplicate tags: 71,908; 71,915; 39,732. Failure texts of rejected pairs: the same on 100,662; on 1,620 an undeclared dense tag reports Case out of range (with duplicate tags: 101,031 and 1,440)
 pairs compared 184521: old accepted 82239 rejected 102282; D3 differs on 0
 with duplicate tags 183555: D3 differs on 0
-negative control, r1's D3: differs on 3252
-negative control, r2's D3 with duplicate tags: differs on 4
+negative control (r5's run; the fuzzer then compared answers only), r1's D3: differs on 3252
+negative control (r5's run; the fuzzer then compared answers only), r2's D3 with duplicate tags: differs on 4
