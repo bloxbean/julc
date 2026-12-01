@@ -11,6 +11,8 @@ import org.julclang.compiler.frontend.javac.JavacCompilation;
 import org.julclang.compiler.frontend.javac.JavacFrontend;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.pir.PirType;
+import org.julclang.compiler.pir.StdlibLookup;
+import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.schema.ContractSchema;
 import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.Constant;
@@ -31,7 +33,9 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -168,9 +173,7 @@ class CompactLevelTest {
 
     /** How a route's result is chosen at the level. */
     private enum Route {
-        /** A validator: two complete compilations. */
-        FORK,
-        /** Any other artifact: two programs, in the backend. */
+        /** Two programs, in the backend. */
         CHOICE,
         /** Its PV11_SAFE result does not come from the optimizer, so it has none of this level either. */
         EXEMPT,
@@ -180,23 +183,23 @@ class CompactLevelTest {
 
     /**
      * Every public method, by name, of the three classes that producers compile through; one with a new name must be
-     * classified. What is below them ({@code JavacCompilation}, which forks, {@code ValidatorAssembly} and {@code PirBackend},
-     * which choose) is the compiler's own.
+     * classified. What is below them ({@code JavacCompilation}, {@code ValidatorAssembly} and {@code PirBackend}, which
+     * chooses) is the compiler's own.
      */
     private static final Map<String, Route> ROUTES = new LinkedHashMap<>(Map.of(
-            "JulcCompiler.compile", Route.FORK,
-            "JulcCompiler.compileWithDetails", Route.FORK,
-            "JulcCompiler.compileContract", Route.FORK,
-            "JulcCompiler.compileContractWithDetails", Route.FORK,
-            "JulcCompiler.compileWithSiblings", Route.FORK,
-            "JulcCompiler.compileForDebug", Route.FORK,
+            "JulcCompiler.compile", Route.CHOICE,
+            "JulcCompiler.compileWithDetails", Route.CHOICE,
+            "JulcCompiler.compileContract", Route.CHOICE,
+            "JulcCompiler.compileContractWithDetails", Route.CHOICE,
+            "JulcCompiler.compileWithSiblings", Route.CHOICE,
+            "JulcCompiler.compileForDebug", Route.CHOICE,
             "JulcCompiler.compileMethod", Route.CHOICE,
             "JulcCompiler.compilePirToProgram", Route.EXEMPT,
             "JulcCompiler.subsetDiagnostics", Route.NONE));
 
     static {
         ROUTES.putAll(Map.of(
-                "CompilerBackend.compile", Route.FORK, // and CHOICE for a function: see everyRouteChooses
+                "CompilerBackend.compile", Route.CHOICE,
                 "CompilerBackend.capabilities", Route.NONE,
                 "BoundaryPrograms.check", Route.CHOICE));
     }
@@ -275,44 +278,7 @@ class CompactLevelTest {
                 flat(BoundaryPrograms.check(INT, Map.of(), off())));
     }
 
-    // --- I6: the fork ---
-
-    private static final Program SMALL = Program.plutusV3(Term.const_(Constant.unit()));
-    private static final Program LARGE = Program.plutusV3(Term.lam("x", Term.lam("y", Term.const_(Constant.string("large")))));
-    private static final Program OPEN = Program.plutusV3(Term.var(1));
-
-    private record Built(Program program, CompactReport report, CompilationContext context) {
-    }
-
-    /** What a fork returns whose candidates are {@code safe} and {@code compact}; {@code built} receives each it compiles. */
-    private static Built fork(CompilationContext context, Program safe, Program compact, List<CompactCandidate> built) {
-        return CompactFork.choose(context, candidate -> {
-            built.add(candidate.compactCandidate());
-            candidate.report(new CompilerDiagnostic(CompilerDiagnostic.Level.WARNING, candidate.compactCandidate().name(), "F.java", 1, 1));
-            candidate.recordOptimizationRule(candidate.compactCandidate().name());
-            var program = candidate.compactCandidate() == CompactCandidate.COMPACT ? compact : safe;
-            if (candidate.compactCandidate() == CompactCandidate.COMPACT) CompactPhase.run(program, candidate);
-            return new Built(program, null, candidate);
-        }, Built::program, (result, report) -> new Built(result.program(), report, result.context()));
-    }
-
-    @Test
-    void theForkReturnsTheSmallerResultWhole() {
-        var context = CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT));
-        var built = new ArrayList<CompactCandidate>();
-        var smaller = fork(context, LARGE, SMALL, built);
-        assertEquals(List.of(CompactCandidate.SAFE, CompactCandidate.COMPACT), built);
-        assertEquals(SMALL, smaller.program());
-        assertEquals(CompactReport.Emitted.COMPACT, smaller.report().emitted());
-        assertEquals(flat(LARGE).length, smaller.report().safe().flatBytes());
-        assertEquals(flat(SMALL).length, smaller.report().compact().flatBytes());
-        // Its own context's diagnostics and rules, and none of the other's, which the caller's context then has too.
-        assertEquals(List.of("COMPACT"), smaller.context().diagnostics().stream().map(CompilerDiagnostic::message).toList());
-        assertEquals(List.of("COMPACT"), smaller.context().optimizationReport().appliedRules());
-        assertEquals(smaller.context().diagnostics(), context.diagnostics());
-        assertEquals(List.of("COMPACT"), context.optimizationReport().appliedRules());
-        assertEquals(smaller.report(), context.compactReport());
-    }
+    // --- I6: one compilation, and what it returns ---
 
     /** A caller's own context holds after a compilation what it holds at every other level, rejected or not. */
     @Test
@@ -321,6 +287,7 @@ class CompactLevelTest {
             var contexts = new ArrayList<CompilationContext>();
             for (var options : List.of(options(OptimizationLevel.PV11_SAFE), off())) {
                 var context = CompilationContext.resolve(options);
+                context.recordOptimizationRule("recorded.before");
                 try {
                     JavacCompilation.validator(JavacFrontend.Unit.of(source), List.of(), StdlibRegistry.defaultRegistry(), context, false);
                 } catch (CompilerException rejected) {
@@ -330,56 +297,78 @@ class CompactLevelTest {
             }
             assertEquals(contexts.get(0).diagnostics(), contexts.get(1).diagnostics());
             assertEquals(contexts.get(0).optimizationReport().appliedRules(), contexts.get(1).optimizationReport().appliedRules());
+            assertEquals("recorded.before", contexts.get(1).optimizationReport().appliedRules().getFirst());
             assertEquals(contexts.get(0).javacProvenance().outcome(), contexts.get(1).javacProvenance().outcome());
             assertEquals(source.equals(VALIDATOR), contexts.get(1).compactReport() != null);
         }
     }
 
+    /**
+     * A caller's lookup runs as often as at PV11_SAFE, on the caller's context: whatever it counts, logs, throws, sets or
+     * remembers, both of the results that I6 compares are of the one lowering it took part in.
+     */
     @Test
-    void aTieOrALargerResultIsPv11Safes() {
-        for (var compact : List.of(Program.plutusV3(Term.const_(Constant.bool(true))), LARGE)) {
-            var safe = Program.plutusV3(Term.const_(Constant.bool(false)));
-            var kept = fork(CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT)), safe, compact, new ArrayList<>());
-            assertEquals(safe, kept.program());
-            assertEquals(CompactReport.Emitted.PV11_SAFE, kept.report().emitted());
-            assertEquals(CompactCandidate.SAFE, kept.context().compactCandidate());
+    void aLookupIsAskedOnce() {
+        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COMPACT)) {
+            var asked = new ArrayList<CompilationContext>();
+            StdlibLookup standard = StdlibRegistry.defaultRegistry();
+            StdlibLookup curious = new StdlibLookup() {
+                @Override
+                public Optional<PirTerm> lookup(String type, String method, List<PirTerm> args) {
+                    return standard.lookup(type, method, args);
+                }
+
+                @Override
+                public Optional<PirTerm> lookup(String type, String method, List<PirTerm> args, List<PirType> types) {
+                    return standard.lookup(type, method, args, types);
+                }
+
+                @Override
+                public Optional<PirTerm> lookup(CompilationContext context, String type, String method, List<PirTerm> args,
+                                                List<PirType> types) {
+                    asked.add(context);
+                    // A different term each time: fails, and is longer, the first time, and is accepted the second.
+                    return Optional.of(asked.size() > 1 ? new PirTerm.Const(Constant.integer(1)) : new PirTerm.Trace(
+                            new PirTerm.Const(Constant.string("asked for the first time")), new PirTerm.Const(Constant.integer(0))));
+                }
+            };
+            var source = """
+                    import org.julclang.ledger.*;
+                    import org.julclang.stdlib.Builtins;
+                    import org.julclang.stdlib.annotation.*;
+                    @MintingValidator
+                    class Curious {
+                        @Entrypoint
+                        static boolean validate(byte[] redeemer, ScriptContext ctx) {
+                            return Builtins.lengthOfByteString(redeemer) == 1;
+                        }
+                    }
+                    """;
+            var context = CompilationContext.resolve(options(level));
+            var result = JavacCompilation.validator(JavacFrontend.Unit.of(source), List.of(), curious, context, false);
+            assertEquals(1, asked.size(), level.name());
+            assertSame(context, asked.getFirst());
+            assertTrue(result.program().term().toString().contains("asked for the first time"), level.name());
         }
     }
 
+    /** Each compilation says everything once. */
     @Test
-    void anIneligibleProgramIsReturnedAndNothingElseIsBuilt() {
-        var built = new ArrayList<CompactCandidate>();
-        var kept = fork(CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT)), OPEN, SMALL, built);
-        assertEquals(List.of(CompactCandidate.SAFE), built);
-        assertEquals(OPEN, kept.program());
-        assertEquals("a free variable", kept.report().ineligible());
-    }
-
-    @Test
-    void anIneligibleResultIsNotReturned() {
-        var kept = fork(CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT)), LARGE, OPEN, new ArrayList<>());
-        assertEquals(LARGE, kept.program());
-        assertEquals("a free variable", kept.report().ineligible());
-    }
-
-    @Test
-    void thereIsNoForkBelowTheLevelOrInASourceMapBuild() {
-        for (var options : List.of(options(OptimizationLevel.PV11_SAFE), options(OptimizationLevel.PV11_COSTED),
-                options(OptimizationLevel.PV11_COMPACT).setSourceMapEnabled(true))) {
-            var context = CompilationContext.resolve(options);
-            var built = new ArrayList<CompactCandidate>();
-            var result = fork(context, LARGE, SMALL, built);
-            assertEquals(List.of(CompactCandidate.CHOSEN), built);
-            assertEquals(LARGE, result.program());
-            assertEquals(context, result.context());
-        }
-    }
-
-    /** A verbose compilation says everything once: the second candidate is silent. */
-    @Test
-    void theSecondCandidateLogsNothing() {
+    void aVerboseCompilationLogsWhatPv11SafeLogs() {
         assertEquals(log(OptimizationLevel.PV11_SAFE).stream().filter(line -> !line.contains("Optimization level")).toList(),
                 log(OptimizationLevel.PV11_COMPACT).stream().filter(line -> !line.contains("Optimization level")).toList());
+    }
+
+    /** The phase does nothing for a caller whose level has no rules, and nothing in a source-map build. */
+    @Test
+    void thePhaseAsksWhetherItsRulesApply() {
+        var program = Program.plutusV3(Term.force(Term.delay(Term.const_(Constant.unit()))));
+        for (var options : List.of(options(OptimizationLevel.PV11_SAFE), options(OptimizationLevel.NONE),
+                options(OptimizationLevel.PV11_COMPACT).setSourceMapEnabled(true))) {
+            var context = CompilationContext.resolve(options);
+            assertSame(program, CompactPhase.run(program, context));
+            assertNull(context.compactReport());
+        }
     }
 
     private static List<String> log(OptimizationLevel level) {

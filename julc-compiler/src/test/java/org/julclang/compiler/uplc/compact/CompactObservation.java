@@ -57,8 +57,11 @@ final class CompactObservation {
     static Verdict compare(Run one, Run other) {
         if (one.ending() == Run.Ending.EXHAUSTED || other.ending() == Run.Ending.EXHAUSTED) {
             int common = Math.min(one.traces().size(), other.traces().size());
-            return one.traces().subList(0, common).equals(other.traces().subList(0, common))
-                    ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
+            boolean prefix = one.traces().subList(0, common).equals(other.traces().subList(0, common));
+            // A run that ended has no trace still to come, so one that has not ended cannot have traced more.
+            boolean possible = (one.ending() == Run.Ending.EXHAUSTED || one.traces().size() >= other.traces().size())
+                    && (other.ending() == Run.Ending.EXHAUSTED || other.traces().size() >= one.traces().size());
+            return prefix && possible ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
         }
         if (one.ending() != other.ending() || !one.value().equals(other.value()) || !one.traces().equals(other.traces())
                 || one.probes().size() != other.probes().size()) return Verdict.DIFFERENT;

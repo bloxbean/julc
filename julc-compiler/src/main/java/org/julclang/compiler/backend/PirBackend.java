@@ -25,11 +25,6 @@ public final class PirBackend {
         public Result(Program program, PirTerm pir, SourceMap sourceMap, DebugLowering debug) {
             this(program, pir, sourceMap, debug, null);
         }
-
-        /** This result with another {@link #compactReport()}. */
-        public Result withCompactReport(CompactReport report) {
-            return new Result(program, pir, sourceMap, debug, report);
-        }
     }
 
     /** Exact UPLC binder and position bookkeeping for Java source-debug metadata (ADR-058). */
@@ -145,10 +140,11 @@ public final class PirBackend {
         var version = context.target().uplcVersion();
         var program = new Program(version.major(), version.minor(), version.patch(), uplc);
         UplcTargetValidator.validate(program, context, stage);
-        if (optimize && context.optimizationLevel().pv11CompactRulesEnabled() && !context.isSourceMapEnabled()) {
+        if (optimize && context.compactRulesApply()) {
             // ADR-079 D10: after everything PV11_SAFE does, on its valid result, and none of its passes runs again.
-            program = CompactPhase.run(program, context);
-            UplcTargetValidator.validate(program, context, "compact phase");
+            var chosen = CompactPhase.run(program, context);
+            if (chosen != program) UplcTargetValidator.validate(chosen, context, "compact phase");
+            program = chosen;
         }
         var debug =
                 provenance == null

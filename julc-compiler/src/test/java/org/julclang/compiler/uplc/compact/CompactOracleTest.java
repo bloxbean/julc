@@ -104,6 +104,8 @@ class CompactOracleTest {
         assertEquals(CompactObservation.Verdict.INCONCLUSIVE, CompactObservation.compare(loop, UNIT));
         assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(after("a", loop), after("b", UNIT)));
         assertEquals(CompactObservation.Verdict.INCONCLUSIVE, CompactObservation.compare(Term.delay(loop), Term.delay(UNIT)));
+        // What has traced more than a run that ended cannot come to the same.
+        assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(after("a", after("b", loop)), after("a", UNIT)));
         // A probe that does not end hides nothing that another one shows.
         assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(
                 new Term.Constr(0, List.of(Term.delay(loop), integer(1))), new Term.Constr(0, List.of(Term.delay(loop), integer(2)))));

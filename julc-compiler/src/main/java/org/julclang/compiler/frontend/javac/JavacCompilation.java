@@ -6,8 +6,6 @@ import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
-import org.julclang.compiler.CompactFork;
-import org.julclang.compiler.CompactReport;
 import org.julclang.compiler.CompilationContext;
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
@@ -100,9 +98,6 @@ public final class JavacCompilation {
      */
     public record Compiled(CompileResult result, ContractSchema schema, DebugMetadataCollector debug,
                            PirBackend.Result lowered) {
-        Compiled withCompactReport(CompactReport report) {
-            return new Compiled(result.withCompactReport(report), schema, debug, lowered.withCompactReport(report));
-        }
     }
 
     /**
@@ -124,10 +119,8 @@ public final class JavacCompilation {
     /** {@link #validator(JavacFrontend.Unit, List, StdlibLookup, CompilationContext, Request)}, observed (ADR-078 D5's tests). */
     static Compiled validator(JavacFrontend.Unit root, List<JavacFrontend.Unit> pool, StdlibLookup stdlib,
                               CompilationContext context, Request request, ValidatorAssembly.AssemblyObserver observer) {
-        return CompactFork.choose(context, candidate -> {
-            var program = attributed(root, pool, candidate);
-            return program.read(facts -> new JavacCompilation(program, facts, candidate, stdlib, observer).validator(request));
-        }, compiled -> compiled.result().program(), Compiled::withCompactReport);
+        var program = attributed(root, pool, context);
+        return program.read(facts -> new JavacCompilation(program, facts, context, stdlib, observer).validator(request));
     }
 
     /** Compiles the static method {@code methodName} of the first class of {@code root} ({@code compileMethod}). */

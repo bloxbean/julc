@@ -92,12 +92,6 @@ public record CompileResult(Program program, List<CompilerDiagnostic> diagnostic
                 CompilerTarget.PLUTUS_V3_PV11, OptimizationReport.baseline());
     }
 
-    /** This result with another {@link #compactReport()}, which is null unless the level has script-size rules (ADR-079). */
-    public CompileResult withCompactReport(CompactReport report) {
-        return new CompileResult(program, diagnostics, params, pirTerm, uplcTerm, sourceMap, target, optimizationReport,
-                javacProvenance, report);
-    }
-
     /**
      * Whether this compile result includes a source map for error location tracking.
      */

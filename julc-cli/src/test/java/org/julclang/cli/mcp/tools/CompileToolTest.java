@@ -231,6 +231,14 @@ class CompileToolTest {
         var compactBody = (Map<String, Object>) compact.structuredContent();
         assertEquals(Boolean.TRUE, compactBody.get("ok"), compactBody.toString());
         assertEquals("pv11-compact-preview1", ((Map<?, ?>) compactBody.get("optimization")).get("level"));
+        // What the script-size rules did stands beside the rules of the result they start from, and only at their level.
+        var rules = (Map<?, ?>) ((Map<?, ?>) compactBody.get("optimization")).get("compact");
+        int safeBytes = (Integer) rules.get("safeFlatBytes");
+        int compactBytes = (Integer) rules.get("compactFlatBytes");
+        assertEquals(compactBytes < safeBytes ? "compact" : "pv11-safe", rules.get("emitted"));
+        assertEquals(compactBytes < safeBytes, !((List<?>) rules.get("rules")).isEmpty());
+        assertFalse(rules.containsKey("notEligible"));
+        assertFalse(optimization.containsKey("compact"));
     }
 
     @Test

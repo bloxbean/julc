@@ -10,8 +10,9 @@ import java.util.Objects;
  * @param emitted    which of the two results the compilation returned
  * @param ineligible why a result is not a program the ledger's deserializer is known to accept, or null: no rule applies to
  *                   such a program, and such a result is not returned in place of {@code PV11_SAFE}'s
- * @param safe       the size of {@code PV11_SAFE}'s result
- * @param compact    the size of the rules' result, or {@code PV11_SAFE}'s if none was built
+ * @param safe       the size of {@code PV11_SAFE}'s result, or null for one that is ineligible because a constant of it is
+ *                   nested too deeply, or is too large, for JuLC to encode: that is a limit of JuLC, not of the ledger
+ * @param compact    the size of the rules' result, or {@code safe} if none was built; null as {@code safe} can be
  * @param steps      the rules that changed the program, in the order they did
  */
 public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps) {
@@ -39,8 +40,10 @@ public record CompactReport(Emitted emitted, String ineligible, Size safe, Size 
 
     public CompactReport {
         Objects.requireNonNull(emitted, "emitted");
-        Objects.requireNonNull(safe, "safe");
-        Objects.requireNonNull(compact, "compact");
+        if (ineligible == null || emitted == Emitted.COMPACT) {
+            Objects.requireNonNull(safe, "safe");
+            Objects.requireNonNull(compact, "compact");
+        }
         steps = List.copyOf(steps);
     }
 }

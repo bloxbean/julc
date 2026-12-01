@@ -58,7 +58,6 @@ public final class CompilationContext {
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
     private final Consumer<String> logger;
-    private final CompactCandidate compactCandidate;
     private CompactReport compactReport;
     private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
     private final LinkedHashSet<String> appliedOptimizationRules = new LinkedHashSet<>();
@@ -74,8 +73,7 @@ public final class CompilationContext {
             OptimizationLevel optimizationLevel,
             OptimizationCostProfile optimizationCostProfile,
             Set<String> disabledOptimizationRules,
-            Consumer<String> logger,
-            CompactCandidate compactCandidate) {
+            Consumer<String> logger) {
         this.resolvedTarget = Objects.requireNonNull(resolvedTarget, "resolvedTarget");
         this.verbose = verbose;
         this.sourceMapEnabled = sourceMapEnabled;
@@ -84,7 +82,6 @@ public final class CompilationContext {
         this.optimizationCostProfile = optimizationCostProfile;
         this.disabledOptimizationRules = Set.copyOf(disabledOptimizationRules);
         this.logger = Objects.requireNonNull(logger, "logger");
-        this.compactCandidate = compactCandidate;
     }
 
     /** Resolve and snapshot options for one compilation. */
@@ -113,41 +110,7 @@ public final class CompilationContext {
                 optimizationLevel,
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
-                effectiveOptions.getLogger(),
-                CompactCandidate.CHOSEN);
-    }
-
-    /**
-     * A new context of the same options that builds one candidate of {@link CompactFork}: it shares no diagnostics, rules,
-     * provenance or report with this one, only what the caller set before it compiled. The second candidate logs nothing,
-     * since the first has.
-     */
-    CompilationContext compactCandidate(CompactCandidate candidate) {
-        boolean first = candidate == CompactCandidate.SAFE;
-        var context = new CompilationContext(resolvedTarget, first && verbose, sourceMapEnabled, optimizationLevel,
-                optimizationCostProfile, disabledOptimizationRules, first ? logger : message -> { }, candidate);
-        context.jarSources.addAll(jarSources);
-        context.diagnostics.addAll(diagnostics);
-        context.javacProvenance = javacProvenance;
-        context.binderNamespace = binderNamespace;
-        return context;
-    }
-
-    /**
-     * Takes over what {@code candidate} reported, so that a caller that reads its own context after a compilation finds there
-     * what it finds at every other level.
-     */
-    void adopt(CompilationContext candidate) {
-        diagnostics.clear();
-        diagnostics.addAll(candidate.diagnostics);
-        appliedOptimizationRules.addAll(candidate.appliedOptimizationRules);
-        javacProvenance = candidate.javacProvenance;
-        compactReport = candidate.compactReport;
-    }
-
-    /** Which candidate of {@link CompactFork} this compilation builds, if the level has two. */
-    public CompactCandidate compactCandidate() {
-        return compactCandidate;
+                effectiveOptions.getLogger());
     }
 
     /** What the script-size rules of ADR-079 did, or null below their level and in a source-map build. */
@@ -207,8 +170,22 @@ public final class CompilationContext {
         return sourceMapEnabled;
     }
 
+    /**
+     * The level that lowering follows. At the compact level that is {@code PV11_SAFE}, whose result the rules of ADR-079 start
+     * from: whatever asks for the level lowers as it does there. {@link #requestedOptimizationLevel()} is what was asked for.
+     */
     public OptimizationLevel optimizationLevel() {
+        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.PV11_SAFE : optimizationLevel;
+    }
+
+    /** The level this compilation was asked for, which its report names. */
+    public OptimizationLevel requestedOptimizationLevel() {
         return optimizationLevel;
+    }
+
+    /** Whether this compilation applies the rules of ADR-079: at their level, and not in a source-map build. */
+    public boolean compactRulesApply() {
+        return optimizationLevel.pv11CompactRulesEnabled() && !sourceMapEnabled;
     }
 
     public OptimizationCostProfile optimizationCostProfile() {

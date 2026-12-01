@@ -162,6 +162,8 @@ final class CompactPrograms {
                 new Constant.ValueConst.ValueEntry(new byte[] {2}, List.of(token)),
                 new Constant.ValueConst.ValueEntry(new byte[] {1}, List.of(token))))));
         dead.add(Term.var(1));
+        // A builtin that the target has not, which its FLAT encoding is read with all the same.
+        dead.add(Term.builtin(DefaultFun.MultiIndexArray));
         return dead.stream().map(part -> (Term) new Term.Case(bool(true), List.of(part, integer(1)))).toList();
     }
 

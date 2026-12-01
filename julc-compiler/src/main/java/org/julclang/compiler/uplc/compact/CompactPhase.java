@@ -1,6 +1,5 @@
 package org.julclang.compiler.uplc.compact;
 
-import org.julclang.compiler.CompactCandidate;
 import org.julclang.compiler.CompactReport;
 import org.julclang.compiler.CompactReport.Emitted;
 import org.julclang.compiler.CompactReport.Size;
@@ -38,11 +37,14 @@ public final class CompactPhase {
     }
 
     /**
-     * {@code safe} as the context's candidate is to have it: unchanged, rewritten, or the smaller of the two. Records the
-     * report.
+     * The program a compilation is to return whose {@code PV11_SAFE} result is {@code safe}: the smaller of that and what the
+     * rules make of it (I6). Records the report. Where the rules do not apply, it does nothing.
+     * <p>
+     * The two differ in nothing but the UPLC, so they have one compilation, with its diagnostics, provenance and everything a
+     * caller's lookup is asked. I6's fork into two is for a rule that lowers differently, and there is none yet (D3).
      */
     public static Program run(Program safe, CompilationContext context) {
-        if (context.compactCandidate() == CompactCandidate.SAFE) return safe;
+        if (!context.compactRulesApply()) return safe;
         var ineligible = ineligible(safe, context);
         if (ineligible.isPresent()) {
             context.recordCompactReport(notRewritten(safe, ineligible.get()));
@@ -51,18 +53,17 @@ public final class CompactPhase {
         var rewritten = rewrite(safe, context);
         var report = compare(safe, rewritten.program(), rewritten.steps(), context);
         context.recordCompactReport(report);
-        boolean kept = context.compactCandidate() == CompactCandidate.COMPACT || report.emitted() == Emitted.COMPACT;
-        return kept ? rewritten.program() : safe;
+        return report.emitted() == Emitted.COMPACT ? rewritten.program() : safe;
     }
 
     /** Why no rule may rewrite {@code program}, if none may. */
-    public static Optional<String> ineligible(Program program, CompilationContext context) {
+    private static Optional<String> ineligible(Program program, CompilationContext context) {
         return LedgerEligibility.problem(program, context);
     }
 
     /** The report of a program that no rule may rewrite. */
-    public static CompactReport notRewritten(Program safe, String ineligible) {
-        var size = size(safe);
+    private static CompactReport notRewritten(Program safe, String ineligible) {
+        var size = measured(safe);
         return new CompactReport(Emitted.PV11_SAFE, ineligible, size, size, List.of());
     }
 
@@ -70,16 +71,21 @@ public final class CompactPhase {
      * The report on two results of which the first is eligible. The compact one is to be returned if it is smaller, and
      * eligible in its turn.
      */
-    public static CompactReport compare(Program safe, Program compact, List<Step> steps, CompilationContext context) {
-        var safeSize = size(safe);
-        var compactSize = size(compact);
+    static CompactReport compare(Program safe, Program compact, List<Step> steps, CompilationContext context) {
         var ineligible = ineligible(compact, context).orElse(null);
+        var safeSize = size(safe);
+        var compactSize = measured(compact);
         boolean emitted = ineligible == null && compactSize.flatBytes() < safeSize.flatBytes();
         return new CompactReport(emitted ? Emitted.COMPACT : Emitted.PV11_SAFE, ineligible, safeSize, compactSize, steps);
     }
 
     private static Rewritten rewrite(Program safe, CompilationContext context) {
         return new Rewritten(safe, List.of());
+    }
+
+    /** The size of a program, or null if a constant of it is nested too deeply, or too large, to be encoded. */
+    private static Size measured(Program program) {
+        return LedgerEligibility.measurable(program) ? size(program) : null;
     }
 
     static Size size(Program program) {

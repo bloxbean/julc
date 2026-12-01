@@ -2,7 +2,6 @@ package org.julclang.compiler.uplc.compact;
 
 import org.julclang.compiler.CompilationContext;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.uplc.UplcOptimizer;
 import org.julclang.compiler.uplc.UplcTargetValidator;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultUni;
@@ -11,8 +10,10 @@ import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.julclang.core.flat.UplcFlatDecoder;
 import org.julclang.core.flat.UplcFlatEncoder;
+import org.julclang.vm.UplcVersion;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -33,52 +34,60 @@ final class LedgerEligibility {
     static final int MAX_VALUE_KEY_BYTES = 32;
     /** The magnitude bits of a Value's quantity, at most: a signed 128-bit integer ({@code Value.hs}, {@code Quantity}). */
     static final int MAX_VALUE_QUANTITY_BITS = 127;
-    /**
-     * The nesting of a {@code Data} constant, at most. Plutus has no such limit: JuLC's CBOR decoder and the equality
-     * of {@code PlutusData} recurse on the Java stack, and whether a program is eligible must not depend on the stack.
-     */
-    static final int MAX_DATA_DEPTH = 256;
 
     private LedgerEligibility() {
     }
 
     /** Why {@code program} is not eligible, or empty if it is. */
     static Optional<String> problem(Program program, CompilationContext context) {
+        if (!UplcVersion.from(program).equals(context.target().uplcVersion())) return Optional.of("a program of another version");
+        var read = read(program.term());
+        // The shape of the constants first: what reads them afterwards recurses through them.
+        if (read.beyond() != null) return Optional.of(read.beyond());
+        if (!read.closed()) return Optional.of("a free variable");
+        for (var constant : read.constants()) {
+            var problem = constant(constant);
+            if (problem != null) return Optional.of(problem);
+        }
         try {
             UplcTargetValidator.validate(program, context, "compact eligibility");
         } catch (CompilerException e) {
             return Optional.of("not a program of the target: " + e.getMessage());
         }
-        var constants = new ArrayDeque<Constant>();
-        if (!closed(program.term(), constants)) return Optional.of("a free variable");
-        for (var constant : constants) {
-            var problem = constant(constant);
-            if (problem != null) return Optional.of(problem);
-        }
         try {
             var limits = context.resolvedTarget().featureProfile().decodeLimits().toFlatDecodeLimits();
             var decoded = UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(program), limits);
-            return UplcOptimizer.alphaEquals(program.term(), decoded.term()) ? Optional.empty()
+            return SameTerm.same(program.term(), decoded.term()) ? Optional.empty()
                     : Optional.of("its FLAT encoding decodes to another term");
         } catch (RuntimeException e) {
             return Optional.of("its FLAT encoding does not decode: " + e.getMessage());
         }
     }
 
-    /** Whether {@code root} has no free variable; its constants are added to {@code constants}. */
-    private static boolean closed(Term root, ArrayDeque<Constant> constants) {
+    /** A term's constants, whether it has no free variable, and which limit of {@link ConstantShape} it is beyond, or null. */
+    private record Read(boolean closed, List<Constant> constants, String beyond) {
+    }
+
+    /**
+     * Reads the whole term, also after a free variable, since a constant that is not read is not known to be measurable; but
+     * not on from where its constants are beyond a limit.
+     */
+    private static Read read(Term root) {
         record Visit(Term term, int depth) {
         }
+        var shape = new ConstantShape();
+        boolean closed = true;
+        var constants = new ArrayList<Constant>();
         var pending = new ArrayDeque<Visit>();
         pending.push(new Visit(root, 0));
-        while (!pending.isEmpty()) {
+        while (!pending.isEmpty() && shape.beyond() == null) {
             var visit = pending.pop();
             int depth = visit.depth();
             switch (visit.term()) {
-                case Term.Var(var name) -> {
-                    if (name.index() < 1 || name.index() > depth) return false;
+                case Term.Var(var name) -> closed &= name.index() >= 1 && name.index() <= depth;
+                case Term.Const(var constant) -> {
+                    if (shape.add(constant)) constants.add(constant);
                 }
-                case Term.Const(var constant) -> constants.add(constant);
                 case Term.Lam(_, var body) -> pending.push(new Visit(body, depth + 1));
                 case Term.Apply(var function, var argument) -> {
                     pending.push(new Visit(function, depth));
@@ -94,10 +103,15 @@ final class LedgerEligibility {
                 case Term.Builtin _, Term.Error _ -> { }
             }
         }
-        return true;
+        return new Read(closed, constants, shape.beyond());
     }
 
-    /** What is wrong with a constant, or null. Nesting is bounded by the type's 32 nodes, so this recursion is too. */
+    /** Whether {@code program} can be encoded at all: see {@link ConstantShape}. */
+    static boolean measurable(Program program) {
+        return read(program.term()).beyond() == null;
+    }
+
+    /** What is wrong with a constant of no more than {@link ConstantShape}'s limits, or null. */
     private static String constant(Constant root) {
         var pending = new ArrayDeque<Constant>();
         pending.push(root);
@@ -106,9 +120,7 @@ final class LedgerEligibility {
             switch (pending.pop()) {
                 case Constant.IntegerConst _, Constant.ByteStringConst _, Constant.StringConst _, Constant.UnitConst _,
                      Constant.BoolConst _ -> { }
-                case Constant.DataConst(var data) -> {
-                    if (depth(data) > MAX_DATA_DEPTH) return "a Data constant nested deeper than " + MAX_DATA_DEPTH;
-                }
+                case Constant.DataConst _ -> { }
                 case Constant.ListConst list -> {
                     if (!ofType(list.values(), list.elemType())) return "a list constant with an element of another type";
                     list.values().forEach(pending::push);
@@ -173,28 +185,5 @@ final class LedgerEligibility {
 
     private static boolean follows(byte[] previous, byte[] key) {
         return key.length <= MAX_VALUE_KEY_BYTES && (previous == null || Arrays.compareUnsigned(previous, key) < 0);
-    }
-
-    private static int depth(PlutusData root) {
-        record Visit(PlutusData data, int depth) {
-        }
-        int deepest = 0;
-        var pending = new ArrayDeque<Visit>();
-        pending.push(new Visit(root, 1));
-        while (!pending.isEmpty()) {
-            var visit = pending.pop();
-            deepest = Math.max(deepest, visit.depth());
-            int inner = visit.depth() + 1;
-            switch (visit.data()) {
-                case PlutusData.ConstrData constr -> constr.fields().forEach(field -> pending.push(new Visit(field, inner)));
-                case PlutusData.ListData list -> list.items().forEach(item -> pending.push(new Visit(item, inner)));
-                case PlutusData.MapData map -> map.entries().forEach(entry -> {
-                    pending.push(new Visit(entry.key(), inner));
-                    pending.push(new Visit(entry.value(), inner));
-                });
-                case PlutusData.IntData _, PlutusData.BytesData _ -> { }
-            }
-        }
-        return deepest;
     }
 }
