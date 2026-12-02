@@ -34,8 +34,11 @@ final class CompactObservation {
     /** How two observations compare. A run that ended for lack of budget says nothing but what it had traced. */
     enum Verdict { SAME, DIFFERENT, INCONCLUSIVE }
 
-    /** One run: how it ended, what it returned or failed with, its traces, and the runs that take a result apart. */
-    record Run(Ending ending, String value, List<String> traces, List<Run> probes) {
+    /**
+     * One run: what ran, how it ended, what it returned or failed with, its traces, and the runs that take a result apart.
+     * Two programs that are observed to do the same have the same probes, one by one.
+     */
+    record Run(Term program, Ending ending, String value, List<String> traces, List<Run> probes) {
         enum Ending { RETURNED, FAILED, EXHAUSTED }
     }
 
@@ -56,12 +59,8 @@ final class CompactObservation {
      */
     static Verdict compare(Run one, Run other) {
         if (one.ending() == Run.Ending.EXHAUSTED || other.ending() == Run.Ending.EXHAUSTED) {
-            int common = Math.min(one.traces().size(), other.traces().size());
-            boolean prefix = one.traces().subList(0, common).equals(other.traces().subList(0, common));
-            // A run that ended has no trace still to come, so one that has not ended cannot have traced more.
-            boolean possible = (one.ending() == Run.Ending.EXHAUSTED || one.traces().size() >= other.traces().size())
-                    && (other.ending() == Run.Ending.EXHAUSTED || other.traces().size() >= one.traces().size());
-            return prefix && possible ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
+            return couldContinueAlike(one.traces(), one.ending() == Run.Ending.EXHAUSTED, other.traces(),
+                    other.ending() == Run.Ending.EXHAUSTED) ? Verdict.INCONCLUSIVE : Verdict.DIFFERENT;
         }
         if (one.ending() != other.ending() || !one.value().equals(other.value()) || !one.traces().equals(other.traces())
                 || one.probes().size() != other.probes().size()) return Verdict.DIFFERENT;
@@ -74,10 +73,17 @@ final class CompactObservation {
         return verdict;
     }
 
+    /** Whether two runs, of which one at least is unfinished, can still trace the same: one that ended has no trace to come. */
+    static boolean couldContinueAlike(List<String> one, boolean oneUnfinished, List<String> other, boolean otherUnfinished) {
+        int common = Math.min(one.size(), other.size());
+        return one.subList(0, common).equals(other.subList(0, common)) && (oneUnfinished || one.size() >= other.size())
+                && (otherUnfinished || other.size() >= one.size());
+    }
+
     static Run of(Term program, int depth) {
         return switch (VM.get().evaluate(Program.plutusV3(program), BUDGET)) {
-            case EvalResult.Failure failure -> new Run(Run.Ending.FAILED, failure.error(), failure.traces(), List.of());
-            case EvalResult.BudgetExhausted exhausted -> new Run(Run.Ending.EXHAUSTED, "", exhausted.traces(), List.of());
+            case EvalResult.Failure failure -> new Run(program, Run.Ending.FAILED, failure.error(), failure.traces(), List.of());
+            case EvalResult.BudgetExhausted exhausted -> new Run(program, Run.Ending.EXHAUSTED, "", exhausted.traces(), List.of());
             case EvalResult.Success success -> returned(program, success, depth);
         };
     }
@@ -107,7 +113,7 @@ final class CompactObservation {
                 }
             }
         }
-        return new Run(Run.Ending.RETURNED, value, success.traces(), List.copyOf(probes));
+        return new Run(program, Run.Ending.RETURNED, value, success.traces(), List.copyOf(probes));
     }
 
     /** {@code case program of} a branch for each tag, of which {@code tag}'s gives the field {@code i}. */

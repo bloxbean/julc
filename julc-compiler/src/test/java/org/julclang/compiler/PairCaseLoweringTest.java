@@ -1,6 +1,7 @@
 package org.julclang.compiler;
 
 import org.julclang.clientlib.JulcScriptAdapter;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.Constant;
 import org.julclang.core.PlutusData;
 import org.julclang.core.Program;
@@ -296,6 +297,25 @@ class PairCaseLoweringTest {
     /** {@link #compile} with both ADR-076 rules off. */
     static CompileResult compileWithoutAdr076(String source, OptimizationLevel level, boolean maps) {
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), Adr076Sharing.off(options(level, maps))).compile(source);
+    }
+
+    /** {@link #compile} without ADR-079's rules, which only the compact level has. */
+    static CompileResult compileWithoutAdr079(String source, OptimizationLevel level, boolean maps) {
+        return new JulcCompiler(StdlibRegistry.defaultRegistry(), withoutAdr079(options(level, maps))).compile(source);
+    }
+
+    /** Neither ADR-076's rules nor ADR-079's. */
+    static CompileResult compileWithoutAdr076OrAdr079(String source, OptimizationLevel level, boolean maps) {
+        return new JulcCompiler(StdlibRegistry.defaultRegistry(), withoutAdr079(Adr076Sharing.off(options(level, maps)))).compile(source);
+    }
+
+    /**
+     * {@code options} with ADR-079's rules off, for a test that holds another rule to its bytes: the compact level is
+     * {@code PV11_SAFE} then. No other level knows the rules, so at the others nothing is switched.
+     */
+    static CompilerOptions withoutAdr079(CompilerOptions options) {
+        if (options.getOptimizationLevel().pv11CompactRulesEnabled()) CompactPhase.RULES.forEach(options::disableOptimizationRule);
+        return options;
     }
 
     private static CompilerOptions options(OptimizationLevel level, boolean maps) {

@@ -119,8 +119,13 @@ class O5IntegerCaseLoweringTest {
                             i + "/" + level);
                     // O5 is held to its own byte, size and budget guarantees without ADR-076's sharing, and the
                     // program with it to ADR-076's.
-                    var unshared = PairCaseLoweringTest.compileWithoutAdr076(source, level, maps);
-                    int shared = Adr076Sharing.assertSharesOnlyClosedValues(compiled, unshared, i + "/" + level + "/" + maps);
+                    // At the compact level that is the program ADR-079's rules read; what they made of it is run below.
+                    boolean compact = level.pv11CompactRulesEnabled();
+                    var unshared = compact ? PairCaseLoweringTest.compileWithoutAdr076OrAdr079(source, level, maps)
+                            : PairCaseLoweringTest.compileWithoutAdr076(source, level, maps);
+                    var lowered = compact ? PairCaseLoweringTest.compileWithoutAdr079(source, level, maps) : compiled;
+                    int shared = Adr076Sharing.assertSharesOnlyClosedValues(lowered, unshared, i + "/" + level + "/" + maps);
+                    assertTrue(bytes.length <= UplcFlatEncoder.encodeProgram(lowered.program()).length, i + "/" + level + "/" + maps);
                     var unsharedBytes = UplcFlatEncoder.encodeProgram(unshared.program());
                     if (!level.pv11SafeRulesEnabled() || !dispatches) {
                         assertArrayEquals(UplcFlatEncoder.encodeProgram(old), unsharedBytes, i + "/" + level + "/" + maps);

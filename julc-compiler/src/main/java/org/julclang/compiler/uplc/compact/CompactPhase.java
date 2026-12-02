@@ -10,8 +10,11 @@ import org.julclang.core.Term;
 import org.julclang.core.flat.UplcFlatEncoder;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The script-size rules of ADR-079 (D10), on the finished program of {@code PV11_SAFE}. None of the optimizer's passes runs
@@ -27,13 +30,26 @@ public final class CompactPhase {
      * The rules of the compact level, which {@code CompilerOptions.disableOptimizationRule} accepts at that level only, in
      * the order they run.
      */
-    public static final List<String> RULES = List.of();
+    public static final List<String> RULES = List.of(SingleUseInline.RULE);
+
+    /**
+     * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
+     * is left as it is. The number is fixed, so the output depends on the program only.
+     */
+    static final int ROUNDS = 12;
 
     private CompactPhase() {
     }
 
-    /** A rewritten program and what rewrote it. */
-    private record Rewritten(Program program, List<Step> steps) {
+    /** A rewritten term and what rewrote it. */
+    record Rewritten(Term term, List<Step> steps) {
+    }
+
+    /** Told each walk that changed the program, for the tests: what it read, where it applied, and what it made. */
+    interface Observer {
+        Observer NONE = (rule, walk, before, sites, after) -> { };
+
+        void walked(String rule, String walk, Term before, List<Integer> sites, Term after);
     }
 
     /**
@@ -50,10 +66,12 @@ public final class CompactPhase {
             context.recordCompactReport(notRewritten(safe, ineligible.get()));
             return safe;
         }
-        var rewritten = rewrite(safe, context);
-        var report = compare(safe, rewritten.program(), rewritten.steps(), context);
+        var rules = RULES.stream().filter(context::ruleEnabled).collect(Collectors.toUnmodifiableSet());
+        var rewritten = rewrite(safe.term(), rules, Observer.NONE);
+        var compact = new Program(safe.major(), safe.minor(), safe.patch(), rewritten.term());
+        var report = compare(safe, compact, rewritten.steps(), context);
         context.recordCompactReport(report);
-        return report.emitted() == Emitted.COMPACT ? rewritten.program() : safe;
+        return report.emitted() == Emitted.COMPACT ? compact : safe;
     }
 
     /** Why no rule may rewrite {@code program}, if none may. */
@@ -79,8 +97,38 @@ public final class CompactPhase {
         return new CompactReport(emitted ? Emitted.COMPACT : Emitted.PV11_SAFE, ineligible, safeSize, compactSize, steps);
     }
 
-    private static Rewritten rewrite(Program safe, CompilationContext context) {
-        return new Rewritten(safe, List.of());
+    /** {@code term}, which must be closed, after {@code rules}. */
+    static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
+        var steps = new ArrayList<Step>();
+        Node program = Node.of(term);
+        for (int round = 0; round < ROUNDS; round++) {
+            int before = steps.size();
+            if (rules.contains(SingleUseInline.RULE)) {
+                for (var walk : SingleUseInline.Walk.values()) {
+                    var result = SingleUseInline.run(walk, program);
+                    program = walked(SingleUseInline.RULE, walk.name(), program, result, steps, observer);
+                }
+            }
+            if (steps.size() == before) break;
+        }
+        return new Rewritten(steps.isEmpty() ? term : Node.term(program), steps);
+    }
+
+    /** The program after a walk, which is recorded if it changed anything. */
+    private static Node walked(String rule, String walk, Node before, Walked result, List<Step> steps, Observer observer) {
+        if (result.sites().isEmpty()) return before;
+        Term after = Node.term(result.program());
+        steps.add(new Step(rule, result.sites(), size(after)));
+        if (observer != Observer.NONE) observer.walked(rule, walk, Node.term(before), result.sites(), after);
+        return result.program();
+    }
+
+    /** A program after a walk, and where the walk applied, as pre-order node numbers of the program before it. */
+    record Walked(Node program, List<Integer> sites) {
+    }
+
+    private static int size(Term term) {
+        return UplcFlatEncoder.encodeProgram(Program.plutusV3(term)).length;
     }
 
     /** The size of a program, or null if a constant of it is nested too deeply, or too large, to be encoded. */

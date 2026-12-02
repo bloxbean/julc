@@ -22,6 +22,7 @@ import static org.julclang.compiler.uplc.compact.CompactPrograms.let;
 import static org.julclang.compiler.uplc.compact.CompactPrograms.trace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -100,6 +101,12 @@ class CompactOracleTest {
 
     @Test
     void theObservationOfAnEndlessRunComparesItsTraces() {
+        // What the shadow campaign asks of two runs of which one did not end.
+        assertTrue(!CompactObservation.couldContinueAlike(List.of("a"), true, List.of(), false));
+        assertTrue(!CompactObservation.couldContinueAlike(List.of(), false, List.of("a"), true));
+        assertTrue(CompactObservation.couldContinueAlike(List.of(), true, List.of("a"), false));
+        assertTrue(CompactObservation.couldContinueAlike(List.of("a"), true, List.of("a", "b"), true));
+        assertTrue(!CompactObservation.couldContinueAlike(List.of("b"), true, List.of("a", "b"), true));
         Term loop = Term.apply(Term.lam("x", Term.apply(Term.var(1), Term.var(1))), Term.lam("x", Term.apply(Term.var(1), Term.var(1))));
         assertEquals(CompactObservation.Verdict.INCONCLUSIVE, CompactObservation.compare(loop, UNIT));
         assertEquals(CompactObservation.Verdict.DIFFERENT, CompactObservation.compare(after("a", loop), after("b", UNIT)));
@@ -134,6 +141,33 @@ class CompactOracleTest {
             assertTrue(one.complete() && other.complete());
             assertTrue(!one.agrees(other) && !other.agrees(one), pair + ": " + one + " " + other);
             assertTrue(one.agrees(CompactEffects.of(let(UNIT, pair.get(0)))), pair.toString());
+        }
+    }
+
+    /** A call that succeeds and whose result is dropped, so that nothing but the effects shows it. */
+    private static final Term CALLS = let(add(integer(1), integer(2)), UNIT);
+
+    /** Nor does what a returned thunk or function calls stay unseen: the Java VM's text is one for both failures. */
+    @Test
+    void theOraclesLookAtWhatAResultCalls() {
+        Term head = Term.force(Term.builtin(DefaultFun.HeadList));
+        Term ofIntegers = call(head, constant(new Constant.ListConst(DefaultUni.INTEGER, List.of())));
+        Term ofBools = call(head, constant(new Constant.ListConst(DefaultUni.BOOL, List.of())));
+        for (var pair : List.of(pair(Term.delay(ofIntegers), Term.delay(ofBools)), pair(Term.lam("x", ofIntegers), Term.lam("x", ofBools)),
+                pair(new Term.Constr(1, List.of(UNIT, Term.delay(ofIntegers))), new Term.Constr(1, List.of(UNIT, Term.delay(ofBools)))),
+                pair(Term.delay(let(add(integer(1), integer(2)), UNIT)), Term.delay(UNIT)),
+                // As deep in a result as the observation looks, whatever is on the way, and where a tag is not a small one.
+                pair(Term.delay(Term.delay(CALLS)), Term.delay(Term.delay(UNIT))),
+                pair(Term.delay(Term.delay(Term.delay(CALLS))), Term.delay(Term.delay(Term.delay(UNIT)))),
+                pair(Term.lam("x", Term.delay(CALLS)), Term.lam("x", Term.delay(UNIT))),
+                pair(Term.delay(Term.lam("x", CALLS)), Term.delay(Term.lam("x", UNIT))),
+                pair(new Term.Constr(0, List.of(Term.lam("x", CALLS))), new Term.Constr(0, List.of(Term.lam("x", UNIT)))),
+                pair(new Term.Constr(0, List.of(Term.delay(Term.delay(CALLS)))), new Term.Constr(0, List.of(Term.delay(Term.delay(UNIT))))),
+                pair(new Term.Constr(64, List.of(Term.delay(CALLS))), new Term.Constr(64, List.of(Term.delay(UNIT)))),
+                pair(new Term.Constr(2_000, List.of(Term.delay(CALLS))), new Term.Constr(2_000, List.of(Term.delay(UNIT)))))) {
+            assertEquals(CompactObservation.Verdict.SAME, CompactObservation.compare(pair.get(0), pair.get(1)), pair.toString());
+            assertThrows(AssertionError.class, () -> CompactOracles.assertSame(pair.get(0), pair.get(1), () -> "a seeded change"),
+                    pair.toString());
         }
     }
 
