@@ -114,22 +114,32 @@ public final class FlatWriter {
         encodeVli7(new BigInteger(Long.toUnsignedString(value)));
     }
 
+    /**
+     * Writes 7-bit chunks, least significant first (standard LEB128 order), each with the continuation bit set but the last.
+     * The chunks are read from the magnitude's bytes, which are taken once, so that the time is linear in the size of the
+     * value: shifting the value by 7 bits for each chunk would copy it each time.
+     */
     private void encodeVli7(BigInteger value) {
         if (value.signum() == 0) {
             byte_(0);
             return;
         }
-        // Write 7-bit chunks least significant first (standard LEB128 order)
-        var v = value;
-        while (v.signum() > 0) {
-            int chunk = v.and(BigInteger.valueOf(0x7F)).intValue();
-            v = v.shiftRight(7);
-            if (v.signum() > 0) {
-                byte_(0x80 | chunk); // continuation bit set — more chunks follow
-            } else {
-                byte_(chunk); // last chunk, no continuation
-            }
+        byte[] magnitude = value.toByteArray(); // big-endian, and value is positive here
+        int chunks = (value.bitLength() + 6) / 7;
+        for (int i = 0; i < chunks; i++) {
+            int chunk = sevenBits(magnitude, 7 * i);
+            byte_(i + 1 < chunks ? 0x80 | chunk : chunk);
         }
+    }
+
+    /** The seven bits of a big-endian magnitude that start at bit {@code from}, counted from the least significant. */
+    private static int sevenBits(byte[] bigEndian, int from) {
+        int last = bigEndian.length - 1;
+        int index = last - (from >>> 3);
+        // The two bytes that hold the seven bits; a byte before the first is zero.
+        int low = bigEndian[index] & 0xFF;
+        int high = index > 0 ? bigEndian[index - 1] & 0xFF : 0;
+        return ((high << 8 | low) >>> (from & 7)) & 0x7F;
     }
 
     static BigInteger zigZagEncode(BigInteger value) {

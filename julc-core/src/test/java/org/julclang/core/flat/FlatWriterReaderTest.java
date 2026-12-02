@@ -2,9 +2,12 @@ package org.julclang.core.flat;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -277,6 +280,57 @@ class FlatWriterReaderTest {
         bytes[groups - 1] = 0x7F;
         var value = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> new FlatReader(bytes).natural());
         assertEquals(BigInteger.ONE.shiftLeft(7 * groups).subtract(BigInteger.ONE), value);
+    }
+
+    /** The writer gives the bytes of the textbook encoding, a shift by 7 bits for each group, at every size and boundary. */
+    @Test
+    void vli7EncodingIsGroupByGroup() {
+        var values = new ArrayList<BigInteger>();
+        for (int bits = 0; bits <= 70; bits++) {
+            var power = BigInteger.ONE.shiftLeft(bits);
+            values.add(power);
+            values.add(power.subtract(BigInteger.ONE));
+            values.add(power.add(BigInteger.ONE));
+        }
+        var random = new Random(7);
+        for (int i = 0; i < 2000; i++) values.add(new BigInteger(random.nextInt(4000), random));
+        for (var value : values) {
+            var w = new FlatWriter();
+            w.natural(value);
+            assertArrayEquals(shiftByShift(value), w.toByteArray(), value::toString);
+            for (var signed : List.of(value, value.negate())) {
+                var ws = new FlatWriter();
+                ws.integer(signed);
+                assertArrayEquals(shiftByShift(FlatWriter.zigZagEncode(signed)), ws.toByteArray(), signed::toString);
+            }
+        }
+    }
+
+    /** Encoding is linear: a natural of about 7.3 million bits encodes in milliseconds, not hours. */
+    @Test
+    void oneMegabyteNaturalEncodesQuickly() {
+        int groups = 1 << 20;
+        var value = BigInteger.ONE.shiftLeft(7 * groups).subtract(BigInteger.ONE);
+        byte[] bytes = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            var w = new FlatWriter();
+            w.natural(value);
+            return w.toByteArray();
+        });
+        byte[] expected = new byte[groups];
+        Arrays.fill(expected, (byte) 0xFF);
+        expected[groups - 1] = 0x7F;
+        assertArrayEquals(expected, bytes);
+    }
+
+    private static byte[] shiftByShift(BigInteger value) {
+        var out = new ByteArrayOutputStream();
+        var v = value;
+        do {
+            int group = v.and(BigInteger.valueOf(0x7F)).intValue();
+            v = v.shiftRight(7);
+            out.write(v.signum() > 0 ? 0x80 | group : group);
+        } while (v.signum() > 0);
+        return out.toByteArray();
     }
 
     // --- ZigZag encoding ---
