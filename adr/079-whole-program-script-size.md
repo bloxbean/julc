@@ -1,6 +1,6 @@
 # ADR-079: Whole-program script size reduction
 
-**Status:** Proposed (2026-12-01), r8. Design only: no compiler, test or build file changes in this PR.
+**Status:** Proposed (2026-12-01), r9. Design only: no compiler, test or build file changes in this PR.
 **Date:** 2026-11-30
 **Risk class:** correctness-sensitive, **high** as a programme. Each rule states its own class.
 **Issue:** [#356](https://github.com/bloxbean/julc/issues/356)
@@ -66,6 +66,7 @@ Prototypes of the rules below were run over the corpus, and every result re-enco
 | D7 leading units | 608,334 | −19,184 | −17.0% | 2,211 |
 | D9 closed constants | 587,068 | −21,266 | **−19.9%** | **2,120** |
 
+- **These are the prototypes' figures, before D7's four-step condition (r8).** The implementation gives 681,897 after D5, 658,190 after D6 and 638,000 after D7 (−12.97%, `adr/evidence/079/sizes-m3.tsv` in #364); the condition gives up about 1.0% of the corpus.
 - Per program: −7.0% to −47.6%. Medians: `julc-examples` −24.1%, JOUST −19.7%, JOUST templates −19.1%. No step grows any program. The largest script goes from 13,143 to 10,815.
 - Without D3: 616,456 (−15.9%). No root in the corpus is mutually recursive or has duplicate tags, so D3's fallbacks are measured on nothing.
 - **What this is not.** Apart from `PlainCounter`, the optimized corpus programs were re-encoded and checked to be closed, but **not evaluated**. V10 evaluates them.
@@ -159,9 +160,9 @@ None of this approves an implementation. It shows that the rules' text can be te
   - every constant, at any depth and in its type too, is in an **allowlist**: integer, byte string, string, unit, Boolean, `Data`, and lists, pairs, arrays and Values of these. BLS elements are not: Plutus has no literals of them (ADR-033 D9). A type that is added to the language is not on the list until it is added here;
   - a Value in it is one Plutus decodes and JuLC's decoder does not check: in normal form (keys strictly ascending, no empty entry, no zero quantity), keys of at most 32 bytes, quantities in signed 128 bits;
   - its type is well-kinded, whatever it contains: an empty list whose element type is a bare `list` is not a constant;
-  - its constants are within limits of JuLC's own, which the ledger does not have: `Data` nested at most 64 deep, a constant at most 64 high, a type of at most 256 nodes, and at most 4,000,000 bytes for all constants written out. They are measured before anything recurses through a constant, so that eligibility depends on neither the stack nor unbounded time (I9, I11). A program beyond them keeps `PV11_SAFE`'s bytes, and its report gives no sizes.
+  - its constants are within limits of JuLC's own, which the ledger does not have: `Data` nested at most 64 deep, a constant at most 64 high, a type of at most 256 nodes, and a size of at most 4,000,000 for all constants, counting their parts, payload bytes and type nodes. They are measured before anything recurses through a constant, so that eligibility depends on neither the stack nor unbounded time (I9, I11). A program beyond them keeps `PV11_SAFE`'s bytes, and its report gives no sizes.
 
-  The output that is chosen passes the same check. M0 pins each limit and the allowlist against the Plutus source, and the node gate runs a rejected example of each.
+  Eligibility is per candidate: each candidate I6 compares is checked, D3's on its optimizer output before the rules run on it. An ineligible `PV11_SAFE` result is emitted whatever the others are. The output that is chosen passes the same check. M0 pins each limit and the allowlist against the Plutus source, and the node gate runs a rejected example of each.
 - **Builtin, with its forces.** `force^n (builtin b)`, or an **alias**: a variable whose binder is a `let` whose value is `force^m (builtin b)`, under further forces, which add up. Aliases are resolved by declaration. A `lam` parameter is never one. Below, "builtin" includes aliases, and `trace` stays excluded through them.
 - **Trivial term:** a variable, constant, `lam` or `delay`; a builtin forced at most its type arity; a builtin forced exactly its type arity and applied to fewer trivial arguments than its value arity; a `constr` of trivial fields. Evaluating one succeeds, with no effect.
 - **Logging builtin:** one that can write to the log when it **succeeds**. `trace` is the only one at `f92b7d7d` (read: every other `emit` in `Default/Builtins.hs`, `Bitwise.hs` and `Crypto/Utils.hs` is followed by a failure). D7's and D9's omissions rest on this, so M0 pins the list against the Plutus source as it pins the operand limits, and a builtin that is added is logging until it is on it.
@@ -181,7 +182,7 @@ None of this approves an implementation. It shows that the rules' text can be te
 - **I5. Budget**, against the same program at `PV11_SAFE`, per evaluation and not per occurrence in the text. *(V8)*
   - D5a and D5c save three steps each time the binding is evaluated and cost nothing. D5b saves three where `V` succeeds. Where `V` fails or diverges, the trivial steps before `x` are now paid first: a number fixed by the term.
   - D6 never adds a step.
-  - D7 adds at most three steps each time its scope is evaluated on a path that reaches only the leading occurrence. In a loop body that is per iteration. The bound needs the value bound to be a copy of the **leading occurrence itself**.
+  - For each unit it binds, D7 adds three steps each time the scope is evaluated and no other occurrence is reached, and none otherwise: each further occurrence that is reached saves at least three (D7's four-step condition). Two units bound at one scope add six. In a loop body that is per iteration. The bound needs the value bound to be a copy of the **leading occurrence itself**.
   - D9 adds `2 + v + k(1 − v)` steps to a run that reads a value of `v` steps `k` times: at most three for each shared constant, function or thunk, once per run.
   - D3 runs at most once per root and per run. It adds three steps for each shared non-recursive checker and a fixed number for each recursive one, and removes an id, a chain and an equality per check. It does not change another handler's cost: O17 (and O16) share in D3's program **exactly** the values they share in `PV11_SAFE`'s that still occur: none less, whatever is left of its count, and none more, since a new root binding is paid by every handler. The guarantee is at O17's output, before D9, which may share at the root what occurs twice. The prototype does not do this. Codex measured both directions on programs of its own. On the corpus 18 programs differ from the rule (nine gain `ifThenElse`, nine lose a value), and the claims reviewer's corrected totals are 705,465 after D3 and 587,095 after all rules: 27 bytes, at most nine in a program.
   - **So an accepting run can cost more** with D3, D7 or D9, and a transaction that fits the limits exactly could stop fitting. Codex's probe: a D9 that takes a script from 227 to 127 bytes takes one path from 265,177 to 313,177 CPU. D5 and D6 never raise an accepting run. The maintainer accepted this on 2026-12-01 (Q3), with the cost gate below.
@@ -189,7 +190,7 @@ None of this approves an implementation. It shows that the rules' text can be te
   - Candidates that differ only in rules applied to the finished program (D5, D6, D7, D9) share that one lowering: `PirBackend` applies the rules to `PV11_SAFE`'s program and chooses. Diagnostics, parameters, PIR, provenance and the optimizer's report are common to both. The compact report records both sizes and the compact candidate's steps, whichever is emitted.
   - A rule that lowers differently (D3) adds a candidate. It forks below the frontend, where the entry points are still untransformed: in `JavacCompilation` before `strictEntrypoint` embeds a record root's checker, and before the wrapper in `CompilerBackend` and `ValidatorCompiler`. A fork at the wrapper would already hold D3's record checker. Each candidate has its own rule report, log and binder provenance, and only the chosen one's reach the caller. No candidate re-runs attribution, the lowering of bodies or a lookup. The candidates are `PV11_SAFE`, the rules without D3, and the rules with D3; a tie goes to the earlier.
   - Everything else (`compileMethod`, library exports, `BoundaryPrograms`, functions) has no D3, and chooses in `PirBackend`, between the optimizer's result with and without the compact phase.
-  - A route whose `PV11_SAFE` result does not come from the optimizer is exempt, and gives at this level what it gives today. `JulcCompiler.compilePirToProgram` is one. M0 lists every public route and pins which of the three it is.
+  - A route whose `PV11_SAFE` result does not come from the optimizer is exempt, and gives at this level what it gives today. `JulcCompiler.compilePirToProgram` is one. M0 lists every public route and pins its class: `CHOICE` (chooses in `PirBackend`), `EXEMPT`, or `NONE` (compiles nothing). M4a adds the routes D3 forks and the safe-only ones (source maps, debugging).
   - A source-map build at the level has `PV11_SAFE`'s program, source map and debug positions. Reports name the requested level.
 - **I7. `NONE`, `BASELINE`, `PV11_SAFE`, `PV11_COSTED`** keep their bytes, budgets, reports and diagnostics, with and without source maps. The list of known levels in the unknown-level diagnostic is the one exception. *(V9)*
 - **I8. Strict boundary.** `strict-data-v1` accepts and rejects exactly the same `Data`, operand limits included. D3 changes what is inside a check and **never where it runs**. Today's order differs by entry point, and each stays:
@@ -265,7 +266,7 @@ The proof is needed. If `c` were a non-empty list, `case c False True` applies `
 
 ### D7. Leading units (`pv11.o22.leading-unit-sharing`)
 
-*Risk: medium. −3.1% after D6.*
+*Risk: medium. −3.1% after D6 in the prototype, without the four-step condition; −2.8% (658,190 → 638,000) as implemented.*
 
 ADR-044's theorem, for any **unit**: a builtin that is not a logging one (today `trace`), forced **exactly** its type arity and applied to exactly its value arity of variables, constants and units. Tails between two fields of a record are units (#356 B, #151 idea 3).
 
@@ -273,10 +274,10 @@ A unit `U` is bound once around a scope `S` (the program, a `lam`'s or `delay`'s
 - an occurrence of `U` leads `S`, and the value bound is a copy of **that** occurrence, its aliases included;
 - there are at least two occurrences in `S`, and each is the same builtin, force count and arguments: constants equal in type and value, and variables with the same **declaration**. Never display text, index or name;
 - no variable `U` reads is bound inside `S`;
-- every occurrence but the leading one takes at least **four** steps of the machine, so that a path that reaches it saves at least the three steps the binding costs, and I5 holds exactly. Without this condition D7 saves 1.0% more on the corpus (−13.99% against −12.97% for D5 to D7), and a run can cost more than I5 allows. The maintainer chose the condition (2026-12-02);
+- every occurrence but the leading one takes at least **four** steps of the machine, counted with every unit already bound read as its variable (an inner unit is decided before the unit that contains it), so that a path that reaches it saves at least the three steps the binding costs, and I5 holds exactly. Without this condition D7 saves 1.0% more on the corpus (−13.99% against −12.97% for D5 to D7), and a run can cost more than I5 allows. The maintainer chose the condition (2026-12-02);
 - the bits it saves exceed the binding's.
 
-It runs once. Dominating but not leading is not enough: it would move a failure before a trace or another failure.
+The estimates of bits look at a number of nodes linear in the program, and a unit asked after that budget is used up is left. It runs once. Dominating but not leading is not enough: it would move a failure before a trace or another failure.
 
 ### D9. Closed constants are shared (`pv11.o24.closed-constant-sharing`)
 
@@ -297,12 +298,13 @@ validation, I6's choice
 ```
 
 - **No existing pass runs in the compact phase.** F4 shows why.
+- **D7 is kept only if it pays.** If the program after D7 and the rounds after it is not smaller than before D7, the phase goes on from the program before D7. This changes bytes only.
 - **Termination.** At most 12 rounds, and stop at a round that changes nothing. Within a round each rule is applied in one bottom-up walk, in the order of D5's walks, then D6. Order and round count are fixed, so the output is a function of the input; every rule is sound alone, so any cut-off is sound. A chain that needs more rounds is left as it is.
 - **O16 and O17.** Their oracles and budgets hold at their own outputs, and at `PV11_SAFE`. At the compact level a method that O16 shares is read twice and stays bound where, without O16, D5 would have inlined it. So compact with O16 can cost more than compact without it: r1's prototype measured mint Create at 60,305,993 CPU against 58,574,181. Both are below today's. V8 keeps the matrix, with a loop.
 
 ### D11. Reports
 
-A new report record beside the existing one, which keeps its constructor and contents: per rule, its sites in program order and FLAT size after it; node counts; the two totals that I6 compared, and the total with D3 off; and which was emitted.
+A new report record beside the existing one, which keeps its constructor and contents: per rule, its sites in program order and FLAT size after it; node counts; the sizes of the candidates I6 compared (`PV11_SAFE`, the rules without D3 and, from M4b, the rules with D3); and which was emitted. A source-map build has no compact report.
 
 ## Directions that need their own ADR
 
@@ -359,6 +361,7 @@ Study figures, alone: −2.6% with no proofs, keeping today's list where an enco
 - No change for anyone who does not choose the level. At the level, a contract's hash and address differ, so moving is a new deployment.
 - CBOR headers depend on the length, so V8 measures the single- and double-wrapped sizes. Deployment transaction size and the network's live `maxTxSize` were not measured (V8 adds both).
 - `strict-data-v1` keeps its name.
+- From M4b an internal error in a candidate fails the compilation, so the level can fail where `PV11_SAFE` compiles. Ineligibility and size only fall back.
 
 ## Affected modules
 
@@ -395,7 +398,7 @@ One rule, one PR, one independent review. A milestone that misses its exit stops
 | **M1** | D5 | M0 | V1, V2, V4 to V11 |
 | **M2** | D6 | M1 | V2, V4 to V11 |
 | **M3** | D7 | M2 | V1, V2, V4 to V11, and the cost gate below |
-| **M4a** | I6's fork for D3, with both boundary forms equal | M3 | bytes, reports, diagnostics and logs identical to M3's at the level; a lookup asked once on every route, and a mutant that runs the frontend twice fails; each candidate lowers into its own sink for rules, logs, binder provenance and compact report, and only the chosen one's reach the caller; the phase returns its report with its program; routes classified by signature, with the ones D3 forks and the safe-only ones (source maps, debugging) marked |
+| **M4a** | I6's fork for D3, with both boundary forms equal | M3 | bytes, reports, diagnostics and logs identical to its entry head's at the level (D11's third size comes in M4b); a test-only seam that makes the fork's candidate differ and win, and lose, with a mutant that leaks the unchosen candidate's rules, log or provenance, which fails; V7 (two JVMs, ADR-060 names), V9, and compile time measured; a lookup asked once on every route, and a mutant that runs the frontend twice fails; each candidate lowers into its own sink for rules, logs, binder provenance and compact report, and only the chosen one's reach the caller; the phase returns its report with its program; routes classified by signature, with the ones D3 forks and the safe-only ones (source maps, debugging) marked |
 | **M4b** | D3 | M4a, and V3 written and killing every earlier draft's defects | V2 to V4, V6 to V11, and the cost gate; three candidates as I6 says, the safe one built first and its O17 and O16 selection given to D3's (I5); an internal error in a candidate fails the compilation, and only ineligibility and size fall back; a review of the checker alone by a reviewer who did not work on it, with no open P0 or P1 |
 | **M5** | D9 | M3 | V1, V2, V4 to V11; the decompiler round trip, and the cost gate |
 | **M6** | Composition: every rule that landed, together | M1 to M5 (M4a and M4b) | **V1 to V11 on the exact combination that ships**, V3, the decompiler round trip and the cost gate included, before any preview release. If a rule is dropped, the remaining combination starts again: rules enable each other (Codex found a 19-byte program that D6 and D7 together make dearer, and neither alone) |
@@ -417,6 +420,7 @@ Separately: an ADR for D2, then one for D4, then D8.
 | Rules interact | V5's combinations; every rule can be disabled in the field |
 | The evidence is about prototypes | No code is ported from them. Every implementation passes its own gates |
 | Corpus bias | 91.5% JOUST; V8 adds programs and matched pairs |
+| The fork (M4a) shares mutable state between candidates, and compiles up to three back ends | Per-candidate sinks; a seam that makes a candidate differ and win or lose, and a mutant that leaks the unchosen one; V7 and V9 at M4a; compile time measured |
 | People deploy preview output | The ID says preview and carries a number; `hash-stability.md` |
 
 ## Open questions for the maintainer
@@ -476,3 +480,4 @@ Separately: an ADR for D2, then one for D4, then D8.
 - **r7** (2026-12-01; closing revision). Fable, the claims reviewer and Codex **approve r6** (`2e61ecd0`): no open P0 or P1. Their P2s and P3s (FB23 to FB25, CL45 to CL49, CX63's test, CX66): logging builtins are defined and pinned, I1 and V2 say why equal failing steps give equal logs, eligibility names the kind of a constant's type, the O17 difference of the prototype is measured, and
   figures without a file have one. No rule changes. Prototype and fuzzer corrected (kinds, a self-test) and rerun; every size is unchanged.
 - **r8** (2026-12-02; from the implementation, M0 to M3, #361 to #364). **I6:** one lowering; the candidates of D5, D6, D7 and D9 share it, and D3's fork is below the frontend, with three candidates. A fork at the source asked a caller's lookup twice (Codex, in M0's review) and is a rejected alternative. Fable reviewed the change and asked for this wording and for M4 to be split into M4a (the fork, byte-identical to M3) and M4b (D3). The maintainer agreed to defer the fork (2026-12-02). **D7** asks four steps of every occurrence but the leading one, so that I5 holds exactly: −12.97% on the corpus instead of −13.99% (maintainer's choice, 2026-12-02). **D6**'s binding and `error` rows hold for any number of branches, as implemented. **Eligibility** has JuLC's own limits on constants. No other rule changes.
+- **r9** (2026-12-02; responds to Fable's review of r8 `40328e62`: **APPROVED**, no P0 or P1; FB26 to FB35, all accepted). D7's four steps are counted with bound units read as variables (FB26). I5's D7 bullet says what the condition guarantees, per unit (FB27). M4a's exit gets a seam that makes a candidate differ, a leak mutant, V7, V9 and compile time, and a Risks row (FB28, FB29). Eligibility is per candidate, and the level can fail where `PV11_SAFE` compiles from M4b (FB30). The prototype's figures are marked as before the four-step condition, beside the implemented ones (FB31). Route classes named (FB32), D11's sizes (FB33), the constants' size measure (FB34), D7's look budget and D10's keep-if-smaller (FB35). No rule changes.
