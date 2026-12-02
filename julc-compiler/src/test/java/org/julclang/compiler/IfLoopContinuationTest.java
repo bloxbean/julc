@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -409,10 +410,18 @@ class IfLoopContinuationTest {
         }
     }
 
+    /**
+     * Each guarded loop adds a bounded number of bytes: no level duplicates the continuation. ADR-079's compact level is
+     * checked against a linear bound instead of step by step: D9 shares only closed values, and the loop's function stops
+     * being closed once O17 shares a builtin it reads (here {@code nullList}, from the eighth loop), which costs one step of
+     * its saving once. It is never larger than {@code PV11_SAFE}'s program, which is checked step by step.
+     */
     @Test
     void sequentialGuardedLoopsHaveLinearFlatSizeAtEveryLevel() {
+        var safeSizes = new HashMap<Integer, Integer>();
         for (var level : OptimizationLevel.values()) {
             int previous = 0;
+            int first = 0;
             int firstIncrement = 0;
             for (int n = 1; n <= 12; n++) {
                 String body = "BigInteger total = BigInteger.ZERO; "
@@ -420,9 +429,17 @@ class IfLoopContinuationTest {
                         + "return total;";
                 var compiled = compile(source(body, false), level);
                 int size = UplcFlatEncoder.encodeProgram(compiled.program()).length;
+                if (n == 1) first = size;
                 if (n == 2) firstIncrement = size - previous;
-                if (n > 2) assertTrue(size - previous <= 2 * firstIncrement,
-                        level + "/" + n + ": unexpected size growth " + previous + " -> " + size);
+                if (level == OptimizationLevel.PV11_SAFE) safeSizes.put(n, size);
+                if (level == OptimizationLevel.PV11_COMPACT) {
+                    assertTrue(size <= first + (n - 1) * 2 * firstIncrement,
+                            level + "/" + n + ": size " + size + " above the linear bound from " + first + " by " + firstIncrement);
+                    assertTrue(size <= safeSizes.get(n), level + "/" + n + ": " + size + " larger than PV11_SAFE's " + safeSizes.get(n));
+                } else if (n > 2) {
+                    assertTrue(size - previous <= 2 * firstIncrement,
+                            level + "/" + n + ": unexpected size growth " + previous + " -> " + size);
+                }
                 System.out.println("guarded-loop FLAT bytes " + level + "/" + n + ": " + size);
                 assertValue("Java", compiled, PlutusData.list(PlutusData.integer(2)), 1, 2L * n, level + "/" + n);
                 assertValue("Java", compiled, PlutusData.list(PlutusData.integer(2)), 0, 0, level + "/" + n);

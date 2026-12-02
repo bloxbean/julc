@@ -30,7 +30,7 @@ public final class CompactPhase {
      * The rules of the compact level, which {@code CompilerOptions.disableOptimizationRule} accepts at that level only, in
      * the order they run.
      */
-    public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE);
+    public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
@@ -102,6 +102,11 @@ public final class CompactPhase {
         var steps = new ArrayList<Step>();
         Node program = rounds(Node.of(term), rules, steps, observer);
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
+        if (rules.contains(ClosedConstants.RULE)) {
+            // Once and last: nothing after it undoes what it shares.
+            program = walked(ClosedConstants.RULE, "FOLD", program, ClosedConstants.fold(program), steps, observer);
+            program = walked(ClosedConstants.RULE, "SHARE", program, ClosedConstants.share(program), steps, observer);
+        }
         return new Rewritten(steps.isEmpty() ? term : Node.term(program), steps);
     }
 

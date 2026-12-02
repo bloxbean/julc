@@ -1,5 +1,6 @@
 package org.julclang.compiler.uplc.compact;
 
+import org.julclang.core.Constant;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.julclang.vm.EvalOptions;
@@ -11,6 +12,7 @@ import org.julclang.vm.java.CekMachine;
 import org.julclang.vm.java.CekValue;
 import org.julclang.vm.java.JavaVmProvider;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,19 +47,58 @@ final class CompactEffects {
          * trace is never such a call, and neither is one that failed.
          */
         boolean agreesUpToRepetition(Log other) {
+            return agreesUpTo(other, true, false);
+        }
+
+        /**
+         * Whether {@code other} is this run without some calls that D9 makes at compile time (I3): {@code mkNilData ()},
+         * {@code mkNilPairData ()}, and {@code constrData} of a tag in {@code 0..2^31-1}; neither a call that failed.
+         */
+        boolean agreesUpToFolds(Log other) {
+            return agreesUpTo(other, false, true);
+        }
+
+        /** {@link #agreesUpToRepetition} and {@link #agreesUpToFolds} both. */
+        boolean agreesUpToRepetitionAndFolds(Log other) {
+            return agreesUpTo(other, true, true);
+        }
+
+        private boolean agreesUpTo(Log other, boolean repetitions, boolean folds) {
             var made = new java.util.HashSet<String>();
             int next = 0;
             for (int i = 0; i < steps.size(); i++) {
                 var step = steps.get(i);
+                boolean last = failedInCall && i == steps.size() - 1;
                 if (next < other.steps.size() && step.equals(other.steps.get(next))) {
                     next++;
-                } else if (!made.contains(step) || step.startsWith("Trace ") || failedInCall && i == steps.size() - 1) {
+                } else if (last || step.startsWith("Trace ")
+                        || !(repetitions && made.contains(step)) && !(folds && folded(step))) {
                     return next == other.steps.size() && !other.complete;
                 }
                 made.add(step);
             }
             return next == other.steps.size() && (!complete || !other.complete || java.util.Objects.equals(failure, other.failure))
                     || !complete;
+        }
+    }
+
+    /** A call that D9 folds when its arguments are constants: what it makes cannot fail. */
+    static boolean folded(String step) {
+        String unit = CompactObservation.constant(new Constant.UnitConst());
+        if (step.equals("MkNilData " + unit) || step.equals("MkNilPairData " + unit)) return true;
+        if (!step.startsWith("ConstrData ")) return false;
+        // The tag, as the log writes a constant: its length, a colon, then "integer" and the value in hexadecimal.
+        String rest = step.substring("ConstrData ".length());
+        int colon = rest.indexOf(':');
+        if (colon < 0) return false;
+        try {
+            int length = Integer.parseInt(rest.substring(0, colon));
+            String tag = rest.substring(colon + 1, colon + 1 + length);
+            if (!tag.startsWith("integer ")) return false;
+            var value = new BigInteger(tag.substring("integer ".length()), 16);
+            return value.signum() >= 0 && value.bitLength() <= 31;
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

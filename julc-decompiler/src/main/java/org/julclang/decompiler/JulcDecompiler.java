@@ -7,6 +7,7 @@ import org.julclang.decompiler.hir.HirTerm;
 import org.julclang.decompiler.input.ScriptAnalyzer;
 import org.julclang.decompiler.input.SharedRootBindings;
 import org.julclang.decompiler.input.ScriptLoader;
+import org.julclang.decompiler.input.UnsupportedScriptException;
 import org.julclang.decompiler.lift.UplcLifter;
 import org.julclang.decompiler.naming.NameAssigner;
 import org.julclang.decompiler.typing.TypeInferenceEngine;
@@ -27,21 +28,25 @@ public final class JulcDecompiler {
      * @param cborHex the hex-encoded script (double-CBOR, single-CBOR, or raw FLAT)
      * @param options decompilation options
      * @return the decompilation result
+     * @throws UnsupportedScriptException at the levels above disassembly, for a script the decompiler cannot read as a
+     *         validator: one whose shared root bindings would exceed their bound if substituted back (ADR-079 D9)
      */
     public static DecompileResult decompile(String cborHex, DecompileOptions options) {
         // Phase 1: Load and analyze
         Program program = ScriptLoader.fromHex(cborHex);
         String uplcText = UplcPrinter.print(program);
-        // ADR-076: a JuLC script may bind shared closed values at its root; read it as it was before that sharing.
-        Program analysed = SharedRootBindings.inline(program);
-        ScriptAnalyzer.ScriptStats stats = stats(program, analysed);
+        ScriptAnalyzer.ScriptStats stats = stats(program);
 
         if (options.outputLevel() == DecompileOptions.OutputLevel.DISASSEMBLY) {
             return new DecompileResult(program, uplcText, stats);
         }
 
+        // ADR-076, ADR-079 D9: a JuLC script may bind shared closed values at its root; read it as it was before that
+        // sharing. This throws UnsupportedScriptException where substituting them back would exceed its bound.
+        Program analysed = SharedRootBindings.inline(program);
+
         // Phase 2: Lift to HIR
-        HirTerm hir = UplcLifter.lift(analysed.term());
+        HirTerm hir = lift(analysed);
 
         if (options.outputLevel() == DecompileOptions.OutputLevel.STRUCTURED) {
             return new DecompileResult(program, uplcText, stats, hir, null);
@@ -61,12 +66,30 @@ public final class JulcDecompiler {
     }
 
     /**
-     * The statistics of the script as deployed, {@code program}, with the arity read from {@code analysed}, the script
-     * with its shared root bindings substituted back: those bindings sit before the validator's own lambdas.
+     * The statistics of the script as deployed, {@code program}, with the arity of the script with its shared root
+     * bindings substituted back: those bindings sit before the validator's own lambdas. The arity is computed without
+     * substituting, so the disassembly also of a script that the later levels refuse shows the validator's.
      */
-    private static ScriptAnalyzer.ScriptStats stats(Program program, Program analysed) {
+    private static ScriptAnalyzer.ScriptStats stats(Program program) {
         var stats = ScriptAnalyzer.analyze(program);
-        return analysed == program ? stats : stats.withEstimatedArity(ScriptAnalyzer.estimatedArity(analysed));
+        int arity;
+        try {
+            // The script as it was before the sharing: its arity is read as from any script, whatever stands at its root.
+            var inlined = SharedRootBindings.inline(program);
+            arity = inlined == program ? stats.estimatedArity() : ScriptAnalyzer.estimatedArity(inlined);
+        } catch (UnsupportedScriptException e) {
+            arity = SharedRootBindings.estimatedArity(program);
+        }
+        return arity == stats.estimatedArity() ? stats : stats.withEstimatedArity(arity);
+    }
+
+    /** {@link UplcLifter#lift}, which recurses on the term: a term too deep for the stack is a script it does not support. */
+    private static HirTerm lift(Program analysed) {
+        try {
+            return UplcLifter.lift(analysed.term());
+        } catch (StackOverflowError e) {
+            throw new UnsupportedScriptException("The script is nested too deeply for the decompiler; its disassembly is available.");
+        }
     }
 
     /**
@@ -85,18 +108,22 @@ public final class JulcDecompiler {
 
     /**
      * Decompile from a pre-parsed Program.
+     *
+     * @throws UnsupportedScriptException as {@link #decompile(String, DecompileOptions)} does
      */
     public static DecompileResult decompile(Program program, DecompileOptions options) {
         String uplcText = UplcPrinter.print(program);
-        // ADR-076: a JuLC script may bind shared closed values at its root; read it as it was before that sharing.
-        Program analysed = SharedRootBindings.inline(program);
-        ScriptAnalyzer.ScriptStats stats = stats(program, analysed);
+        ScriptAnalyzer.ScriptStats stats = stats(program);
 
         if (options.outputLevel() == DecompileOptions.OutputLevel.DISASSEMBLY) {
             return new DecompileResult(program, uplcText, stats);
         }
 
-        HirTerm hir = UplcLifter.lift(analysed.term());
+        // ADR-076, ADR-079 D9: a JuLC script may bind shared closed values at its root; read it as it was before that
+        // sharing. This throws UnsupportedScriptException where substituting them back would exceed its bound.
+        Program analysed = SharedRootBindings.inline(program);
+
+        HirTerm hir = lift(analysed);
 
         if (options.outputLevel() == DecompileOptions.OutputLevel.STRUCTURED) {
             return new DecompileResult(program, uplcText, stats, hir, null);

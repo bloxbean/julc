@@ -57,8 +57,57 @@ final class CompactOracles {
 
     /** {@link #assertSame} of what {@code rules} made, with D7's exception only if D7 is one of them. */
     static void assertSame(Set<String> rules, Term before, Term after, Supplier<String> what) {
-        if (rules.contains(LeadingUnits.RULE)) assertSameUpToRepetition(before, after, what);
+        boolean repetitions = rules.contains(LeadingUnits.RULE);
+        boolean folds = rules.contains(ClosedConstants.RULE);
+        if (repetitions && folds) assertSame(before, after, what, CompactEffects.Log::agreesUpToRepetitionAndFolds);
+        else if (repetitions) assertSameUpToRepetition(before, after, what);
+        else if (folds) assertSame(before, after, what, CompactEffects.Log::agreesUpToFolds);
         else assertSame(before, after, what);
+    }
+
+    /**
+     * {@link #assertSame} of one walk: D9's FOLD may make a call it folds at compile time, and nothing else may change an
+     * effect, D9's SHARE included; D7's walk may leave out a call it binds.
+     */
+    static void assertSameWalk(String rule, String walk, Term before, List<Integer> sites, Term after, Supplier<String> what) {
+        if (rule.equals(ClosedConstants.RULE) && walk.equals("FOLD")) {
+            // The exception holds only for the calls FOLD reports, and those are exactly what changed.
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    org.julclang.compiler.uplc.UplcOptimizer.alphaEquals(replayFolds(before, sites), after),
+                    () -> what.get() + ": FOLD's sites " + sites + " are not what changed in " + before);
+            assertSame(before, after, what, CompactEffects.Log::agreesUpToFolds);
+        } else if (rule.equals(LeadingUnits.RULE)) assertSameUpToRepetition(before, after, what);
+        else assertSame(before, after, what);
+    }
+
+    /**
+     * {@code program} with the calls at {@code sites}, pre-order numbers in increasing order, made the constants D9 folds
+     * them to; each number must name such a call, and each must be met exactly once.
+     */
+    static Term replayFolds(Term program, List<Integer> sites) {
+        for (int i = 1; i < sites.size(); i++) {
+            if (sites.get(i) <= sites.get(i - 1)) throw new AssertionError("FOLD's sites are not increasing: " + sites);
+        }
+        var consumed = new int[1];
+        var next = new int[1];
+        Term result = replay(program, next, sites, consumed);
+        if (consumed[0] != sites.size()) throw new AssertionError("FOLD's sites " + sites + " name no call in " + program);
+        return result;
+    }
+
+    private static Term replay(Term term, int[] next, List<Integer> sites, int[] consumed) {
+        int number = next[0]++;
+        if (consumed[0] < sites.size() && sites.get(consumed[0]) == number) {
+            var constant = ClosedConstants.folded(term);
+            if (constant == null) throw new AssertionError("no call D9 folds at " + number + ": " + term);
+            consumed[0]++;
+            next[0] += TestTerms.nodes(term) - 1;
+            return Term.const_(constant);
+        }
+        return switch (term) {
+            case Term.Lam(var name, var body) -> Term.lam(name, replay(body, next, sites, consumed));
+            default -> TestTerms.mapChildren(term, child -> replay(child, next, sites, consumed));
+        };
     }
 
     /** The directed programs that the ledger decodes, and the random ones of {@code count} seeds. */

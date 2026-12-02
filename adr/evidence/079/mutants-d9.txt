@@ -1,0 +1,28 @@
+D9: negative tags fold                         killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
+D9: any tag folds                              killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
+D9: a list of anything folds                   killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
+D9: a fold that grows                          killed random:aFoldNeverGrowsTheProgram directed:aFoldThatCouldGrowIsNotMade,theThreeCallsAreFoldedWhereFlatDoesN
+D9: the shortest padding                       killed random:- directed:aFoldThatCouldGrowIsNotMade
+D9: a call is a value                          killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: an over-forced builtin is a value          killed random:- directed:anOverForcedBuiltinIsNotShared
+D9: an under-forced builtin is a value         killed random:- directed:anUnderForcedBuiltinIsNotShared
+D9: open values                                killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: an open program                            ALIVE
+D9: a lambda closes nothing                    killed random:undoingTheBindingsGivesTheProgram directed:aRepeatedClosedValueIsBoundAtTheRoot
+D9: one read is enough                         ALIVE
+D9: more than sixty-four                       killed random:- directed:atMostSixtyFourValuesAreShared
+D9: larger values outside                      killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: kept though larger                         killed random:undoingTheBindingsGivesTheProgram directed:-
+D9: chosen values counted inside               ALIVE
+D9: a value reads itself                       killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: indexes off by one                         killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: a force over anything                      ALIVE
+D9: values sized as first counted              killed random:- directed:aValueIsPricedWithWhatIsChosenInIt
+D9: reads in values not reported               killed random:undoingTheBindingsGivesTheProgram directed:-
+D9: one name for every binder                  killed random:aRunCostsAtMostWhatI5Allows,undoingTheBindingsGivesTheProgram directed:aRepeatedClosedValueIsBoundA
+D9: names in identity                          killed random:renamingEveryBinderChangesNoByte directed:-
+D9: fold numbering                             killed random:everyStepOfTheRoundsKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D9: after the rounds                           killed random:- directed:nothingRunsAfterD9,whatFoldMadeIsLeftAlone
+25 mutants, 4 alive
+
+[exited with code 0]
