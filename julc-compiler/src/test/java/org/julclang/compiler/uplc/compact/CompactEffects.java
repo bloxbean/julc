@@ -25,8 +25,11 @@ import java.util.List;
  */
 final class CompactEffects {
 
-    /** The steps, and the failure text if the run failed; {@code complete} is false if it ran out of steps or budget. */
-    record Log(List<String> steps, String failure, boolean complete) {
+    /**
+     * The steps, and the failure text if the run failed; {@code complete} is false if it ran out of steps or budget, and
+     * {@code failedInCall} is true if the last of the steps is the call that failed.
+     */
+    record Log(List<String> steps, String failure, boolean complete, boolean failedInCall) {
         /** Whether nothing seen of the two runs differs, as far as both were seen. */
         boolean agrees(Log other) {
             if (complete && other.complete) return equals(other);
@@ -35,6 +38,26 @@ final class CompactEffects {
             // A run that ended cannot have fewer effects than one that has not yet.
             return prefix && (!complete || steps.size() >= other.steps.size())
                     && (!other.complete || other.steps.size() >= steps.size());
+        }
+
+        /**
+         * Whether {@code other} is this run without some calls that had succeeded before with the same arguments (I3, D7). A
+         * trace is never such a call, and neither is one that failed.
+         */
+        boolean agreesUpToRepetition(Log other) {
+            var made = new java.util.HashSet<String>();
+            int next = 0;
+            for (int i = 0; i < steps.size(); i++) {
+                var step = steps.get(i);
+                if (next < other.steps.size() && step.equals(other.steps.get(next))) {
+                    next++;
+                } else if (!made.contains(step) || step.startsWith("Trace ") || failedInCall && i == steps.size() - 1) {
+                    return next == other.steps.size() && !other.complete;
+                }
+                made.add(step);
+            }
+            return next == other.steps.size() && (!complete || !other.complete || java.util.Objects.equals(failure, other.failure))
+                    || !complete;
         }
     }
 
@@ -50,13 +73,15 @@ final class CompactEffects {
         vm.setCostModelParams(profile.costModelParameters(), profile.target());
         var run = vm.startStepping(Program.plutusV3(program), profile.target(), List.of(), BUDGET, EvalOptions.DEFAULT);
         var steps = new ArrayList<String>();
+        String effect = null;
         while (!run.isFinished() && steps.size() < MAX_EFFECTS) {
-            var effect = effect(run.machine());
+            effect = effect(run.machine());
             if (effect != null) steps.add(effect);
             run.step();
         }
         return new Log(List.copyOf(steps), run.result() instanceof EvalResult.Failure failure ? failure.error() : null,
-                run.isFinished() && !(run.result() instanceof EvalResult.BudgetExhausted));
+                run.isFinished() && !(run.result() instanceof EvalResult.BudgetExhausted),
+                effect != null && run.result() instanceof EvalResult.Failure);
     }
 
     /** The call the machine's next transition makes, or null. */

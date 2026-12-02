@@ -181,12 +181,12 @@ class CompactOracleTest {
 
     @Test
     void anUnfinishedRunAgreesOnlyWithWhatContinuesIt() {
-        var whole = new CompactEffects.Log(List.of("a", "b"), null, true);
-        assertTrue(new CompactEffects.Log(List.of("a"), null, false).agrees(whole));
-        assertTrue(whole.agrees(new CompactEffects.Log(List.of("a", "b"), null, false)));
-        assertTrue(!new CompactEffects.Log(List.of("b"), null, false).agrees(whole));
-        assertTrue(!whole.agrees(new CompactEffects.Log(List.of("a", "b", "c"), null, false)));
-        assertTrue(!whole.agrees(new CompactEffects.Log(List.of("a", "b"), "failed", true)));
+        var whole = new CompactEffects.Log(List.of("a", "b"), null, true, false);
+        assertTrue(new CompactEffects.Log(List.of("a"), null, false, false).agrees(whole));
+        assertTrue(whole.agrees(new CompactEffects.Log(List.of("a", "b"), null, false, false)));
+        assertTrue(!new CompactEffects.Log(List.of("b"), null, false, false).agrees(whole));
+        assertTrue(!whole.agrees(new CompactEffects.Log(List.of("a", "b", "c"), null, false, false)));
+        assertTrue(!whole.agrees(new CompactEffects.Log(List.of("a", "b"), "failed", true, true)));
     }
 
     /** What random programs reach, so that a generator that stops reaching it is noticed. */

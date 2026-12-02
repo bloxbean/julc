@@ -92,6 +92,21 @@ final class CompactDefinitions {
         };
     }
 
+    /** Whether {@code term} is a unit (D7): a call of exactly the forces and arguments its builtin takes, and it logs nothing. */
+    static boolean unit(Term term, List<Alias> scope) {
+        int arguments = 0;
+        Term head = term;
+        while (head instanceof Term.Apply(var function, var argument)) {
+            if (!(argument instanceof Term.Var) && !(argument instanceof Term.Const) && !unit(argument, scope)) return false;
+            arguments++;
+            head = function;
+        }
+        var builtin = builtin(head, scope);
+        return arguments > 0 && builtin != null && builtin.fun() != DefaultFun.Trace
+                && builtin.forces() == BuiltinSemantics.find(builtin.fun()).typeArity()
+                && arguments == BuiltinSemantics.find(builtin.fun()).valueArity();
+    }
+
     static List<Alias> push(List<Alias> scope, Alias alias) {
         var inner = new ArrayList<>(scope);
         inner.add(alias);

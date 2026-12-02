@@ -33,7 +33,7 @@ class CompactPhaseTest {
                 if (UplcOptimizer.alphaEquals(program, result)) continue;
                 changed++;
                 assertTrue(TestTerms.closed(result), () -> "open: " + result);
-                CompactOracles.assertSame(program, result, rules::toString);
+                CompactOracles.assertSame(rules, program, result, rules::toString);
             }
         }
         assertTrue(changed > 2_000, changed + " programs changed");
@@ -44,7 +44,7 @@ class CompactPhaseTest {
     void everyStepOfTheRoundsKeepsWhatAProgramDoes() {
         for (var program : CompactOracles.programs(2_000_000, 1_200)) {
             CompactPhase.rewrite(program, Set.copyOf(CompactPhase.RULES), (rule, walk, before, sites, after) ->
-                    CompactOracles.assertSame(before, after, () -> rule + " " + walk));
+                    CompactOracles.assertSame(Set.of(rule), before, after, () -> rule + " " + walk));
         }
     }
 
