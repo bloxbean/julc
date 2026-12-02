@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Offline: the V11 fixture is one on which every rule of ADR-079 that is implemented applies, so the node sees them. */
 @Tag("onchain-harness")
+@Tag("compact-onchain")
 class CompactGateFixtureTest {
 
     @Test
