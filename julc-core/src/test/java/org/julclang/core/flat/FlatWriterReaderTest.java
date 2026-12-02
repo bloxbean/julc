@@ -322,6 +322,18 @@ class FlatWriterReaderTest {
         assertArrayEquals(expected, bytes);
     }
 
+    /** The number of groups is right at every bit length, the largest a BigInteger can have included, where a sum overflows. */
+    @Test
+    void groupsAreCountedWithoutOverflow() {
+        for (int bits = 1; bits <= 64; bits++) assertEquals((bits + 6) / 7, FlatWriter.groups(bits), "bits " + bits);
+        for (int bits = Integer.MAX_VALUE - 7; bits > 0 && bits <= Integer.MAX_VALUE; bits++) {
+            assertEquals((int) ((bits + 6L) / 7), FlatWriter.groups(bits), "bits " + bits);
+            if (bits == Integer.MAX_VALUE) break;
+        }
+        assertEquals(306_783_379, FlatWriter.groups(Integer.MAX_VALUE)); // 2^(2^31 - 2), whose FLAT is 306,783,379 groups
+        assertThrows(IllegalArgumentException.class, () -> FlatWriter.groups(0));
+    }
+
     private static byte[] shiftByShift(BigInteger value) {
         var out = new ByteArrayOutputStream();
         var v = value;

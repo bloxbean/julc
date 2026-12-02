@@ -125,11 +125,20 @@ public final class FlatWriter {
             return;
         }
         byte[] magnitude = value.toByteArray(); // big-endian, and value is positive here
-        int chunks = (value.bitLength() + 6) / 7;
+        int chunks = groups(value.bitLength());
         for (int i = 0; i < chunks; i++) {
             int chunk = sevenBits(magnitude, 7 * i);
             byte_(i + 1 < chunks ? 0x80 | chunk : chunk);
         }
+    }
+
+    /**
+     * How many 7-bit groups a positive value of {@code bitLength} bits takes. {@code (bitLength + 6) / 7} would overflow for
+     * the largest bit lengths a {@code BigInteger} can have.
+     */
+    static int groups(int bitLength) {
+        if (bitLength <= 0) throw new IllegalArgumentException("a positive value has at least one bit: " + bitLength);
+        return 1 + (bitLength - 1) / 7;
     }
 
     /** The seven bits of a big-endian magnitude that start at bit {@code from}, counted from the least significant. */
