@@ -2,6 +2,7 @@ package org.julclang.e2e;
 
 import org.julclang.compiler.CompactReport;
 import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.flat.UplcFlatDecoder;
 import org.julclang.core.flat.UplcFlatEncoder;
 import org.junit.jupiter.api.Tag;
@@ -24,7 +25,7 @@ class CompactGateFixtureTest {
         var rules = compact.compactReport().steps().stream().map(CompactReport.Step::rule).collect(Collectors.toSet());
         System.out.println("COMPACT_GATE_FIXTURE safe=" + UplcFlatEncoder.encodeProgram(safe.program()).length
                 + " compact=" + UplcFlatEncoder.encodeProgram(compact.program()).length + " rules=" + rules);
-        assertEquals(java.util.Set.of("pv11.o20.single-use-inline", "pv11.o21.case-simplify", "pv11.o22.leading-unit-sharing"), rules);
+        assertEquals(java.util.Set.copyOf(CompactPhase.RULES), rules);
         byte[] flat = UplcFlatEncoder.encodeProgram(compact.program());
         assertTrue(flat.length < UplcFlatEncoder.encodeProgram(safe.program()).length);
         assertArrayEquals(flat, UplcFlatEncoder.encodeProgram(UplcFlatDecoder.decodeProgram(flat)));

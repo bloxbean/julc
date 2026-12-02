@@ -117,6 +117,9 @@ public final class SecurityAnalyzer {
 
     /**
      * Convenience: decompile a CBOR hex script and analyze it in one call.
+     *
+     * @throws org.julclang.decompiler.input.UnsupportedScriptException if the decompiler does not support the script: its
+     *                                                                  shared root values would expand past its bound
      */
     public static AnalysisReport analyzeScript(String cborHex, SecurityAnalyzer analyzer) {
         var result = JulcDecompiler.decompile(cborHex);

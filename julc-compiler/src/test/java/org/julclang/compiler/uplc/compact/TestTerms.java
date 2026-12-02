@@ -73,6 +73,16 @@ final class TestTerms {
         return uses[0];
     }
 
+    /** How many nodes {@code term} has. */
+    static int nodes(Term term) {
+        var count = new int[] {1};
+        mapChildren(term, child -> {
+            count[0] += nodes(child);
+            return child;
+        });
+        return count[0];
+    }
+
     static boolean closed(Term term) {
         var open = new boolean[1];
         mapVariables(term, 0, (variable, depth) -> {

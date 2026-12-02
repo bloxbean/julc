@@ -44,7 +44,7 @@ class CompactPhaseTest {
     void everyStepOfTheRoundsKeepsWhatAProgramDoes() {
         for (var program : CompactOracles.programs(2_000_000, 1_200)) {
             CompactPhase.rewrite(program, Set.copyOf(CompactPhase.RULES), (rule, walk, before, sites, after) ->
-                    CompactOracles.assertSame(Set.of(rule), before, after, () -> rule + " " + walk));
+                    CompactOracles.assertSameWalk(rule, walk, before, sites, after, () -> rule + " " + walk));
         }
     }
 

@@ -256,11 +256,39 @@ M3 = [
  ('D7: readable past its scope', 'readable.remove(classes.get(scope.units.get(i)));', ''),
  ('D7: a site left out', 'sites.add(place.start);', 'if (sites.isEmpty()) sites.add(place.start);'),
 ]
-M = M0 + [(n, 'CaseSimplify.java', a, b) for n, a, b in M2] + [(n, 'LeadingUnits.java', a, b) for n, a, b in M3]
+M5 = [  # D9
+ ('D9: negative tags fold', 'tag.signum() >= 0 && tag.compareTo', 'tag.compareTo'),
+ ('D9: any tag folds', ' && tag.compareTo(BigInteger.valueOf(MAX_TAG)) <= 0', ' && tag.bitLength() < 63'),
+ ('D9: a list of anything folds', '&& type instanceof DefaultUni.Data) {', ') {'),
+ ('D9: a fold that grows', 'return bits(made, true) + TAG_BITS <= callBits(term) ? made : null;', 'return made;'),
+ ('D9: the shortest padding', 'return bits(made, true) + TAG_BITS', 'return bits(made, false) + TAG_BITS'),
+ ('D9: a call is a value', 'if (term instanceof Term.Const || term instanceof Term.Lam || term instanceof Term.Delay) return true;', 'if (term instanceof Term.Const || term instanceof Term.Lam || term instanceof Term.Delay || term instanceof Term.Apply) return true;'),
+ ('D9: an over-forced builtin is a value', 'return signature != null && signature.typeArity() == forces;', 'return signature != null && signature.typeArity() <= forces;'),
+ ('D9: an under-forced builtin is a value', 'return signature != null && signature.typeArity() == forces;', 'return signature != null && signature.typeArity() >= forces;'),
+ ('D9: open values', 'index.candidate[node] = free == 0 && shareable(', 'index.candidate[node] = shareable('),
+ ('D9: an open program', 'if (reach[0] != 0) return null;', ''),
+ ('D9: a lambda closes nothing', 'case Term.Lam _ -> free = Math.max(0, free - 1);', 'case Term.Lam _ -> { }'),
+ ('D9: one read is enough', 'if (entry.getValue().size() < 2) continue;', ''),
+ ('D9: more than sixty-four', 'while (chosen.size() < MAX_SHARED) {', 'while (chosen.size() <= MAX_SHARED) {'),
+ ('D9: larger values outside', 'chosen.sort(Comparator', 'if (false) chosen.sort(Comparator'),
+ ('D9: kept though larger', 'if (encodedSize(body) >= encodedSize(term)) return new CompactPhase.Walked(program, List.of());', ''),
+ ('D9: chosen values counted inside', 'if (chosen.contains(id)) continue;', ''),
+ ('D9: a value reads itself', 'Integer slot = node == binding ? null : slots.get(index.id[node]);', 'Integer slot = slots.get(index.id[node]);'),
+ ('D9: indexes off by one', 'new NamedDeBruijn(BINDER + (slot + 1), depth + inside - slot)', 'new NamedDeBruijn(BINDER + (slot + 1), depth + inside - slot - 1)'),
+ ('D9: a force over anything', 'index.forces[node] = chain ? index.forces[children[0]] + 1 : -1;', 'index.forces[node] = index.forces[children[0]] + 1;'),
+ ('D9: values sized as first counted', 'long valueBits = bits[node];', 'long valueBits = index.bits[node];'),
+ ('D9: reads in values not reported', 'Term value = rebuild(index, node, 0, slots, slot, node, sites).run();', 'Term value = rebuild(index, node, 0, slots, slot, node, null).run();'),
+ ('D9: one name for every binder', 'body = Term.apply(Term.lam(BINDER + (slot + 1), body), value);', 'body = Term.apply(Term.lam(BINDER, body), value);'),
+ ('D9: names in identity', "key.add(name.index());", "key.add(name.index()); key.add(name.name());"),
+ ('D9: fold numbering', 'next[0] += nodes(term) - 1;', ''),
+ ('D9: after the rounds', 'program = walked(ClosedConstants.RULE, "SHARE", program, ClosedConstants.share(program), steps, observer);', 'program = walked(ClosedConstants.RULE, "SHARE", program, ClosedConstants.share(program), steps, observer); program = rounds(program, rules, steps, observer);'),
+]
+M = M0 + [(n, 'CaseSimplify.java', a, b) for n, a, b in M2] + [(n, 'LeadingUnits.java', a, b) for n, a, b in M3] \
+    + [(n, 'CompactPhase.java' if n == 'D9: after the rounds' else 'ClosedConstants.java', a, b) for n, a, b in M5]
 TESTS = ['org.julclang.compiler.uplc.compact.SingleUseInlineTest', 'org.julclang.compiler.uplc.compact.CompactPhaseTest', 'org.julclang.compiler.uplc.compact.CaseSimplifyTest', 'org.julclang.compiler.uplc.compact.LeadingUnitsTest',
          'org.julclang.compiler.uplc.compact.LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest']
 RANDOM = {'theChosenProgramIsTheSmaller', 'renamingEveryBinderChangesNoByte', 'namingATermAndBackIsTheIdentity', 'theSameProgramGivesTheSameResult', 'aRunCostsAtMostWhatI5Allows', 'undoingTheBindingsGivesTheProgram', 'theRuleKeepsWhatAProgramDoes', 'oneWalkKeepsWhatAProgramDoes', 'theSitesAreWhatChanged', 'aRunCostsNoMore', 'everyWalkDoesExactlyWhatTheDefinitionsSay', 'eachWalkAloneKeepsWhatAProgramDoes', 'aRunThatSucceedsCostsNoMore',
-          'everyCombinationOfRulesKeepsWhatAProgramDoes', 'everyStepOfTheRoundsKeepsWhatAProgramDoes'}
+          'everyCombinationOfRulesKeepsWhatAProgramDoes', 'everyStepOfTheRoundsKeepsWhatAProgramDoes', 'eachFoldIsWhatTheCallEvaluatesTo', 'aFoldNeverGrowsTheProgram'}
 only = sys.argv[4:] 
 alive = 0
 shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
@@ -269,7 +297,7 @@ def tests(f):
     own = {'ConstantShape.java': [P + 'LedgerEligibilityTest'], 'SameTerm.java': [P + 'LedgerEligibilityTest'],
            'CaseSimplify.java': [P + 'CaseSimplifyTest'], 'LeadingUnits.java': [P + 'LeadingUnitsTest'],
            'SingleUseInline.java': [P + 'SingleUseInlineTest'], 'Trivial.java': [P + 'SingleUseInlineTest'], 'Leading.java': [P + 'SingleUseInlineTest'],
-           'LedgerEligibility.java': [P + 'LedgerEligibilityTest'], 'CompactPhase.java': [P + 'LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest', P + 'SingleUseInlineTest'],
+           'LedgerEligibility.java': [P + 'LedgerEligibilityTest'], 'ClosedConstants.java': [P + 'ClosedConstantsTest'], 'CompactPhase.java': [P + 'LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest', P + 'SingleUseInlineTest', P + 'ClosedConstantsTest'],
            None: TESTS}
     return own[f] + ([P + 'CompactPhaseTest'] if f and f not in ('ConstantShape.java', 'SameTerm.java') else [])
 

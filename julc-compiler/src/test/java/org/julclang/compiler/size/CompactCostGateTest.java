@@ -54,7 +54,7 @@ class CompactCostGateTest {
         for (var off : List.<List<String>>of(List.of(), List.of(SharedBindings.RULE), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE),
                 List.of(SharedBindings.RULE, UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
             var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off, List.of()));
-            for (var rules : List.of(CompactPhase.RULES, List.of(CompactPhase.RULES.get(0)), CompactPhase.RULES.subList(0, 2))) {
+            for (var rules : List.of(CompactPhase.RULES, List.of(CompactPhase.RULES.get(0)), CompactPhase.RULES.subList(0, 2), CompactPhase.RULES.subList(0, 3))) {
                 var disabled = CompactPhase.RULES.stream().filter(rule -> !rules.contains(rule)).toList();
                 var compact = CounterBenchmarkTest.julc("PV11_COMPACT", source, options(OptimizationLevel.PV11_COMPACT, off, disabled));
                 System.out.printf("%nCostGate without %s, rules %s: %d -> %d FLAT bytes%n", off, rules, safe.flatSize(), compact.flatSize());

@@ -8,6 +8,7 @@ import org.julclang.compiler.CompilerTargetRegistry;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationConfiguration;
 import org.julclang.compiler.OptimizationLevel;
+import org.julclang.core.text.UplcNames;
 import org.julclang.core.text.UplcPrinter;
 import org.julclang.stdlib.StdlibRegistry;
 import org.julclang.blueprint.BlueprintConfig;
@@ -232,7 +233,9 @@ public class BuildCommand implements Callable<Integer> {
 
     private void writeCompiledOutput(String name, CompileResult result, Path plutusDir)
             throws IOException {
-        String uplcText = UplcPrinter.print(result.program());
+        // Printable, unique names: the compiler's own binders start with '#', which the text's grammar does not allow, so
+        // without this the file would not parse back, at PV11_SAFE (ADR-076's shared values) as at the compact level.
+        String uplcText = UplcPrinter.print(UplcNames.uniquify(result.program()));
         Files.writeString(plutusDir.resolve(name + ".uplc"), uplcText);
         String hash = JulcScriptAdapter.scriptHash(result.program());
         var script = JulcScriptAdapter.fromProgram(result.program());
