@@ -69,7 +69,7 @@ class Adr068M5aHarnessTest {
             "public static BigInteger m(BigInteger a, boolean c) { Tuple3 t = new Tuple3(Builtins.iData(a), Builtins.iData(BigInteger.TWO), Builtins.iData(BigInteger.TEN)); return Builtins.unIData(t.third()).subtract(Builtins.unIData(t.first())); }"})
     void aRawTuplesComponentIsData(String members) {
         var inputs = List.of(List.of(integer(10), bool(true)), List.of(integer(-3), bool(false)));
-        assertEquals(8, agreeOnEveryInput("raw-tuple-component", members, TagTable.EMPTY, inputs));
+        assertEquals(2 * DiffConfig.allLevels().size(), agreeOnEveryInput("raw-tuple-component", members, TagTable.EMPTY, inputs));
     }
 
     /**

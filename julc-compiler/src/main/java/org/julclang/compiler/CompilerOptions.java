@@ -76,8 +76,10 @@ public class CompilerOptions {
      * optimization report (for example {@code pv11.o8.value-sharing}). Only the PIR-to-PIR
      * passes listed by {@link CompilationContext#switchableOptimizationRules()} can be switched
      * off individually; any other identifier fails when compilation begins rather than being
-     * ignored. The switch exists so that each rule can be reviewed, measured and, if necessary,
-     * excluded on its own (ADR-044); the level remains the supported way to choose a rollout.
+     * ignored. {@link OptimizationLevel#PV11_COMPACT} has rules of its own, which can be switched
+     * off at that level only (ADR-079). The switch exists so that each rule can be reviewed, measured
+     * and, if necessary, excluded on its own (ADR-044); the level remains the supported way to choose
+     * a rollout.
      */
     public CompilerOptions disableOptimizationRule(String ruleId) {
         Objects.requireNonNull(ruleId, "ruleId");

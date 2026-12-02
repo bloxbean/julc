@@ -2,6 +2,7 @@ package org.julclang.compiler.frontend.javac.lower;
 
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.stdlib.StdlibRegistry;
@@ -168,7 +169,7 @@ class JavacLoopsTest {
     void aBinderThatHidesAFieldAfterALoop(String members, String expected) {
         var stdlib = StdlibRegistry.defaultRegistry();
         var saved = new StringBuilder();
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             for (boolean sourceMap : List.of(false, true)) {
                 saved.append(LoweringFixture.methodSize(source(members), "m", level, sourceMap, stdlib)).append(' ');
             }

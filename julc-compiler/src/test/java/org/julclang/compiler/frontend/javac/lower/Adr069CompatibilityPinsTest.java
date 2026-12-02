@@ -1,6 +1,7 @@
 package org.julclang.compiler.frontend.javac.lower;
 
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.stdlib.StdlibRegistry;
@@ -116,7 +117,7 @@ class Adr069CompatibilityPinsTest {
     private static void pinned(String members) {
         var source = source(members);
         LoweringFixture.assertSameMethodAsReference(source, "m", StdlibRegistry.defaultRegistry());
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level))
                     .compileMethod(source, "m", List.of());
             FrozenReference.assertSame("adr069 pir|" + source + "|" + level, result.pirFormatted());

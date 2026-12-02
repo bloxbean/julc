@@ -3,10 +3,12 @@ package org.julclang.compiler.frontend.javac.lower;
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.pir.StdlibLookup;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.flat.UplcFlatEncoder;
 
 import org.junit.jupiter.api.function.Executable;
@@ -15,6 +17,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,11 +60,22 @@ public final class LoweringFixture {
 
     /** {@link #assertSameAsReference}, with {@code libraries} as the pool and {@code stdlib} as the lookup. */
     public static void assertSameAsReference(String source, List<String> libraries, StdlibLookup stdlib) {
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             for (boolean sourceMap : List.of(false, true)) {
                 FrozenReference.assertSame(what("validator", source, libraries, stdlib) + "|" + level + "|" + sourceMap,
                         observed(validator(source, libraries, stdlib, level, sourceMap)));
             }
+        }
+        assertCompactWithoutRulesIsPv11Safe(options -> new JulcCompiler(stdlib, options).compile(source, libraries));
+    }
+
+    /** ADR-079 I7: with its rules off, and in a source-map build with them on, the compact level is PV11_SAFE. */
+    private static void assertCompactWithoutRulesIsPv11Safe(Function<CompilerOptions, CompileResult> compile) {
+        for (boolean sourceMap : List.of(false, true)) {
+            var options = options(OptimizationLevel.PV11_COMPACT, sourceMap);
+            if (!sourceMap) CompactPhase.RULES.forEach(options::disableOptimizationRule);
+            assertEquals(observed(compile.apply(options(OptimizationLevel.PV11_SAFE, sourceMap))), observed(compile.apply(options)),
+                    "with a source map: " + sourceMap);
         }
     }
 
@@ -77,12 +91,13 @@ public final class LoweringFixture {
 
     /** {@link #assertSameMethodAsReference(String, String, StdlibLookup)}, with {@code libraries} as the pool. */
     public static void assertSameMethodAsReference(String source, String name, List<String> libraries, StdlibLookup stdlib) {
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             for (boolean sourceMap : List.of(false, true)) {
                 FrozenReference.assertSame(what("method " + name, source, libraries, stdlib) + "|" + level + "|" + sourceMap,
                         observed(method(source, name, libraries, stdlib, level, sourceMap)));
             }
         }
+        assertCompactWithoutRulesIsPv11Safe(options -> new JulcCompiler(stdlib, options).compileMethod(source, name, libraries));
     }
 
     /** {@link #assertSameRejectionAsReference}, with {@code libraries} as the pool and {@code stdlib} as the lookup. */

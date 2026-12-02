@@ -676,7 +676,7 @@ public class UplcOptimizer {
     /**
      * Structural equality on De Bruijn terms ignoring binder display names.
      */
-    static boolean alphaEquals(Term a, Term b) {
+    public static boolean alphaEquals(Term a, Term b) {
         // A conjunction over corresponding subterms, compared with a work list (issue #327).
         var pending = new ArrayDeque<Term>();
         pending.push(b);

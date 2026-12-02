@@ -62,6 +62,6 @@ class Adr068CastsHarnessTest {
                 }
             }
         }
-        assertEquals(32, runs);
+        assertEquals(8 * DiffConfig.allLevels().size(), runs);
     }
 }

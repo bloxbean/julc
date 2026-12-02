@@ -10,6 +10,7 @@ import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.pir.ValueLiteralFoldPass;
 import org.julclang.compiler.uplc.UplcOptimizer;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.vm.OptimizationCostProfile;
 import org.julclang.vm.ProtocolCapability;
 
@@ -57,6 +58,7 @@ public final class CompilationContext {
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
     private final Consumer<String> logger;
+    private CompactReport compactReport;
     private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
     private final LinkedHashSet<String> appliedOptimizationRules = new LinkedHashSet<>();
     private Predicate<String> binderNamespace;
@@ -94,9 +96,11 @@ public final class CompilationContext {
                     costProfile, resolvedTarget.target());
         }
         for (var ruleId : effectiveOptions.getDisabledOptimizationRules()) {
-            if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId)) {
-                throw CompilerTargetDiagnostics.unknownOptimizationRule(
-                        ruleId, switchableOptimizationRules());
+            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && CompactPhase.RULES.contains(ruleId);
+            if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId) && !compactRule) {
+                var known = new ArrayList<>(switchableOptimizationRules());
+                if (optimizationLevel.pv11CompactRulesEnabled()) known.addAll(CompactPhase.RULES);
+                throw CompilerTargetDiagnostics.unknownOptimizationRule(ruleId, known);
             }
         }
         return new CompilationContext(
@@ -107,6 +111,15 @@ public final class CompilationContext {
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
                 effectiveOptions.getLogger());
+    }
+
+    /** What the script-size rules of ADR-079 did, or null below their level and in a source-map build. */
+    public CompactReport compactReport() {
+        return compactReport;
+    }
+
+    public void recordCompactReport(CompactReport report) {
+        this.compactReport = report;
     }
 
     /** Marks sources this compilation's class-path scan found: on the javac frontend they rank as JAR sources (D8). */
@@ -157,8 +170,22 @@ public final class CompilationContext {
         return sourceMapEnabled;
     }
 
+    /**
+     * The level that lowering follows. At the compact level that is {@code PV11_SAFE}, whose result the rules of ADR-079 start
+     * from: whatever asks for the level lowers as it does there. {@link #requestedOptimizationLevel()} is what was asked for.
+     */
     public OptimizationLevel optimizationLevel() {
+        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.PV11_SAFE : optimizationLevel;
+    }
+
+    /** The level this compilation was asked for, which its report names. */
+    public OptimizationLevel requestedOptimizationLevel() {
         return optimizationLevel;
+    }
+
+    /** Whether this compilation applies the rules of ADR-079: at their level, and not in a source-map build. */
+    public boolean compactRulesApply() {
+        return optimizationLevel.pv11CompactRulesEnabled() && !sourceMapEnabled;
     }
 
     public OptimizationCostProfile optimizationCostProfile() {

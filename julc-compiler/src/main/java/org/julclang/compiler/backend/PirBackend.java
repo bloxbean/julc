@@ -4,6 +4,7 @@ import org.julclang.compiler.*;
 import org.julclang.compiler.debug.PirDebugProvenance;
 import org.julclang.compiler.pir.*;
 import org.julclang.compiler.uplc.*;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.julclang.core.source.SourceLocation;
@@ -18,7 +19,13 @@ public final class PirBackend {
     private PirBackend() {}
 
     /** {@code debug} is present only when Java debug provenance was supplied. */
-    public record Result(Program program, PirTerm pir, SourceMap sourceMap, DebugLowering debug) {}
+    public record Result(Program program, PirTerm pir, SourceMap sourceMap, DebugLowering debug,
+                         CompactReport compactReport) {
+        /** A result of a level without the script-size rules of ADR-079. */
+        public Result(Program program, PirTerm pir, SourceMap sourceMap, DebugLowering debug) {
+            this(program, pir, sourceMap, debug, null);
+        }
+    }
 
     /** Exact UPLC binder and position bookkeeping for Java source-debug metadata (ADR-058). */
     public record DebugLowering(
@@ -133,11 +140,17 @@ public final class PirBackend {
         var version = context.target().uplcVersion();
         var program = new Program(version.major(), version.minor(), version.patch(), uplc);
         UplcTargetValidator.validate(program, context, stage);
+        if (optimize && context.compactRulesApply()) {
+            // ADR-079 D10: after everything PV11_SAFE does, on its valid result, and none of its passes runs again.
+            var chosen = CompactPhase.run(program, context);
+            if (chosen != program) UplcTargetValidator.validate(chosen, context, "compact phase");
+            program = chosen;
+        }
         var debug =
                 provenance == null
                         ? null
                         : new DebugLowering(
                                 generator.getEmittedBinders(), generator.getExactUplcPositions());
-        return new Result(program, pairs.term(), sourceMap, debug);
+        return new Result(program, pairs.term(), sourceMap, debug, context.compactReport());
     }
 }

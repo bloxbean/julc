@@ -61,7 +61,7 @@ class Adr068SwitchCorpusOnJavacTest {
         for (var program : SwitchParityCorpusTest.corpus()) {
             // Loops are their own slice, and stop.
             if (program.source().contains("for (")) continue;
-            for (var level : OptimizationLevel.values()) {
+            for (var level : Adr068Ledger.LEVELS) {
                 String actual = answer(program.source(), level);
                 String expected = frozen.get(program.name() + "\t" + level);
                 rows++;

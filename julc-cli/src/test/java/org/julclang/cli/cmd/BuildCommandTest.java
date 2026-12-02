@@ -62,6 +62,10 @@ class BuildCommandTest {
         assertEquals(expected, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-costed", "--cost-profile", "latest"));
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "pv11-compact-preview1"));
+        assertEquals(1, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "pv11-compact"));
     }
 
     @Test

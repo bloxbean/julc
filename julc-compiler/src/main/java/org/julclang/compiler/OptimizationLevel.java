@@ -18,7 +18,14 @@ public enum OptimizationLevel {
     PV11_SAFE("pv11-safe", true, true, false),
 
     /** PV11_SAFE plus opt-in structural rules supported by pinned benchmark evidence. */
-    PV11_COSTED("pv11-costed", true, true, true);
+    PV11_COSTED("pv11-costed", true, true, true),
+
+    /**
+     * PV11_SAFE plus the script-size rules of ADR-079, opt-in. It is a preview: a release may change what this level
+     * emits, and then its identifier takes a new number. A script of this level has another hash, and so another
+     * address, than the same script at PV11_SAFE.
+     */
+    PV11_COMPACT("pv11-compact-preview1", true, true, false);
 
     /** Default rollout selected when a public compiler entry point omits the level. */
     public static final OptimizationLevel DEFAULT = PV11_SAFE;
@@ -40,6 +47,11 @@ public enum OptimizationLevel {
         this.baselineOptimizerEnabled = baselineOptimizerEnabled;
         this.pv11SafeRulesEnabled = pv11SafeRulesEnabled;
         this.pv11CostedRulesEnabled = pv11CostedRulesEnabled;
+    }
+
+    /** Whether the script-size rules of ADR-079 are enabled. They run after everything PV11_SAFE does. */
+    public boolean pv11CompactRulesEnabled() {
+        return this == PV11_COMPACT;
     }
 
     /** Stable, exact identifier used by public compiler entry points. */

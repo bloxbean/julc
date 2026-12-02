@@ -88,7 +88,7 @@ class Adr068CallsHarnessTest {
 
     static void assertAgree(DiffRunner.Report report) {
         assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
     }
 
     private static void assertTwoLongs(String body, long a, long b) {

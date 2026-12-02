@@ -51,7 +51,7 @@ public class BuildCommand implements Callable<Integer> {
 
     @Option(names = "--optimization",
             defaultValue = OptimizationLevel.DEFAULT_PROFILE_ID,
-            description = "Exact optimizer rollout ID: none, baseline, pv11-safe, or pv11-costed (default: ${DEFAULT-VALUE})")
+            description = "Exact optimizer rollout ID: none, baseline, pv11-safe, pv11-costed, or pv11-compact-preview1 (default: ${DEFAULT-VALUE})")
     private String optimizationProfile;
 
     @Option(names = "--cost-profile",

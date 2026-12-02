@@ -1,5 +1,6 @@
 package org.julclang.cli.mcp.tools;
 
+import org.julclang.compiler.CompactReport;
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
@@ -233,6 +234,18 @@ public final class CompileTool {
             rendered.put("costProfileHash", report.costParameterHash());
         }
         rendered.put("appliedRules", report.appliedRules());
+        if (result.compactReport() != null) rendered.put("compact", renderCompact(result.compactReport()));
+        return rendered;
+    }
+
+    /** What the script-size rules did, which {@code appliedRules} does not list: those are of the result they start from. */
+    private static Map<String, Object> renderCompact(CompactReport report) {
+        var rendered = new LinkedHashMap<String, Object>();
+        rendered.put("emitted", report.emitted() == CompactReport.Emitted.COMPACT ? "compact" : "pv11-safe");
+        if (report.ineligible() != null) rendered.put("notEligible", report.ineligible());
+        if (report.safe() != null) rendered.put("safeFlatBytes", report.safe().flatBytes());
+        if (report.compact() != null) rendered.put("compactFlatBytes", report.compact().flatBytes());
+        rendered.put("rules", report.steps().stream().map(CompactReport.Step::rule).distinct().toList());
         return rendered;
     }
 
