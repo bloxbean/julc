@@ -1,0 +1,41 @@
+--- a/frontend/javac/lower/Carried.java
++++ b/frontend/javac/lower/Carried.java
+@@ -41,6 +41,12 @@
+         this.loop = loop;
+     }
+ 
++    /** FB1: mkCons rejects a non-Data element; a constr field would not. With no proof, such a loop keeps its list. */
++    private boolean keepsList() {
++        if (!Boolean.getBoolean("proto.E")) return false;
++        return binders.stream().anyMatch(b -> { var v = new PirTerm.Var("#probe", b.type()); try { return PirHelpers.wrapEncode(v, b.type()) == v; } catch (CompilerException e) { return true; } });
++    }
++
+     boolean isSingle() {
+         return binders.size() == 1;
+     }
+@@ -63,6 +69,11 @@
+     /** The accumulators, as one value. */
+     PirTerm value() {
+         if (isSingle()) return read(only());
++        if (Boolean.getBoolean("proto.T") && !keepsList()) {
++            PirTerm k = new PirTerm.Var("#tk", new PirType.DataType());
++            for (var b : binders) k = new PirTerm.App(k, Boolean.getBoolean("proto.E") ? encoded(read(b), b.type()) : read(b));
++            return new PirTerm.Lam("#tk", new PirType.DataType(), k);
++        }
+         PirTerm result = new PirTerm.App(new PirTerm.Builtin(DefaultFun.MkNilData), new PirTerm.Const(Constant.unit()));
+         for (int i = binders.size() - 1; i >= 0; i--) {
+             var binder = binders.get(i);
+@@ -95,6 +106,13 @@
+ 
+     /** {@code body} with each accumulator bound to what {@code tuple} holds of it. */
+     PirTerm unpacked(PirTerm tuple, PirTerm body) {
++        if (Boolean.getBoolean("proto.T") && !keepsList()) {
++            if (Boolean.getBoolean("proto.E")) { PirTerm r = body; for (int i = binders.size() - 1; i >= 0; i--) r = terms.unpacked(binders.get(i), new PirTerm.Var("#raw" + i, new PirType.DataType()), r);
++              for (int i = binders.size() - 1; i >= 0; i--) r = new PirTerm.Lam("#raw" + i, new PirType.DataType(), r); return new PirTerm.App(tuple, r); }
++            PirTerm r = body;
++            for (int i = binders.size() - 1; i >= 0; i--) r = new PirTerm.Lam(binders.get(i).name(), binders.get(i).type(), r);
++            return new PirTerm.App(tuple, r);
++        }
+         // The body and every later accessor are in the tuple binder's scope, so it takes a name the body does not read.
+         var tupleVar = terms.generated(PirHelpers.hygienicName("#__t", PirHelpers.freeVariables(body)), TUPLE);
+         PirTerm result = body;

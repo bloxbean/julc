@@ -1,0 +1,12 @@
+package org.julclang.compiler.uplc;
+import org.julclang.compiler.*; import org.julclang.core.*; import org.julclang.core.flat.*;
+import java.nio.file.*; import java.util.*; import java.util.regex.*;
+/** One-level compile of the corpus; args: outDir corpusDir. prints total. */
+public class Corpus2 { static int n = 0; static long tot = 0;
+  public static void main(String[] a) throws Exception { Path out = Path.of(a[0]); Files.createDirectories(out); Path c = Path.of(a[1]); Corpus.CP = LibrarySourceResolver.scanClasspathSources(Corpus.class.getClassLoader(), p -> {});
+    for (String s : List.of("counter", "jex", "cip113")) { var all = new ArrayList<String>(); try (var st = Files.walk(c.resolve(s))) { for (Path p : st.filter(x -> x.toString().endsWith(".java")).sorted().toList()) all.add(Files.readString(p)); }
+      for (String t : all) if (Corpus.ANN.matcher(t).find()) { Matcher m = Pattern.compile("(?m)^\\s*(?:public\\s+|final\\s+)*class\\s+(\\w+)").matcher(t); m.find(); one(out, s, m.group(1), t, all); } }
+    for (String s : List.of("joust", "joustex")) try (var ds = Files.list(c.resolve(s))) { for (Path d : ds.sorted().toList()) { var libs = new ArrayList<String>(); try (var ls = Files.list(d.resolve("libs"))) { for (Path l : ls.sorted().toList()) libs.add(Files.readString(l)); }
+      one(out, s, d.getFileName().toString().replaceAll("-.*", ""), Files.readString(d.resolve("validator.java")), libs); } }
+    System.out.println("programs " + n + " total " + tot); }
+  static void one(Path out, String s, String name, String t, List<String> libs) throws Exception { try { var r = Corpus.comp(t, libs, OptimizationLevel.PV11_SAFE); byte[] b = UplcFlatEncoder.encodeProgram(r.program()); Files.write(out.resolve(s + "." + name + ".flat"), b); n++; tot += b.length; if (s.equals("counter")) { System.out.println("PlainCounter " + b.length); Files.writeString(out.resolve(s + "." + name + ".uplc"), r.uplcFormatted()); } } catch (Throwable e) { String m = String.valueOf(e.getMessage()); if (!m.contains("JULC0085") && !m.contains("while loop")) System.out.println("SKIP " + name + " " + m.substring(0, Math.min(m.length(), 300)) + e.getClass()); } } }

@@ -1,0 +1,13 @@
+package org.julclang.compiler.size;
+import org.julclang.core.*; import org.julclang.core.flat.*; import org.julclang.clientlib.JulcScriptAdapter; import java.nio.file.*; import java.util.*;
+public class Scen { public static void main(String[] a) throws Exception {
+  var c = CounterBenchmarkTest.class; var m = c.getDeclaredMethod("compileAndRunEverything"); m.setAccessible(true); m.invoke(null);
+  var f = c.getDeclaredField("SCENARIOS"); f.setAccessible(true); var scs = (List<CounterBenchmarkTest.Scenario>) f.get(null);
+  var ak = c.getDeclaredField("aiken"); ak.setAccessible(true); var on = c.getDeclaredField("julcOn"); on.setAccessible(true);
+  var scripts = new ArrayList<CounterBenchmarkTest.Script>(); scripts.add((CounterBenchmarkTest.Script) on.get(null));
+  for (String p : a) { var prog = UplcFlatDecoder.decodeProgram(Files.readAllBytes(Path.of(p))); scripts.add(new CounterBenchmarkTest.Script(p.replaceAll(".*out/", "").replace("/counter.PlainCounter.flat",""), prog, HexFormat.of().parseHex(JulcScriptAdapter.scriptHash(prog)), CounterBenchmarkTest.Naming.JULC)); }
+  scripts.add((CounterBenchmarkTest.Script) ak.get(null));
+  var run = Arrays.stream(c.getDeclaredMethods()).filter(x -> x.getName().equals("run") && x.getParameterTypes().length == 2 && x.getParameterTypes()[1] == PlutusData.class).findFirst().get(); run.setAccessible(true);
+  System.out.printf("%-30s", "size"); for (var s : scripts) System.out.printf(" %22s", s.flatSize() + " " + s.label()); System.out.println();
+  boolean all = true; for (var sc : scs) { System.out.printf("%-30s", sc.name()); CounterBenchmarkTest.Run ref = null; for (var s : scripts) { var r = (CounterBenchmarkTest.Run) run.invoke(null, s, sc.context().apply(s)); if (ref == null) ref = r; if (r.accepted() != sc.accepts() || !r.traces().equals(ref.traces())) { all = false; System.out.print(" MISMATCH(" + r.error() + ")"); } System.out.printf(" %22s", r.budget().cpuSteps() + "/" + r.budget().memoryUnits()); } System.out.println(); }
+  System.out.println("all outcomes and traces as expected: " + all); } }
