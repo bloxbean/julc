@@ -21,7 +21,7 @@ dependencies {
 
 test {
     useJUnitPlatform {
-        excludeTags 'list-case-onchain', 'switch-pair-case-onchain', 'native-constants-onchain', 'onchain-harness'
+        excludeTags 'list-case-onchain', 'switch-pair-case-onchain', 'native-constants-onchain', 'compact-onchain', 'onchain-harness'
     }
     // E2E tests only run when explicitly enabled: ./gradlew :julc-e2e-tests:test -Pe2e
     enabled = System.getProperty('e2e') != null || project.hasProperty('e2e')
@@ -42,7 +42,8 @@ tasks.named('check') { dependsOn tasks.named('onChainHarnessTest') }
 [
     listCaseOnChainTest: ['list-case-onchain', 2],
     switchPairCaseOnChainTest: ['switch-pair-case-onchain', 2],
-    nativeConstantsOnChainTest: ['native-constants-onchain', 18]
+    nativeConstantsOnChainTest: ['native-constants-onchain', 18],
+    compactOnChainTest: ['compact-onchain', 7]
 ].each { taskName, gate ->
     tasks.register(taskName, Test) {
         group = 'verification'
