@@ -1,6 +1,6 @@
 # ADR-079: Whole-program script size reduction
 
-**Status:** Proposed (2026-12-01), r9. Design only: no compiler, test or build file changes in this PR.
+**Status:** Proposed (2026-12-01), r10. Design only: no compiler, test or build file changes in this PR.
 **Date:** 2026-11-30
 **Risk class:** correctness-sensitive, **high** as a programme. Each rule states its own class.
 **Issue:** [#356](https://github.com/bloxbean/julc/issues/356)
@@ -223,8 +223,8 @@ ADR-052 requires new byte-changing optimizations "behind a separately named/vers
   The root keeps today's dispatcher **whole** if any two of its types reach each other (a list, optional or map of a type that reaches it back counts, so most recursive types do), or if any sum in it has duplicate tags.
 - **Bodies.**
   - Fields, in order, by one list `Case` each. The list is `unConstrData`'s second component, taken by the same checker, so it is a list by construction. Its nil branch is **today's failing read, `headList` of that list**, so a short list fails with the same text and, by the Plutus source, the same ledger log (read; V3 and V11 run it). `error` there would be 8,848 bytes smaller on the corpus after D3 (6,553 after all rules), and fails without the log.
-  - A sum with tags `0..n-1` and `n ≥ 2` selects by `Case` on the tag. Otherwise today's chain, in which a tag test that fails goes on to the next alternative, and only the checks under a matched tag decide.
-  - `Integer`: `unIData`. `equalsInteger v v` goes only for a target whose semantics give it no operand limit, which M4b pins against the Plutus source and the node. `LessThanInteger` has one, so this is per builtin. Otherwise it stays.
+  - A sum whose constructor at position `i` has tag `i`, `n ≥ 2` of them (ADR-015's declaration order), selects by `Case` on the tag; tags `0..n-1` in another order keep the chain. Otherwise today's chain, in which a tag test that fails goes on to the next alternative, and only the checks under a matched tag decide.
+  - `Integer`: `unIData`. `equalsInteger v v` goes only for a target whose semantics give it no operand limit, which M4b pins against the Plutus source and the node. As implemented in M4b it stays: that pin is not done. `LessThanInteger` has one, so this is per builtin. Otherwise it stays.
   - `ByteString` and `String`: exactly today's steps, **equality included**.
   - `Bool`, `Optional`, `Unit`, lists and maps: as today, with the two dense tags of `Bool` and `Optional` selected by `Case`.
   - `checkPrepared` and `checkRecordComponents` keep their decoded roots and bindings, as verification ADR-015 requires. Only the nested checks become calls.
@@ -286,7 +286,7 @@ The estimates of bits look at a number of nodes linear in the program, and a uni
 - **Fold,** where FLAT does not grow: `mkNilData ()` and `mkNilPairData ()`; and `constrData t fs` with `t` a constant in `0..2^31−1` and `fs` a constant `list data` whose every element is a `Data` constant. Outside that range the call stays, under a `delay` too: `constrData` fails on a tag that is not a `Word64`.
 - **Share,** by ADR-076 D2's argument and with its closed-program check: closed constants, `lam`s, `delay`s, and builtins forced exactly their type arity, that occur twice or more, bound at the root. A saturated application is **not** shared: it would run on paths that never read it.
 - It runs once and last, over one selection of at most 64 values by saved bits, so nothing undoes it. That answers the reason ADR-076 gave for rejecting CSE.
-- The decompiler's `SharedRootBindings` learns these values in the same milestone. A shared `lam` can read an earlier shared constant, so it must substitute sequentially, without capture and with a bound: a chain in which each value reads the one before twice would double at every step, and stays bound instead. Where it reaches the bound the decompiler reports that it does not support the script. It never prints a signature from what it has not peeled: today's would show no parameters. The round trip includes a parameterized validator that reaches the bound, dependent bindings and parameterized validators, and compares applied results.
+- The decompiler's `SharedRootBindings` learns these values in the same milestone. A shared `lam` can read an earlier shared constant, so it must substitute sequentially, without capture and with a bound: a chain in which each value reads the one before twice would double at every step, and stays bound instead. Where it reaches the bound the decompiler reports that it does not support the script. It never prints a signature from what it has not peeled: today's would show no parameters. The round trip includes a parameterized validator that reaches the bound, dependent bindings and parameterized validators, and compares applied results. As implemented: the bound weighs a literal by its bytes and limits the depth of the result too (the lifter recurses), a root binding that is a variable of an earlier one is peeled as its alias, and a refusal is the decompiler's `UnsupportedScriptException`; each binder D9 adds has a name of its own.
 
 ### D10. Order and termination
 
@@ -462,6 +462,9 @@ Separately: an ADR for D2, then one for D4, then D8.
 - A `void` method that ends in a loop with several accumulators returns the accumulator list.
 - `CompilationContext.switchableOptimizationRules()` lists five rules and the compiler accepts seven, so `JULC0043` does not name O16 and O17.
 - Two `julc-examples` validators at `49614db8` do not compile at pre22: `return` inside `while`.
+- **JuLC's Java VM accepts `constrData 0 ([] : list integer)`,** which the ledger's unlifting rejects by the list's type; with an element it fails as the ledger does. D9 does not fold such a call. Found while implementing M5; not filed.
+- **The CLI wrote `.uplc` text it cannot parse back** at `PV11_SAFE`: O17's binders start with `#`. Fixed with M5 (the text is written with printable names).
+- **`ScriptLoader.fromHex` can run out of memory autodetecting CBOR** on raw FLAT hex. Not filed.
 
 ## Revision history
 
@@ -481,3 +484,4 @@ Separately: an ADR for D2, then one for D4, then D8.
   figures without a file have one. No rule changes. Prototype and fuzzer corrected (kinds, a self-test) and rerun; every size is unchanged.
 - **r8** (2026-12-02; from the implementation, M0 to M3, #361 to #364). **I6:** one lowering; the candidates of D5, D6, D7 and D9 share it, and D3's fork is below the frontend, with three candidates. A fork at the source asked a caller's lookup twice (Codex, in M0's review) and is a rejected alternative. Fable reviewed the change and asked for this wording and for M4 to be split into M4a (the fork, byte-identical to M3) and M4b (D3). The maintainer agreed to defer the fork (2026-12-02). **D7** asks four steps of every occurrence but the leading one, so that I5 holds exactly: −12.97% on the corpus instead of −13.99% (maintainer's choice, 2026-12-02). **D6**'s binding and `error` rows hold for any number of branches, as implemented. **Eligibility** has JuLC's own limits on constants. No other rule changes.
 - **r9** (2026-12-02; responds to Fable's review of r8 `40328e62`: **APPROVED**, no P0 or P1; FB26 to FB35, all accepted). D7's four steps are counted with bound units read as variables (FB26). I5's D7 bullet says what the condition guarantees, per unit (FB27). M4a's exit gets a seam that makes a candidate differ, a leak mutant, V7, V9 and compile time, and a Risks row (FB28, FB29). Eligibility is per candidate, and the level can fail where `PV11_SAFE` compiles from M4b (FB30). The prototype's figures are marked as before the four-step condition, beside the implemented ones (FB31). Route classes named (FB32), D11's sizes (FB33), the constants' size measure (FB34), D7's look budget and D10's keep-if-smaller (FB35). No rule changes.
+- **r10** (2026-12-03; from the implementation of M4a, M4b and M5 and their reviews by Codex and Fable). D3's dense sum is positional (Fable FB-D3-1), and its integer equality stays until the operand limit is pinned. D9's decompiler bound and naming as implemented. Three related findings. No rule changes.
