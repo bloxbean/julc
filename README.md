@@ -368,7 +368,7 @@ compatibility cross-check. See
 |-------|-------------|
 | [Getting Started](docs/src/content/docs/getting-started.md) | Comprehensive guide: validators, data modeling, collections, control flow, stdlib, testing, deployment |
 | [API Reference](docs/src/content/docs/reference/api-reference.md) | All supported types, operators, methods, and ledger access |
-| [Standard Library Guide](docs/src/content/docs/stdlib/stdlib-guide.md) | All 13 stdlib libraries with usage examples |
+| [Standard Library Guide](docs/src/content/docs/stdlib/stdlib-guide.md) | All 14 stdlib libraries with usage examples |
 | [Advanced Guide](docs/src/content/docs/guides/advanced-guide.md) | Low-level PlutusData patterns, type casting, raw list/map manipulation, debugging |
 | [For-Loop Patterns](docs/src/content/docs/guides/for-loop-patterns.md) | For-each, while, nested loops, multi-accumulator, break |
 | [Library Developer Guide](docs/src/content/docs/reference/library-developer-guide.md) | Writing `@OnchainLibrary` modules and PIR API |

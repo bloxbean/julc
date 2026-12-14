@@ -47,7 +47,9 @@ class MatchedCounterTest {
     static void compile() throws IOException {
         control = read("control", HexFormat.of().parseHex(resource(ROOT + "control.flat.hex").strip()));
         aiken = read("aiken", HexFormat.of().parseHex(resource(ROOT + "aiken.flat.hex").strip()));
-        String source = resource(ROOT + "MatchedCounter.java.txt");
+        var original = julc("original", resource(ROOT + "MatchedCounter.java.txt"), new CompilerOptions());
+        assertArrayEquals(control.hash(), original.hash(), "original safe script drifted");
+        String source = resource(ROOT + "CompactCounter.java.txt");
         safe = compiled(source, OptimizationLevel.PV11_SAFE);
         compact = compiled(source, OptimizationLevel.PV11_COMPACT);
     }
@@ -70,11 +72,20 @@ class MatchedCounterTest {
         assertEquals("8d6fd3eb8d492c1df57273997ec11ac6c06bf4b9289d509f825710c3", HexFormat.of().formatHex(aiken.hash()));
         assertEquals("b3869376caca83d14661317b38baf15c3964bd941663a5750664ccf1", HexFormat.of().formatHex(control.hash()));
         assertEquals(1795, aiken.flatSize());
-        assertArrayEquals(control.hash(), safe.hash());
         System.out.printf("MatchedCounter FLAT: Aiken %d, original safe %d, candidate safe %d, compact %d%n",
                 aiken.flatSize(), control.flatSize(), safe.flatSize(), compact.flatSize());
         assertTrue(compact.flatSize() <= safe.flatSize());
-        assertTrue(compact.flatSize() <= 2300, "compact bytes: " + compact.flatSize());
+        assertTrue(compact.flatSize() <= 2050, "compact bytes: " + compact.flatSize());
+    }
+
+    /** Even uncalled methods in a library can change NONE and source-map scripts. Pin the parent. */
+    @Test
+    void optInLeavesUnoptimizedAndMappedScriptsAlone() throws IOException {
+        String source = resource(ROOT + "MatchedCounter.java.txt");
+        var none = julc("none", source, new CompilerOptions().setOptimizationLevel(OptimizationLevel.NONE));
+        var mapped = julc("mapped", source, new CompilerOptions().setSourceMapEnabled(true));
+        assertEquals("3549a02146af5134b4d83c8a776ddfd464b79b7c62e16d040d7f2944", HexFormat.of().formatHex(none.hash()));
+        assertEquals("2f48ff464511888345593f8e3792ac9bd10fe1e8ae153d21ef7f3b48", HexFormat.of().formatHex(mapped.hash()));
     }
 
     @Test

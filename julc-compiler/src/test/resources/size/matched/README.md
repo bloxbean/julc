@@ -43,3 +43,7 @@ PY
 The gate compares acceptance with Aiken and checks failure text within JuLC
 on Java and Truffle. Aiken may fail at a different operation. Complete builtin
 failure logs still need the independent Haskell gate before release.
+
+The pinned JuLC source is `MatchedCounter.java.txt` from 2e15af5a.
+`CompactCounter.java.txt` is the candidate. It opts into sharing the token
+and ADA lookup. The original source must keep its PV11_SAFE hash.

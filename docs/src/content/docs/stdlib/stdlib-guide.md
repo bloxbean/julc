@@ -3,7 +3,7 @@ title: "JuLC Standard Library Usage Guide"
 description: "JuLC Standard Library Usage Guide - JuLC documentation"
 ---
 
-The JuLC standard library provides 13 on-chain libraries in the `org.julclang.stdlib.lib` package. Each library is annotated with `@OnchainLibrary` and compiled from Java source to UPLC. All methods are `static` and can be called directly from your validator code.
+The JuLC standard library provides 14 on-chain libraries in the `org.julclang.stdlib.lib` package. Each library is annotated with `@OnchainLibrary` and compiled from Java source to UPLC. All methods are `static` and can be called directly from your validator code.
 
 
 ## Overview
@@ -12,6 +12,7 @@ The JuLC standard library provides 13 on-chain libraries in the `org.julclang.st
 |---------|-------------|---------|
 | **ContextsLib** | `org.julclang.stdlib.lib.ContextsLib` | Script context, TxInfo field access, signatory checks, datum lookup |
 | **ListsLib** | `org.julclang.stdlib.lib.ListsLib` | List construction, traversal, search, and higher-order functions |
+| **CompactLookupLib** | `org.julclang.stdlib.lib.CompactLookupLib` | Shared lookups for smaller scripts |
 | **ValuesLib** | `org.julclang.stdlib.lib.ValuesLib` | Multi-asset Value comparison, arithmetic, and extraction |
 | **MapLib** | `org.julclang.stdlib.lib.MapLib` | Association list (map) lookup, insert, delete, keys/values |
 | **OutputLib** | `org.julclang.stdlib.lib.OutputLib` | Output filtering by address/token, lovelace summation, datum extraction |
@@ -77,6 +78,13 @@ The JuLC standard library provides 13 on-chain libraries in the `org.julclang.st
 | `containsBytes(list, target)` | Check if bytestring list contains value (EqualsByteString) |
 | `hasDuplicateInts(list)` | Check for duplicate integers |
 | `hasDuplicateBytes(list)` | Check for duplicate bytestrings |
+
+### CompactLookupLib
+
+| Method | Description |
+|--------|-------------|
+| `assetOf(value, policy, token)` | Search by two `PlutusData.BytesData` keys, returning zero for a missing key |
+| `lovelaceOf(value)` | Read ADA using the same search with two empty keys |
 
 ### ValuesLib
 
@@ -585,6 +593,14 @@ class ForEachExample {
 ValuesLib operates on Plutus `Value` types, which are nested maps: `Map<PolicyId, Map<TokenName, Integer>>`. Lovelace is stored under the empty bytestring policy and token name.
 
 ### Extracting Amounts
+
+If a validator looks up both tokens and ADA, try sharing the search with
+`CompactLookupLib.assetOf(value, Builtins.bData(policy), Builtins.bData(name))`
+and `CompactLookupLib.lovelaceOf(value)`. The first matching policy and the first
+matching token decide. The search returns zero for a missing key. It recurses
+through the entries, so large off-chain maps can exhaust the Java stack.
+Measure the whole script and its execution budgets before choosing these
+methods. Changing the source can change the script hash.
 
 ```java
 import java.math.BigInteger;

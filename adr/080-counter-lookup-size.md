@@ -23,7 +23,10 @@ equivalence claim, or change to any existing method's implementation.
 
 ## Decision and invariants
 
-Use explicit on-chain Java helpers in the existing libraries. Adoption is a source
+Use a separate on-chain library, CompactLookupLib. Adding even unused methods
+to ValuesLib changed the control's NONE script from 22,798 to 22,994 bytes and
+its source-map output as well. Those paths retain unused bindings. Preserve
+existing classes unchanged and keep the new source out of their import graph. Adoption is a source
 change. Keep each step independently measurable.
 
 1. Establish the paired benchmark, including a fixed pre-change JuLC reference.
@@ -53,7 +56,7 @@ Native Value conversion changes the admissible map shapes. None is used here.
 ## Affected modules and compatibility
 
 The julc-compiler tests compile Java through the normal frontend, PIR and UPLC
-pipelines. julc-stdlib supplies the new methods. No changes to the lowering
+pipelines. julc-stdlib supplies the new library. julc-cli lists it for discovery. No changes to the lowering
 pipeline, ledger data, VM or profile switches. New source has a new script hash.
 Existing callers keep their methods. Keep the historical tests and byte pins.
 Recursive searches use JVM call stack off-chain, so measure on-chain and test

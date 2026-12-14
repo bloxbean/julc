@@ -357,6 +357,6 @@ and preparing transactions.
 ## Next Steps
 
 - [Getting Started](/getting-started/) — comprehensive guide covering all language features
-- [Standard Library Reference](/stdlib/stdlib-guide/) — all 13 stdlib libraries
+- [Standard Library Reference](/stdlib/stdlib-guide/) — all 14 stdlib libraries
 - [Testing Guide](/guides/testing-guide/) — unit tests, property-based testing, budget analysis
 - [Examples](/reference/examples/) — 12 example validators

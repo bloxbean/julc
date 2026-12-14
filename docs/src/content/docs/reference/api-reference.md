@@ -543,6 +543,13 @@ Import from `org.julclang.stdlib.lib.*` in validators. See [Standard Library Gui
 javac rejects those calls (`JULC0085`). Use the `JulcList` instance methods, or an accumulator
 loop for a fold.
 
+### CompactLookupLib
+
+| Method | Args | Description |
+|--------|------|-------------|
+| `assetOf(value, policy, token)` | Value, BytesData, BytesData | First matching amount or zero, with pre-encoded keys |
+| `lovelaceOf(value)` | Value | ADA via the same recursive lookup |
+
 ### ValuesLib
 
 | Method | Args | Description |
