@@ -75,7 +75,7 @@ class MatchedCounterTest {
         System.out.printf("MatchedCounter FLAT: Aiken %d, original safe %d, candidate safe %d, compact %d%n",
                 aiken.flatSize(), control.flatSize(), safe.flatSize(), compact.flatSize());
         assertTrue(compact.flatSize() <= safe.flatSize());
-        assertTrue(compact.flatSize() <= 2050, "compact bytes: " + compact.flatSize());
+        assertTrue(compact.flatSize() <= 1918, "compact bytes: " + compact.flatSize());
     }
 
     /** Even uncalled methods in a library can change NONE and source-map scripts. Pin the parent. */

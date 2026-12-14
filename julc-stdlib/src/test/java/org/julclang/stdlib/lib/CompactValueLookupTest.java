@@ -32,6 +32,7 @@ class CompactValueLookupTest {
     private static final BytesData ADA = new BytesData(new byte[0]);
     private static final String SOURCE = """
             import java.math.BigInteger;
+            import org.julclang.core.PlutusData;
             import org.julclang.ledger.Value;
             import org.julclang.stdlib.Builtins;
             import org.julclang.stdlib.lib.CompactLookupLib;
@@ -39,6 +40,9 @@ class CompactValueLookupTest {
             class Lookup {
                 static BigInteger amount(Value v, byte[] p, byte[] t) {
                     return CompactLookupLib.assetOf(v, Builtins.bData(p), Builtins.bData(t));
+                }
+                static boolean quantities(PlutusData.MapData tokens, BigInteger expected) {
+                    return CompactLookupLib.allTokenAmountsEqual(tokens, expected);
                 }
                 static BigInteger ada(Value v) {
                     return CompactLookupLib.lovelaceOf(v);
@@ -83,6 +87,41 @@ class CompactValueLookupTest {
         entries.add(new Pair(TOKEN, integer(9)));
         var last = map(new Pair(POLICY, new PlutusData.MapData(entries)));
         assertAmount(9, evaluate(vm, amount, last, POLICY, TOKEN));
+    }
+
+    @Test
+    void offChainAllQuantities() {
+        var pair = new Pair(TOKEN, integer(-1));
+        var tokens = new PlutusData.MapData(List.of(pair, pair));
+        assertTrue(CompactLookupLib.allTokenAmountsEqual(tokens, BigInteger.valueOf(-1)));
+        assertFalse(CompactLookupLib.allTokenAmountsEqual(tokens, BigInteger.ZERO));
+        assertTrue(CompactLookupLib.allTokenAmountsEqual(new PlutusData.MapData(List.of()), BigInteger.ONE));
+    }
+
+    @ParameterizedTest
+    @EnumSource(OptimizationLevel.class)
+    void checksEveryQuantityEvenAfterAMismatch(OptimizationLevel level) {
+        var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
+        var check = compiler.compileMethod(SOURCE, "quantities");
+        var vm = JulcVm.create();
+        var burn = new Pair(TOKEN, integer(-1));
+        var mint = new Pair(TOKEN, integer(2));
+        var invalid = new Pair(ADA, constr(0));
+        for (var tokens : List.of(map(), map(burn), map(burn, burn))) {
+            assertMatches(true, evaluate(vm, check, tokens, integer(-1)));
+        }
+        assertMatches(true, evaluate(vm, check, map(mint), integer(2)));
+        for (var tokens : List.of(map(mint), map(burn, mint), map(mint, burn))) {
+            assertMatches(false, evaluate(vm, check, tokens, integer(-1)));
+        }
+        for (var tokens : List.of(map(invalid), map(burn, invalid), map(mint, invalid))) {
+            assertInstanceOf(EvalResult.Failure.class, evaluate(vm, check, tokens, integer(-1)));
+        }
+    }
+
+    private static void assertMatches(boolean expected, EvalResult result) {
+        var success = assertInstanceOf(EvalResult.Success.class, result);
+        assertEquals(expected, TermExtractor.extractBoolean(success.resultTerm()));
     }
 
     private static EvalResult evaluate(JulcVm vm, CompileResult compiled, PlutusData... args) {

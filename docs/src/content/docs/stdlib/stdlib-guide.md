@@ -85,6 +85,7 @@ The JuLC standard library provides 14 on-chain libraries in the `org.julclang.st
 |--------|-------------|
 | `assetOf(value, policy, token)` | Search by two `PlutusData.BytesData` keys, returning zero for a missing key |
 | `lovelaceOf(value)` | Read ADA using the same search with two empty keys |
+| `allTokenAmountsEqual(tokens, expected)` | Check every quantity, even after a mismatch. Empty maps pass |
 
 ### ValuesLib
 

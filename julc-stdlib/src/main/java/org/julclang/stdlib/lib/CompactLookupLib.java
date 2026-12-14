@@ -39,4 +39,20 @@ public class CompactLookupLib {
         var empty = Builtins.bData(Builtins.emptyByteString());
         return assetOf(value, empty, empty);
     }
+
+    /**
+     * Check every quantity in a token map, including entries after a mismatch.
+     * An empty map passes. Require presence separately when checking a mint or burn.
+     * This recursive traversal uses JVM stack off-chain.
+     */
+    public static boolean allTokenAmountsEqual(PlutusData.MapData tokens, BigInteger expected) {
+        return checkAmounts(Builtins.unMapData(tokens), expected, true);
+    }
+
+    private static boolean checkAmounts(PlutusData pairs, BigInteger expected, boolean ok) {
+        if (Builtins.nullList(pairs)) return ok;
+        var amount = Builtins.unIData(Builtins.sndPair(Builtins.headList(pairs)));
+        boolean matches = amount.compareTo(expected) == 0;
+        return checkAmounts(Builtins.tailList(pairs), expected, matches && ok);
+    }
 }

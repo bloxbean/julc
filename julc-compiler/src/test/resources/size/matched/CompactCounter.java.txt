@@ -130,15 +130,7 @@ public class CompactCounter {
     }
 
     static boolean onlyBurns(Value mint, byte[] policy) {
-        PlutusData rest = Builtins.unMapData(tokensOf(mint, policy));
-        boolean ok = true;
-        while (!Builtins.nullList(rest)) {
-            if (Builtins.unIData(Builtins.sndPair(Builtins.headList(rest))).compareTo(BigInteger.valueOf(-1)) != 0) {
-                ok = false;
-            }
-            rest = Builtins.tailList(rest);
-        }
-        return ok;
+        return CompactLookupLib.allTokenAmountsEqual(tokensOf(mint, policy), BigInteger.valueOf(-1));
     }
 
     /** The single token (quantity 1) under the policy; fails otherwise. */
