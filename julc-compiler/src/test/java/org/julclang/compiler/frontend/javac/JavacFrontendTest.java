@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** ADR-068 D3, D5: the javac environment, its diagnostics and its checks before javac. */
 class JavacFrontendTest {
+    static final int BUNDLED_SOURCE_COUNT = 17;
 
     static final String VALID = """
             package com.example;
@@ -70,7 +71,8 @@ class JavacFrontendTest {
     /** Every bundled source: the pool the class-loader scan offers. */
     static String[] bundledPool() throws Exception {
         var names = JavacFrontend.BundledSources.load().digests().keySet().stream().sorted().toList();
-        assertEquals(16, names.size(), names.toString());
+        assertEquals(BUNDLED_SOURCE_COUNT, names.size(), names.toString());
+        assertTrue(names.contains("org.julclang.stdlib.lib.CompactLookupLib"), names::toString);
         var texts = new String[names.size()];
         for (int i = 0; i < texts.length; i++) texts[i] = bundledSource(names.get(i));
         return texts;
@@ -88,7 +90,7 @@ class JavacFrontendTest {
     @Test
     void theBundledLibrariesAreAlwaysInThePool() {
         assertTrue(analyze(VALID).isAccepted(), () -> analyze(VALID).toString());
-        assertEquals(16, JavacFrontend.BundledSources.load().texts().size());
+        assertEquals(BUNDLED_SOURCE_COUNT, JavacFrontend.BundledSources.load().texts().size());
     }
 
     @Test
