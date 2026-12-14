@@ -142,7 +142,7 @@ JuLC is organized into focused modules. Here are the key ones grouped by role:
 | Module | Role | Key Types |
 |--------|------|-----------|
 | `julc-compiler` | Java source → UPLC compilation (36 Java files) | `JulcCompiler`, `Lowering`, `PirTerm`, `PirType`, `UplcGenerator` |
-| `julc-stdlib` | On-chain standard library (13 libraries, ~65 methods) | `StdlibRegistry`, `ListsLib`, `MapLib`, `ValuesLib`, etc. |
+| `julc-stdlib` | On-chain standard library (14 libraries) | `StdlibRegistry`, `ListsLib`, `MapLib`, `ValuesLib`, etc. |
 
 ### Runtime (execution)
 
@@ -955,7 +955,7 @@ private PirTerm generateMethodCall(MethodCallExpr mce) {
 | Math delegates | `Math.abs()`, `Math.max()`, `Math.min()` |
 | Factory methods | `Optional.of()`, `Optional.empty()`, `PubKeyHash.of()` |
 
-### 13 On-Chain Libraries
+### 14 On-Chain Libraries
 
 These are `@OnchainLibrary`-annotated Java classes compiled from source:
 
@@ -963,6 +963,7 @@ These are `@OnchainLibrary`-annotated Java classes compiled from source:
 |---------|---------|-------|
 | `ListsLib` | 17+ | List operations + HOFs (map, filter, any, all, find, foldl, zip) |
 | `MapLib` | 9 | Map operations (lookup, insert, delete, keys, values) |
+| `CompactLookupLib` | 4 | Shared asset, ADA and spending input lookups and token quantity checks |
 | `ValuesLib` | 9 | Multi-asset Value operations (add, subtract, compare) |
 | `ContextsLib` | 13 | ScriptContext/TxInfo field extraction helpers |
 | `OutputLib` | 8 | TxOut querying (outputsAt, lovelacePaidTo, etc.) |

@@ -1,15 +1,19 @@
 package org.julclang.stdlib.lib;
 
 import org.julclang.core.PlutusData;
+import org.julclang.ledger.TxInInfo;
+import org.julclang.ledger.TxInfo;
+import org.julclang.ledger.TxOutRef;
 import org.julclang.ledger.Value;
 import org.julclang.stdlib.Builtins;
 import org.julclang.stdlib.annotation.OnchainLibrary;
 
 import java.math.BigInteger;
+import java.util.Optional;
 
 /**
  * Shared lookups for validators that read several keys. Measure the entire script
- * and its execution costs before choosing these alternatives to ValuesLib.
+ * and its execution costs before choosing these helpers.
  */
 @OnchainLibrary
 public class CompactLookupLib {
@@ -54,5 +58,20 @@ public class CompactLookupLib {
         var amount = Builtins.unIData(Builtins.sndPair(Builtins.headList(pairs)));
         boolean matches = amount.compareTo(expected) == 0;
         return checkAmounts(Builtins.tailList(pairs), expected, matches && ok);
+    }
+
+    /**
+     * Scan all spending inputs for the supplied transaction id and index.
+     * Return the last match, or empty if absent. The caller supplies the reference
+     * and remains responsible for checking the script purpose.
+     */
+    public static Optional<TxInInfo> findInput(TxInfo tx, TxOutRef ref) {
+        Optional<TxInInfo> result = Optional.empty();
+        for (TxInInfo input : tx.inputs()) {
+            if (Builtins.equalsData(input.outRef(), ref)) {
+                result = Optional.of(input);
+            }
+        }
+        return result;
     }
 }

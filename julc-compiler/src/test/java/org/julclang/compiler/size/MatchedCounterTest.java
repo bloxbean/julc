@@ -75,7 +75,7 @@ class MatchedCounterTest {
         System.out.printf("MatchedCounter FLAT: Aiken %d, original safe %d, candidate safe %d, compact %d%n",
                 aiken.flatSize(), control.flatSize(), safe.flatSize(), compact.flatSize());
         assertTrue(compact.flatSize() <= safe.flatSize());
-        assertTrue(compact.flatSize() <= 1918, "compact bytes: " + compact.flatSize());
+        assertTrue(100L * compact.flatSize() <= 105L * aiken.flatSize(), "compact bytes: " + compact.flatSize());
     }
 
     /** Even uncalled methods in a library can change NONE and source-map scripts. Pin the parent. */
@@ -109,7 +109,9 @@ class MatchedCounterTest {
         var results = new LinkedHashMap<String, Run>();
         for (var script : List.of(control, aiken, safe, compact)) {
             var cases = cases(script);
-            assertEquals(32, cases.size());
+            assertEquals(36, cases.size());
+            // Aiken may stop at the first match. These synthetic inputs test JuLC's full scan.
+            if (script != aiken) addFullScanCases(cases);
             cases.forEach((name, test) -> {
                 String key = script.label() + "/" + name;
                 var result = vm.evaluateWithArgs(script.program(), List.of(test.context()));
@@ -132,6 +134,9 @@ class MatchedCounterTest {
                                 run.budget().cpuSteps(), before.budget().memoryUnits(), run.budget().memoryUnits());
                     }
                     if (test.accepts()) {
+                        var candidate = results.get(safe.label() + "/" + name);
+                        assertTrue(run.budget().cpuSteps() <= candidate.budget().cpuSteps(), key + " candidate CPU");
+                        assertTrue(run.budget().memoryUnits() <= candidate.budget().memoryUnits(), key + " candidate memory");
                         assertTrue(run.budget().cpuSteps() <= before.budget().cpuSteps(), key);
                         assertTrue(run.budget().memoryUnits() <= before.budget().memoryUnits(), key);
                     }
@@ -160,6 +165,13 @@ class MatchedCounterTest {
         cases.put("41 outputs", new Case(true, tx(inc, 2, new ListData(many))));
         cases.put("no inputs", new Case(false, tx(inc, 0, list())));
         cases.put("missing seed", new Case(false, tx(cases.get("mint Create").context(), 0, list())));
+        var create = cases.get("mint Create").context();
+        var seed = ((ListData) field(field(create, 0), 0)).items().getFirst();
+        var inputs = ((ListData) field(field(inc, 0), 0)).items();
+        cases.put("last seed", new Case(true, tx(create, 0, afterFortyInputs(inputs.getFirst(), seed))));
+        cases.put("last own input", new Case(true, tx(inc, 0, afterFortyInputs(inputs.getFirst(), inputs.getLast()))));
+        cases.put("first seed", new Case(true, tx(create, 0, list(seed, inputs.getFirst()))));
+        cases.put("first own input", new Case(true, tx(inc, 0, list(inputs.getLast(), inputs.getFirst()))));
         cases.put("short redeemer", new Case(false, edit(inc, 1, constr(0))));
         cases.put("unknown tag", new Case(false, edit(inc, 1, constr(42))));
         // Corrupt ScriptInfo only. The resolved input still has its valid inline datum.
@@ -179,6 +191,28 @@ class MatchedCounterTest {
         cases.put("bad inner map", new Case(false, tx(burn, 4, map(new Pair(policy, integer(3))))));
         cases.put("duplicate policy", new Case(true, tx(burn, 4, map(new Pair(policy, map(ok)), new Pair(policy, map(wrong))))));
         return cases;
+    }
+
+    private static void addFullScanCases(Map<String, Case> cases) {
+        var create = cases.get("mint Create").context();
+        var inc = cases.get("spend Increment by 5").context();
+        var seed = ((ListData) field(field(create, 0), 0)).items().getFirst();
+        var own = ((ListData) field(field(inc, 0), 0)).items().getLast();
+        cases.put("malformed after seed", new Case(false, tx(create, 0, list(seed, constr(0)))));
+        cases.put("malformed after own", new Case(false, tx(inc, 0, list(own, constr(0)))));
+        var duplicate = edit(own, 1, field(seed, 1));
+        cases.put("last own wins", new Case(true, tx(inc, 0, list(duplicate, own))));
+        cases.put("last own invalid", new Case(false, tx(inc, 0, list(own, duplicate))));
+    }
+
+    private static ListData afterFortyInputs(PlutusData wallet, PlutusData last) {
+        var inputs = new ArrayList<PlutusData>();
+        for (int index = 0; index < 40; index++) {
+            var ref = edit(field(wallet, 0), 1, integer(index));
+            inputs.add(edit(wallet, 0, ref));
+        }
+        inputs.add(last);
+        return new ListData(inputs);
     }
 
     private static PlutusData datum(PlutusData context, PlutusData optional) {

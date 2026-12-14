@@ -550,6 +550,7 @@ loop for a fold.
 | `assetOf(value, policy, token)` | Value, BytesData, BytesData | First matching amount or zero, with pre-encoded keys |
 | `lovelaceOf(value)` | Value | ADA via the same recursive lookup |
 | `allTokenAmountsEqual(tokens, expected)` | MapData, BigInteger | Check every quantity, even after a mismatch. Empty maps pass |
+| `findInput(tx, ref)` | TxInfo, TxOutRef | Return the last matching spending input as an Optional. Check script purpose separately |
 
 ### ValuesLib
 

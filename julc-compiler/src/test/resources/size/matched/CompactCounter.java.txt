@@ -1,7 +1,6 @@
 package probe.counter;
 
 import java.math.BigInteger;
-import java.util.Optional;
 import org.julclang.core.PlutusData;
 import org.julclang.core.types.JulcList;
 import org.julclang.ledger.Credential;
@@ -52,12 +51,7 @@ public class CompactCounter {
         byte[] name = ValuesLib.uniqueTokenName(c.seed());
         PlutusData expected = Builtins.mapData(Builtins.mkCons(Builtins.mkPairData(Builtins.bData(name), Builtins.iData(1L)), Builtins.mkNilPairData()));
         boolean minted = Builtins.equalsData(tokensOf(tx.mint(), policy), expected);
-        boolean seedSpent = false;
-        for (var in : tx.inputs()) {
-            if (Builtins.equalsData(in.outRef(), c.seed())) {
-                seedSpent = true;
-            }
-        }
+        boolean seedSpent = CompactLookupLib.findInput(tx, c.seed()).isPresent();
         TxOut out = holder(tx.outputs(), policy, name);
         boolean atScript = switch (out.address().credential()) {
             case Credential.ScriptCredential sc -> ByteStringLib.equals((byte[])(Object) sc.hash(), policy);
@@ -72,7 +66,8 @@ public class CompactCounter {
     @Entrypoint(purpose = Purpose.SPEND)
     public static boolean spend(State state, Action redeemer, ScriptContext ctx) {
         TxInfo tx = ctx.txInfo();
-        TxInInfo own = ContextsLib.findOwnInput(ctx).get();
+        ScriptInfo.SpendingScript spending = (ScriptInfo.SpendingScript) ctx.scriptInfo();
+        TxInInfo own = CompactLookupLib.findInput(tx, spending.txOutRef()).get();
         TxOut ownOut = own.resolved();
         byte[] policy = switch (ownOut.address().credential()) {
             case Credential.ScriptCredential sc -> (byte[]) (Object) sc.hash();
