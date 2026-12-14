@@ -1016,7 +1016,7 @@ class BoundaryOracleTest {
 
     /** CX-R45. A generic guard can observe false directly, without the wrapper's error. */
     @Test
-    void hostTagsReturnFalseEvenWhenTheGuardAcceptsFalse() {
+    void aGuardCanObserveFalseForUnknownTagsAndExtraFields() {
         PirTerm unit = new PirTerm.Const(Constant.unit());
         Function<BoundaryForms, PirTerm> program = forms -> new PirTerm.Lam("#c", DATA, new PirTerm.Let("#d",
                 new PirTerm.App(new PirTerm.Builtin(DefaultFun.HeadList), new PirTerm.App(new PirTerm.Builtin(DefaultFun.TailList),
@@ -1037,6 +1037,19 @@ class BoundaryOracleTest {
             Outcome changed = BoundaryRoutes.run(compact.program(), constr(0, List.of()), redeemer);
             assertEquals(accepted, old, what);
             assertEquals(old, changed, what);
+        }
+        // W0 has no fields. W1 requires an integer followed by bytes. A matched
+        // constructor with extra fields returns false, while a bad read fails.
+        var one = PlutusData.integer(1);
+        var bytes = PlutusData.bytes(new byte[0]);
+        for (var extra : List.of(constr(0, List.of(one)), constr(1, List.of(one, bytes, one)))) {
+            assertEquals(accepted, BoundaryRoutes.run(safe, constr(0, List.of()), extra));
+            assertEquals(accepted, BoundaryRoutes.run(compact.program(), constr(0, List.of()), extra));
+        }
+        for (var bad : List.of(constr(1, List.of(one)), constr(1, List.of(bytes, bytes)))) {
+            var old = BoundaryRoutes.run(safe, constr(0, List.of()), bad);
+            assertTrue(old.kind() != Kind.ACCEPT);
+            assertEquals(old, BoundaryRoutes.run(compact.program(), constr(0, List.of()), bad));
         }
     }
 

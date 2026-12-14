@@ -48,3 +48,19 @@ can be larger than a case on wide types. The size comparison cannot bound CPU or
 
 Can a smaller tag dispatch preserve totality without new limits on any supported evaluator?
 Can the accepting budget bound be strengthened beyond the measured fixtures?
+
+## Follow-up proposal for #356 — return a matched sum's field result
+
+Currently the function form tests (tag matches AND fields valid) OR remaining variants.
+Use a conditional at each equality, returning the field check on a match. A match fixes
+the tag of an already decoded pair. Eligibility excludes duplicate tags throughout the
+root, so if fields return false all remaining comparisons must also be false. Only pure
+projections and total integer equalities on that pair are skipped. A failing field still
+fails in place. Unknown tags still reach false. No positional cases or ordering guards.
+
+This change is confined to the D3 candidate in compiler PIR. Keep the existing fallback,
+including for duplicates, and the final size comparison. Smaller candidates can now win
+on additional scripts, with the hash and cost implications above. Exercise a guard that
+accepts false for an overlong matched constructor but observes failures on missing and
+ill-typed fields. Rerun the boundary oracle, size corpus, ledger log and budget checks.
+The open question about budgets on unmeasured workloads remains.

@@ -380,9 +380,11 @@ final class BoundaryFunctions {
         PirTerm alternatives = bool(false);
         for (int i = constructors.size() - 1; i >= 0; i--) {
             var constructor = constructors.get(i);
-            var branch = and(equalsInteger(tag(pair), constructor.tag()),
-                    fields(fields(pair), constructor.fields().stream().map(PirType.Field::type).toList(), "variant" + constructor.tag()));
-            alternatives = or(branch, alternatives);
+            // Tags are distinct (checked before construction). A failed field check cannot
+            // match any later constructor. Keep the exact tag equality and field order.
+            alternatives = new PirTerm.IfThenElse(equalsInteger(tag(pair), constructor.tag()),
+                    fields(fields(pair), constructor.fields().stream().map(PirType.Field::type).toList(), "variant" + constructor.tag()),
+                    alternatives);
         }
         return alternatives;
     }
