@@ -18,6 +18,7 @@ import org.julclang.ledger.TxOut;
 import org.julclang.ledger.TxOutRef;
 import org.julclang.ledger.Value;
 import org.julclang.testkit.ScriptContextTestBuilder;
+import org.julclang.vm.EvalResult;
 import org.julclang.vm.JulcVm;
 import org.junit.jupiter.api.Test;
 
@@ -29,14 +30,20 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ADR-079's cost gate on V8's scenarios beyond the counter: a hot loop, a large record check beside a loop, and a recursive
- * check beside a handler that checks nothing. Every accepting run costs no more CPU and no more memory at the compact level
- * than at {@code PV11_SAFE}, with O16 and O17 on and off; every run has the same outcome, failure text and traces.
+ * check beside a handler that checks nothing. Compare the full level and each named milestone to {@code PV11_SAFE}
+ * with O16 and O17 on and off. Check costs on acceptance and outcomes, failure text and traces on every run.
  */
 class CompactCostGateTest {
+
+    // Pin the milestones by rule ID so inserting a pass cannot silently change what is tested.
+    private static final String INLINE = "pv11.o20.single-use-inline";
+    private static final String SIMPLIFY = "pv11.o21.case-simplify";
+    private static final String LEADING = "pv11.o22.leading-unit-sharing";
 
     private static final byte[] OWNER = filled(28, 1);
     private static final byte[] SCRIPT = filled(28, 9);
@@ -50,33 +57,43 @@ class CompactCostGateTest {
         String source = CounterBenchmarkTest.resource("/size/CostGate.java.txt");
         JulcVm vm = CompilerTestVm.pv11();
         var dearer = new ArrayList<String>();
-        int accepting = 0;
+        var scenarios = scenarios();
+        var milestones = List.of(List.of(INLINE), List.of(INLINE, SIMPLIFY),
+                List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES);
+        assertTrue(scenarios.stream().anyMatch(Scenario::accepts));
         for (var off : List.<List<String>>of(List.of(), List.of(SharedBindings.RULE), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE),
                 List.of(SharedBindings.RULE, UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
             var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off, List.of()));
-            for (var rules : List.of(CompactPhase.RULES, List.of(CompactPhase.RULES.get(0)), CompactPhase.RULES.subList(0, 2), CompactPhase.RULES.subList(0, 3))) {
+            for (var rules : milestones) {
+                assertTrue(CompactPhase.RULES.containsAll(rules), rules::toString);
                 var disabled = CompactPhase.RULES.stream().filter(rule -> !rules.contains(rule)).toList();
                 var compact = CounterBenchmarkTest.julc("PV11_COMPACT", source, options(OptimizationLevel.PV11_COMPACT, off, disabled));
                 System.out.printf("%nCostGate without %s, rules %s: %d -> %d FLAT bytes%n", off, rules, safe.flatSize(), compact.flatSize());
-                for (var scenario : scenarios()) {
-                    var before = CounterBenchmarkTest.Run.of(vm.evaluateWithArgs(safe.program(), List.of(scenario.context())));
-                    var after = CounterBenchmarkTest.Run.of(vm.evaluateWithArgs(compact.program(), List.of(scenario.context())));
-                    assertEquals(scenario.accepts(), before.accepted(), scenario.name() + " " + before.error());
-                    assertEquals(before.accepted(), after.accepted(), scenario.name());
-                    assertEquals(before.error(), after.error(), scenario.name());
-                    assertEquals(before.traces(), after.traces(), scenario.name());
+                for (var scenario : scenarios) {
+                    String label = scenario.name() + " without " + off + ", rules " + rules;
+                    var before = evaluate(vm, safe, scenario, label);
+                    var after = evaluate(vm, compact, scenario, label);
+                    assertEquals(scenario.accepts(), before.accepted(), label + " " + before.error());
+                    assertEquals(before.accepted(), after.accepted(), label);
+                    assertEquals(before.error(), after.error(), label);
+                    assertEquals(before.traces(), after.traces(), label);
                     System.out.printf("  %-28s cpu %11d -> %11d  mem %8d -> %8d%n", scenario.name(), before.budget().cpuSteps(),
                             after.budget().cpuSteps(), before.budget().memoryUnits(), after.budget().memoryUnits());
-                    if (!scenario.accepts() || rules.size() != CompactPhase.RULES.size()) continue;
-                    accepting++;
+                    if (!scenario.accepts()) continue;
                     if (after.budget().cpuSteps() > before.budget().cpuSteps() || after.budget().memoryUnits() > before.budget().memoryUnits()) {
-                        dearer.add(scenario.name() + " without " + off + ": " + after.budget() + " instead of " + before.budget());
+                        dearer.add(label + ": " + after.budget() + " instead of " + before.budget());
                     }
                 }
             }
         }
-        assertTrue(accepting > 0);
         assertTrue(dearer.isEmpty(), "dearer at the compact level:\n" + String.join("\n", dearer));
+    }
+
+    private static CounterBenchmarkTest.Run evaluate(JulcVm vm, CounterBenchmarkTest.Script script,
+                                                      Scenario scenario, String label) {
+        var result = vm.evaluateWithArgs(script.program(), List.of(scenario.context()));
+        assertFalse(result instanceof EvalResult.BudgetExhausted, label + " exhausted the budget in " + script.label());
+        return CounterBenchmarkTest.Run.of(result);
     }
 
     private static List<Scenario> scenarios() {
