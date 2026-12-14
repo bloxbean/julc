@@ -198,6 +198,7 @@
     {"type": "org.julclang.stdlib.lib.BitwiseLib", "allDeclaredMethods": true},
     {"type": "org.julclang.stdlib.lib.BlsLib", "allDeclaredMethods": true},
     {"type": "org.julclang.stdlib.lib.ByteStringLib", "allDeclaredMethods": true},
+    {"type": "org.julclang.stdlib.lib.CompactLookupLib", "allDeclaredMethods": true},
     {"type": "org.julclang.stdlib.lib.ContextsLib", "allDeclaredMethods": true},
     {"type": "org.julclang.stdlib.lib.CryptoLib", "allDeclaredMethods": true},
     {"type": "org.julclang.stdlib.lib.IntervalLib", "allDeclaredMethods": true},

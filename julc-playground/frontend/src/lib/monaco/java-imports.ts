@@ -69,6 +69,7 @@ export const ONCHAIN_IMPORTS = [
   'org.julclang.stdlib.lib.BitwiseLib',
   'org.julclang.stdlib.lib.BlsLib',
   'org.julclang.stdlib.lib.ByteStringLib',
+  'org.julclang.stdlib.lib.CompactLookupLib',
   'org.julclang.stdlib.lib.ContextsLib',
   'org.julclang.stdlib.lib.CryptoLib',
   'org.julclang.stdlib.lib.IntervalLib',
