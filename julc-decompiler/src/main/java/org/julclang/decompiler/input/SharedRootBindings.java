@@ -57,6 +57,9 @@ public final class SharedRootBindings {
     /** The growth allowed, in term nodes, of a script larger than {@code MIN_LIMIT / GROWTH} nodes. */
     static final long GROWTH = 32;
 
+    /** How often {@link #inline} peels what substitution left at the root, at most. */
+    static final int MAX_ROUNDS = 64;
+
     private SharedRootBindings() {
     }
 
@@ -82,23 +85,60 @@ public final class SharedRootBindings {
 
     private static Chain peel(Term term) {
         var values = new ArrayList<Term>();
-        while (term instanceof Term.Apply(Term.Lam(_, var body), var value)
-                && (isSharedValue(value) && reach(value) <= values.size() || isAlias(value, values.size()))) {
+        while (term instanceof Term.Apply(Term.Lam(_, var body), var value) && peels(value, values.size())) {
             values.add(value);
             term = body;
         }
         return new Chain(values, term);
     }
 
+    /** Whether {@code value}, bound at the root after {@code peeled} bindings that are peeled, is peeled too. */
+    static boolean peels(Term value, int peeled) {
+        return isSharedValue(value) && reach(value) <= peeled || isAlias(value, peeled);
+    }
+
+    /** {@code term}, under root binders of the closed {@code values}, outermost first, with each read made its value. */
+    static Term substituted(Term term, List<Term> values) {
+        return substitute(term, 0, values.reversed()).run();
+    }
+
     /**
      * {@code program} with its shared root bindings substituted back; {@code program} itself if it has none.
+     * <p>
+     * Substituting can leave a binding at the root again: of {@code [(\s. [s (delay s)]) f]} it leaves
+     * {@code [f (delay f)]}, which binds {@code f}'s parameter to a shared value, as the script did before {@code f} was
+     * shared. So the result is peeled again, until its root is no binding, and at most {@link #MAX_ROUNDS} times: such
+     * rounds need not end, as {@code [(\s. [s s]) (\x. [x x])]} shows. Every round is held to the bound of the script
+     * as it came.
      *
-     * @throws UnsupportedScriptException if the program that substitution gives would exceed the bound
+     * @throws UnsupportedScriptException if the program that substitution gives would exceed the bound, or the rounds
+     *         do not end within theirs
      */
     public static Program inline(Program program) {
-        var chain = peel(program.term());
-        if (chain.values().isEmpty()) return program;
-        long limit = limit(program.term());
+        Term term = program.term();
+        long limit = 0;
+        long depthLimit = 0;
+        for (int round = 0; ; round++) {
+            var chain = peel(term);
+            if (chain.values().isEmpty()) {
+                return round == 0 ? program : new Program(program.major(), program.minor(), program.patch(), term);
+            }
+            if (round == 0) {
+                limit = limit(term);
+                // The lifter that reads the result recurses on its depth, so a chain of values nested in each other is bounded too.
+                depthLimit = Math.max(MIN_DEPTH, 2L * depth(term, 0, new long[0]));
+            }
+            if (round == MAX_ROUNDS) {
+                throw new UnsupportedScriptException("The script binds shared values at its root that still leave a"
+                        + " binding there after being substituted back " + MAX_ROUNDS + " times. The decompiler does not"
+                        + " support this script; its disassembly is available.");
+            }
+            term = substituted(chain, limit, depthLimit);
+        }
+    }
+
+    /** {@code chain}'s body with its values substituted, each resolved first, within the two bounds. */
+    private static Term substituted(Chain chain, long limit, long depthLimit) {
         var sizes = new long[chain.values().size()];
         for (int i = 0; i < sizes.length; i++) sizes[i] = size(chain.values().get(i), i, sizes, limit);
         if (size(chain.body(), sizes.length, sizes, limit) > limit) {
@@ -107,8 +147,6 @@ public final class SharedRootBindings {
                     + " (a node each, and a literal its bytes). The decompiler does not support this script; its"
                     + " disassembly is available.");
         }
-        // The lifter that reads the result recurses on its depth, so a chain of values nested in each other is bounded too.
-        long depthLimit = Math.max(MIN_DEPTH, 2L * depth(program.term(), 0, new long[0]));
         var depths = new long[sizes.length];
         for (int i = 0; i < depths.length; i++) depths[i] = depth(chain.values().get(i), i, depths);
         if (depth(chain.body(), depths.length, depths) > depthLimit) {
@@ -117,33 +155,102 @@ public final class SharedRootBindings {
                     + ". The decompiler does not support this script; its disassembly is available.");
         }
         var resolved = new ArrayList<Term>(); // outermost first; read innermost first, as de Bruijn index 1 is the last
-        for (Term value : chain.values()) resolved.add(substitute(value, 0, resolved.reversed()).run());
-        return new Program(program.major(), program.minor(), program.patch(),
-                substitute(chain.body(), 0, resolved.reversed()).run());
+        for (Term value : chain.values()) resolved.add(substituted(value, resolved));
+        return substituted(chain.body(), resolved);
+    }
+
+    /**
+     * A binder around a term that is read without substituting: a root binding with its value, the binders that the
+     * value reads and the round of {@link #inline} that peels it, or a lambda that was counted, which has no value.
+     * {@code size} binders are in {@code outer} and this. {@code jump} is a binder further out, so placed that the binder
+     * of any index is reached in a number of steps logarithmic in the index, and not in the index itself: a chain of
+     * aliases reads binders ever further out.
+     */
+    private record Scope(Term value, Scope read, int round, Scope outer, Scope jump, int size) {
+        static Scope around(Term value, Scope read, int round, Scope outer) {
+            // Two jumps of the same length are followed by one of both and this step; otherwise the jump is one step.
+            Scope jump = outer != null && outer.jump() != null && outer.jump().jump() != null
+                    && outer.size() - outer.jump().size() == outer.jump().size() - outer.jump().jump().size()
+                    ? outer.jump().jump() : outer;
+            return new Scope(value, read, round, outer, jump, size(outer) + 1);
+        }
+
+        static int size(Scope scope) {
+            return scope == null ? 0 : scope.size();
+        }
+
+        /** The binder that de Bruijn {@code index} names in {@code scope}, or null if it names none. */
+        static Scope bound(Scope scope, int index) {
+            if (index < 1 || index > size(scope)) return null;
+            int target = scope.size() - index + 1; // the size of the scope that ends with the binder
+            while (scope.size() > target) scope = size(scope.jump()) >= target ? scope.jump() : scope.outer();
+            return scope;
+        }
     }
 
     /**
      * How many leading lambdas {@link #inline}'s result has, computed without substituting, so that it is exact also
-     * where {@code inline} refuses the script. Substitution keeps every lambda, and changes the term under the leading
-     * ones only where that term is a root binder, into the binder's resolved value: so the count goes on in that value.
+     * where {@code inline} refuses the script for its size or depth. A root binding is kept as its value and the binders
+     * that value reads; a variable in the function's place, or under the leading lambdas, stands for its binding's value,
+     * and what {@code inline} would peel in a later round is peeled here in the same pass.
+     * <p>
+     * The rounds are counted as {@code inline} counts them. One round substitutes every binding peeled so far, whatever
+     * reads them, so a variable in the function's place starts a round only if its binding was peeled in the round that
+     * is going on: one from an earlier round has its value there already. Where the rounds do not end within
+     * {@link #MAX_ROUNDS}, the count is of the term that bound stops at.
+     * <p>
+     * The work is bounded as {@code inline}'s is, round by round. A binding that is peeled in a round is one node of the
+     * term that the round before it gave, the application at its root then, and {@code inline} holds that term to
+     * {@link #limit}: so a round peels at most that many, and past it the peeling stops, and the count is of the term
+     * reached. The lambdas counted after are the script's own or a value's, each met once.
      */
     public static int estimatedArity(Program program) {
-        var chain = peel(program.term());
+        Term term = program.term();
+        Scope scope = null;
+        int round = 1;
+        long limit = limit(term);
+        long peeled = 0; // in the round going on
+        while (peeled++ < limit && term instanceof Term.Apply(var function, var argument)) {
+            Term head = function;
+            Scope headScope = scope;
+            if (head instanceof Term.Var(var name)) {
+                var bound = Scope.bound(scope, name.index());
+                if (bound == null) break;
+                // Peeled in this round: its value stands here only after this round's substitution.
+                if (bound.round() == round) {
+                    if (++round > MAX_ROUNDS) break;
+                    peeled = 1;
+                }
+                head = bound.value();
+                headScope = bound.read();
+            }
+            if (!(head instanceof Term.Lam(_, var body))) break;
+            Term value = argument;
+            Scope valueScope = scope;
+            // An alias: a variable of an earlier binding is that binding's value, which is no variable.
+            if (value instanceof Term.Var(var name)) {
+                var bound = Scope.bound(scope, name.index());
+                if (bound == null) break;
+                value = bound.value();
+                valueScope = bound.read();
+            }
+            if (!isSharedValue(value) || reach(value) > Scope.size(valueScope)) break;
+            scope = Scope.around(value, valueScope, round, headScope);
+            term = body;
+        }
         int arity = 0;
-        Term term = chain.body();
-        int binders = chain.values().size(); // the root binders that the term at depth 0 can read
         while (true) {
-            int depth = 0;
             while (term instanceof Term.Lam(_, var body)) {
                 arity++;
-                depth++;
+                scope = Scope.around(null, null, 0, scope);
                 term = body;
             }
             if (!(term instanceof Term.Var(var name))) return arity;
-            int reach = name.index() - depth;
-            if (reach < 1 || reach > binders) return arity;
-            binders -= reach; // the binder read, outermost first; its value reads the ones before it
-            term = chain.values().get(binders);
+            var bound = Scope.bound(scope, name.index());
+            // A lambda's own parameter, or no binder at all: the lambdas end here.
+            if (bound == null || bound.value() == null) return arity;
+            term = bound.value();
+            scope = bound.read();
         }
     }
 
@@ -160,8 +267,9 @@ public final class SharedRootBindings {
             var visit = stack.pop();
             long level = visit.level();
             int lambdas = visit.lambdas();
-            if (visit.term() instanceof Term.Var(var name)) {
-                int reach = name.index() - lambdas;
+            // A record pattern here produces invalid stack map frames with javac 25.0.2.
+            if (visit.term() instanceof Term.Var variable) {
+                int reach = variable.name().index() - lambdas;
                 deepest = Math.max(deepest, reach >= 1 && reach <= binders ? level - 1 + depths[binders - reach] : level);
                 continue;
             }

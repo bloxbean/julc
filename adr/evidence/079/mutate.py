@@ -2,6 +2,7 @@
 """ADR-079 V6: each side condition of the rules and of eligibility removed in turn.
 
 usage: mutate.py <julc worktree> <test classpath file> <work dir>
+JOBS mutants run at a time (4), and each has TIMEOUT seconds (600): on a machine that is busy the tests of D9 take longer.
 For each mutant the changed source is compiled over the module's classes, and the tests of the rule are run on it with the
 JUnit console launcher, with the random tests and the directed ones apart (the directed ones: every test without 'programs').
 """
@@ -260,6 +261,7 @@ M5 = [  # D9
  ('D9: negative tags fold', 'tag.signum() >= 0 && tag.compareTo', 'tag.compareTo'),
  ('D9: any tag folds', ' && tag.compareTo(BigInteger.valueOf(MAX_TAG)) <= 0', ' && tag.bitLength() < 63'),
  ('D9: a list of anything folds', '&& type instanceof DefaultUni.Data) {', ') {'),
+ ('D9: an element of anything folds', 'if (!(value instanceof Constant.DataConst(var data))) return null;', 'if (!(value instanceof Constant.DataConst(var data))) continue;'),
  ('D9: a fold that grows', 'return bits(made, true) + TAG_BITS <= callBits(term) ? made : null;', 'return made;'),
  ('D9: the shortest padding', 'return bits(made, true) + TAG_BITS', 'return bits(made, false) + TAG_BITS'),
  ('D9: a call is a value', 'if (term instanceof Term.Const || term instanceof Term.Lam || term instanceof Term.Delay) return true;', 'if (term instanceof Term.Const || term instanceof Term.Lam || term instanceof Term.Delay || term instanceof Term.Apply) return true;'),
@@ -268,15 +270,24 @@ M5 = [  # D9
  ('D9: open values', 'index.candidate[node] = free == 0 && shareable(', 'index.candidate[node] = shareable('),
  ('D9: an open program', 'if (reach[0] != 0) return null;', ''),
  ('D9: a lambda closes nothing', 'case Term.Lam _ -> free = Math.max(0, free - 1);', 'case Term.Lam _ -> { }'),
- ('D9: one read is enough', 'if (entry.getValue().size() < 2) continue;', ''),
- ('D9: more than sixty-four', 'while (chosen.size() < MAX_SHARED) {', 'while (chosen.size() <= MAX_SHARED) {'),
- ('D9: larger values outside', 'chosen.sort(Comparator', 'if (false) chosen.sort(Comparator'),
- ('D9: kept though larger', 'if (encodedSize(body) >= encodedSize(term)) return new CompactPhase.Walked(program, List.of());', ''),
- ('D9: chosen values counted inside', 'if (chosen.contains(id)) continue;', ''),
+ ('D9: one read is enough', 'if (reads[id] < 2) continue;', ''),
+ ('D9: more than sixty-four', 'proposals < MAX_SHARED; proposals++', 'proposals <= MAX_SHARED; proposals++'),
+ ('D9: larger values outside', 'with.sort(Comparator', 'if (false) with.sort(Comparator'),
+ ('D9: kept though larger', 'if (builtSize < size) {', 'if (true) {'),
+ ('D9: kept though no smaller', 'if (builtSize < size) {', 'if (builtSize <= size) {'),
+ ('D9: a refused value is proposed again', 'refused[proposed] = true;', ''),
+ ('D9: chosen values counted inside', ': first[id] == node ? node : GONE;', ': node;'),
  ('D9: a value reads itself', 'Integer slot = node == binding ? null : slots.get(index.id[node]);', 'Integer slot = slots.get(index.id[node]);'),
  ('D9: indexes off by one', 'new NamedDeBruijn(BINDER + (slot + 1), depth + inside - slot)', 'new NamedDeBruijn(BINDER + (slot + 1), depth + inside - slot - 1)'),
  ('D9: a force over anything', 'index.forces[node] = chain ? index.forces[children[0]] + 1 : -1;', 'index.forces[node] = index.forces[children[0]] + 1;'),
- ('D9: values sized as first counted', 'long valueBits = bits[node];', 'long valueBits = index.bits[node];'),
+ ('D9: values sized as first counted', 'saved[id] += here[node] - variable;', 'saved[id] += index.bits[node] - variable;'),
+ ('D9: every copy priced as the first', 'saved[id] += here[node] - variable;', 'saved[id] += here[first[id]] - variable;'),
+ ('D9: a read priced beside the lambdas', 'here[node] = variableBits(lambdas(index, home, node) + binders(index, home, slot, shared, node) - slot[id]);', 'here[node] = variableBits(1);'),
+ ('D9: the new read priced beside the lambdas', 'int variable = variableBits(lambdas(index, home, node) + binders(index, home, slot, shared, node) + 1 - place[node]);', 'int variable = variableBits(1);'),
+ ('D9: a binding priced where it is first met', 'long total = saved[id] - (2L * TAG_BITS + own[first[id]]);', 'long total = saved[id] - (2L * TAG_BITS + here[first[id]]);'),
+ ('D9: a deep read in a binding costs no more', 'far[value] += 8;', ''),
+ ('D9: an integer priced as its program', 'if (padded(constant)) return', 'if (true) return'),
+ ('D9: a pair counted as its first', 'valueBits(first, longest) + valueBits(second, longest)', 'valueBits(first, longest)'),
  ('D9: reads in values not reported', 'Term value = rebuild(index, node, 0, slots, slot, node, sites).run();', 'Term value = rebuild(index, node, 0, slots, slot, node, null).run();'),
  ('D9: one name for every binder', 'body = Term.apply(Term.lam(BINDER + (slot + 1), body), value);', 'body = Term.apply(Term.lam(BINDER, body), value);'),
  ('D9: names in identity', "key.add(name.index());", "key.add(name.index()); key.add(name.name());"),
@@ -314,7 +325,7 @@ def one(i, name, f, a, b):
     cmd = [J + 'java', '-Xmx2g', '-Djulc.verifyBinderNamespace=true', '--enable-native-access=ALL-UNNAMED', '-cp', out + ':' + cp, 'org.junit.platform.console.ConsoleLauncher',
            'execute', '--details=tree', '--details-theme=ascii', '--disable-banner', '--disable-ansi-colors'] + ['--select-class=' + t for t in tests(f)]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600); text = r.stdout
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=int(os.environ.get('TIMEOUT', '600'))); text = r.stdout
     except subprocess.TimeoutExpired: return name, 'killed by time'
     failed = sorted(set(re.findall(r'(\w+)\(\) (?:\d+ ms )?\[X\]', text)))
     rnd = [t for t in failed if t in RANDOM]

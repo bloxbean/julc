@@ -47,3 +47,24 @@ jobs:
         name: test-results
         path: '**/build/reports/tests/'
         retention-days: 14
+
+  decompiler-jdk-25-0-2:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    # javac 25.0.2 previously generated a SharedRootBindings class the JVM could not verify.
+    # Recompile with this patch even when another JDK 25 is installed on the runner.
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '25.0.2'
+        distribution: 'liberica'
+
+    - name: Compile and exercise shared root bindings
+      run: |
+        ./gradlew :julc-decompiler:test --no-build-cache -PskipSigning=true \
+          -Porg.gradle.java.installations.auto-detect=false \
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME \
+          --tests '*SharedRootBindingsTest' --tests '*CompactLevelDecompileTest'

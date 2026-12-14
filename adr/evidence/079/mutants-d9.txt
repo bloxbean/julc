@@ -1,28 +1,36 @@
 D9: negative tags fold                         killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
 D9: any tag folds                              killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
 D9: a list of anything folds                   killed random:- directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
-D9: a fold that grows                          killed random:aFoldNeverGrowsTheProgram directed:aFoldThatCouldGrowIsNotMade,theThreeCallsAreFoldedWhereFlatDoesN
+D9: an element of anything folds               killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aTagOutsideTheRangeOrArgumentsThatAreNotConstantsStay
+D9: a fold that grows                          killed random:aFoldNeverGrowsTheProgram directed:aCallThatD9LeavesIsNoFold,aFoldThatCouldGrowIsNotMade,theThreeCallsAreFoldedWhereFlatDoesNotGrow
 D9: the shortest padding                       killed random:- directed:aFoldThatCouldGrowIsNotMade
-D9: a call is a value                          killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: a call is a value                          killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:neitherACallNorAnOpenValueIsShared
 D9: an over-forced builtin is a value          killed random:- directed:anOverForcedBuiltinIsNotShared
 D9: an under-forced builtin is a value         killed random:- directed:anUnderForcedBuiltinIsNotShared
-D9: open values                                killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: open values                                killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,undoingTheBindingsGivesTheProgram directed:neitherACallNorAnOpenValueIsShared,nothingRunsAfterD9
 D9: an open program                            ALIVE
 D9: a lambda closes nothing                    killed random:undoingTheBindingsGivesTheProgram directed:aRepeatedClosedValueIsBoundAtTheRoot
-D9: one read is enough                         ALIVE
+D9: one read is enough                         killed random:- directed:aValueThatOccursOnceIsNotShared
 D9: more than sixty-four                       killed random:- directed:atMostSixtyFourValuesAreShared
-D9: larger values outside                      killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
-D9: kept though larger                         killed random:undoingTheBindingsGivesTheProgram directed:-
-D9: chosen values counted inside               ALIVE
-D9: a value reads itself                       killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
-D9: indexes off by one                         killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsW
+D9: larger values outside                      killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,undoingTheBindingsGivesTheProgram directed:aRefusedValueDoesNotStopTheOthers,nothingRunsAfterD9,whatIsInADiscardedCopyIsNotProposed
+D9: kept though larger                         killed random:undoingTheBindingsGivesTheProgram directed:aBindingThatWouldGrowTheScriptIsNotMade,aRefusedValueDoesNotStopTheOthers
+D9: kept though no smaller                     killed random:undoingTheBindingsGivesTheProgram directed:aBindingThatWouldGrowTheScriptIsNotMade
+D9: a refused value is proposed again          killed random:- directed:aRefusedValueDoesNotStopTheOthers
+D9: chosen values counted inside               killed random:- directed:whatIsInADiscardedCopyIsNotProposed
+D9: a value reads itself                       killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,undoingTheBindingsGivesTheProgram directed:aBindingThatWouldGrowTheScriptIsNotMade,aReadIsPricedInTheBindingItWouldStandIn,aRefusedValueDoesNotStopTheOthers,aRepeatedClosedValueIsBoundAtTheRoot,aSharedValueCostsWhatI5Says,aValueIsPricedWithWhatIsChosenInIt,aValuePricedWithWhatIsSharedInItLeavesTheProposalsToWhatPays,aValueThatOccursOnceIsNotShared,anIntegerIsPricedByItsBits,atMostSixtyFourValuesAreShared,eachCopyIsPricedWhereItStandsInWhatIsProposed,eachOccurrenceIsPricedWhereItStands,longProgramsNeedNoStack,neitherACallNorAnOpenValueIsShared,nothingRunsAfterD9,theBindingIsPricedAtTheRoot,theReadABindingLeavesIsPricedWhereItStands,theTextOfTwoSharedValuesParsesBack,whatIsInADiscardedCopyIsNotCounted,whatIsInADiscardedCopyIsNotProposed
+D9: indexes off by one                         killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,undoingTheBindingsGivesTheProgram directed:aBindingThatWouldGrowTheScriptIsNotMade,aRefusedValueDoesNotStopTheOthers,aRepeatedClosedValueIsBoundAtTheRoot,aSharedValueCostsWhatI5Says,aValueIsPricedWithWhatIsChosenInIt,aValuePricedWithWhatIsSharedInItLeavesTheProposalsToWhatPays,aValueThatOccursOnceIsNotShared,anIntegerIsPricedByItsBits,atMostSixtyFourValuesAreShared,eachCopyIsPricedWhereItStandsInWhatIsProposed,eachOccurrenceIsPricedWhereItStands,longProgramsNeedNoStack,neitherACallNorAnOpenValueIsShared,nothingRunsAfterD9,theBindingIsPricedAtTheRoot,theReadABindingLeavesIsPricedWhereItStands,whatIsInADiscardedCopyIsNotCounted,whatIsInADiscardedCopyIsNotProposed
 D9: a force over anything                      ALIVE
-D9: values sized as first counted              killed random:- directed:aValueIsPricedWithWhatIsChosenInIt
+D9: values sized as first counted              killed random:- directed:aValuePricedWithWhatIsSharedInItLeavesTheProposalsToWhatPays
+D9: every copy priced as the first             killed random:- directed:eachCopyIsPricedWhereItStandsInWhatIsProposed
+D9: a read priced beside the lambdas           killed random:- directed:eachCopyIsPricedWhereItStandsInWhatIsProposed,theBindingIsPricedAtTheRoot
+D9: the new read priced beside the lambdas     killed random:- directed:theReadABindingLeavesIsPricedWhereItStands
+D9: a binding priced where it is first met     killed random:- directed:aReadIsPricedInTheBindingItWouldStandIn,theBindingIsPricedAtTheRoot
+D9: a deep read in a binding costs no more     killed random:- directed:aReadIsPricedInTheBindingItWouldStandIn
+D9: an integer priced as its program           killed random:- directed:anIntegerIsPricedByItsBits,theBitsOfAnUnpaddedConstantAreWhatTheEncoderWrites
+D9: a pair counted as its first                killed random:- directed:theBitsOfAnUnpaddedConstantAreWhatTheEncoderWrites
 D9: reads in values not reported               killed random:undoingTheBindingsGivesTheProgram directed:-
-D9: one name for every binder                  killed random:aRunCostsAtMostWhatI5Allows,undoingTheBindingsGivesTheProgram directed:aRepeatedClosedValueIsBoundA
+D9: one name for every binder                  killed random:aRunCostsAtMostWhatI5Allows,undoingTheBindingsGivesTheProgram directed:aBindingThatWouldGrowTheScriptIsNotMade,aReadIsPricedInTheBindingItWouldStandIn,aRefusedValueDoesNotStopTheOthers,aRepeatedClosedValueIsBoundAtTheRoot,aSharedValueCostsWhatI5Says,aValuePricedWithWhatIsSharedInItLeavesTheProposalsToWhatPays,aValueThatOccursOnceIsNotShared,anIntegerIsPricedByItsBits,atMostSixtyFourValuesAreShared,eachCopyIsPricedWhereItStandsInWhatIsProposed,eachOccurrenceIsPricedWhereItStands,neitherACallNorAnOpenValueIsShared,theBindingIsPricedAtTheRoot,theTextOfTwoSharedValuesParsesBack,whatIsInADiscardedCopyIsNotCounted,whatIsInADiscardedCopyIsNotProposed
 D9: names in identity                          killed random:renamingEveryBinderChangesNoByte directed:-
-D9: fold numbering                             killed random:everyStepOfTheRoundsKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
-D9: after the rounds                           killed random:- directed:nothingRunsAfterD9,whatFoldMadeIsLeftAlone
-25 mutants, 4 alive
-
-[exited with code 0]
+D9: fold numbering                             killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D9: after the rounds                           killed random:everyCombinationOfRulesKeepsWhatAProgramDoes directed:nothingRunsAfterD9,whatFoldMadeIsLeftAlone
+35 mutants, 2 alive

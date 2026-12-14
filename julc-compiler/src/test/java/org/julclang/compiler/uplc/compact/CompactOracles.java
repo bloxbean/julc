@@ -55,14 +55,59 @@ final class CompactOracles {
         assertSame(before, after, what, CompactEffects.Log::agreesUpToRepetition);
     }
 
-    /** {@link #assertSame} of what {@code rules} made, with D7's exception only if D7 is one of them. */
+    /**
+     * {@link #assertSame} of what {@code rules} made, with D7's exception only if D7 is one of them, and none for D9's
+     * folds: a run in which D9 folds is checked by {@link #assertSameRun}, against the sites it reports.
+     */
     static void assertSame(Set<String> rules, Term before, Term after, Supplier<String> what) {
-        boolean repetitions = rules.contains(LeadingUnits.RULE);
-        boolean folds = rules.contains(ClosedConstants.RULE);
-        if (repetitions && folds) assertSame(before, after, what, CompactEffects.Log::agreesUpToRepetitionAndFolds);
-        else if (repetitions) assertSameUpToRepetition(before, after, what);
-        else if (folds) assertSame(before, after, what, CompactEffects.Log::agreesUpToFolds);
+        if (rules.contains(LeadingUnits.RULE)) assertSameUpToRepetition(before, after, what);
         else assertSame(before, after, what);
+    }
+
+    /** A walk of D9's as the phase's observer saw it. */
+    record Walk(String walk, Term before, List<Integer> sites, Term after) {
+    }
+
+    /**
+     * {@link #assertSame} of a whole run of {@code rules} that made {@code after} of {@code before}, in which D9's walks
+     * were {@code walks}. Two checks, and neither stands in for the other:
+     * <ul>
+     *   <li><b>The ends.</b> {@code before} against {@code after}, observed directly, with the exceptions of the rules
+     *       that ran: D7's if it is one of them, and a fold's only if D9 is one of them and its FOLD reports a site. A
+     *       chain of steps that each cannot be told apart, for lack of budget in between, does not make the ends the
+     *       same.</li>
+     *   <li><b>The sites.</b> I3's exception for a fold is granted to a call that FOLD reports and to nothing else: what
+     *       the other rules made, before D9, is held to their own exceptions; each walk of D9 to its own, FOLD's sites
+     *       replayed; and the walks must lead from the one to the other, as D9 runs last (D10). Without a reported fold
+     *       nothing may be missing: a call D9 leaves, because its constant would be longer, is still made.</li>
+     * </ul>
+     * A walk of D9's where D9 is not one of the rules is an error of the caller's, or of the phase.
+     */
+    static void assertSameRun(Set<String> rules, Term before, Term after, List<Walk> walks, Supplier<String> what) {
+        if (!walks.isEmpty() && !rules.contains(ClosedConstants.RULE)) {
+            throw new AssertionError(what.get() + ": D9's walks " + walks.stream().map(Walk::walk).toList() + " without D9 in " + rules);
+        }
+        var alphaEquals = (BiPredicate<Term, Term>) org.julclang.compiler.uplc.UplcOptimizer::alphaEquals;
+        boolean repetitions = rules.contains(LeadingUnits.RULE);
+        boolean folds = walks.stream().anyMatch(walk -> walk.walk().equals("FOLD") && !walk.sites().isEmpty());
+        if (!alphaEquals.test(before, after)) {
+            assertSame(before, after, what, repetitions && folds ? CompactEffects.Log::agreesUpToRepetitionAndFolds
+                    : repetitions ? CompactEffects.Log::agreesUpToRepetition
+                    : folds ? CompactEffects.Log::agreesUpToFolds : CompactEffects.Log::agrees);
+        }
+        if (walks.isEmpty()) return;
+        Term reached = walks.getFirst().before();
+        if (!alphaEquals.test(before, reached)) assertSame(rules, before, reached, what);
+        for (var walk : walks) {
+            if (!alphaEquals.test(reached, walk.before())) {
+                throw new AssertionError(what.get() + ": D9's " + walk.walk() + " did not start from " + reached);
+            }
+            assertSameWalk(ClosedConstants.RULE, walk.walk(), walk.before(), walk.sites(), walk.after(), what);
+            reached = walk.after();
+        }
+        if (!alphaEquals.test(reached, after)) {
+            throw new AssertionError(what.get() + ": the walks D9 reports end at " + reached + ", not at " + after);
+        }
     }
 
     /**

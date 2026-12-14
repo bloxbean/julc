@@ -25,8 +25,10 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -257,6 +259,115 @@ class SharedRootBindingsTest {
                 Term.delay(Term.var(new NamedDeBruijn("free", 2))), Term.lam("datum", Term.var(2)))));
         assertEquals(let("#s2", Term.delay(Term.var(new NamedDeBruijn("free", 1))), Term.lam("datum", Term.var(2))),
                 SharedRootBindings.inline(pastTheChain).term());
+    }
+
+    /**
+     * The arity read without substituting is the arity of what substitution gives, round after round, on random closed
+     * terms whose roots apply lambdas, variables and thunks to each other: the two are computed apart, and the first
+     * is what a refused script shows.
+     */
+    @Test
+    void theArityReadWithoutSubstitutingIsThatOfTheSubstitutedTerm() {
+        var random = new Random(79);
+        int peeled = 0;
+        int again = 0;
+        int refused = 0;
+        for (int i = 0; i < 40_000; i++) {
+            var program = Program.plutusV3(random(random, 0, 5, true));
+            Program inlined;
+            try {
+                inlined = SharedRootBindings.inline(program);
+            } catch (UnsupportedScriptException e) {
+                refused++;
+                continue;
+            }
+            assertEquals(ScriptAnalyzer.estimatedArity(inlined), SharedRootBindings.estimatedArity(program), program.term()::toString);
+            if (inlined != program) peeled++;
+            // A second round: one substitution leaves a binding at the root.
+            if (inlined != program && !inlined.term().equals(once(program.term()))) again++;
+        }
+        assertTrue(peeled > 2_000 && again > 200, peeled + " peeled, " + again + " more than once, " + refused + " refused");
+    }
+
+    /**
+     * The arity read without substituting counts the rounds that {@code inline} counts (Codex's case). Sixty-four functions
+     * are bound, each calling the one before it, and the last is called: one round substitutes them all, the second peels
+     * every call, and the first function's {@code \\a. a} is the script's one parameter. A round for each variable in a
+     * function's place would stop at the bound and say none.
+     */
+    @Test
+    void theArityWithoutSubstitutingCountsTheRoundsOfInline() {
+        var program = Program.plutusV3(callChain(64, false));
+        assertEquals(1, ScriptAnalyzer.estimatedArity(SharedRootBindings.inline(program)));
+        assertEquals(1, SharedRootBindings.estimatedArity(program));
+        // And where inline refuses the script, for the weight of a literal read 256 times, the disassembly says the same.
+        var heavy = Program.plutusV3(let("#lit", Term.const_(Constant.byteString(new byte[4_096])), callChain(64, true)));
+        assertThrows(UnsupportedScriptException.class, () -> SharedRootBindings.inline(heavy));
+        assertTrue(UplcFlatEncoder.encodeProgram(heavy).length < 16_384);
+        assertEquals(1, SharedRootBindings.estimatedArity(heavy));
+        assertEquals(1, JulcDecompiler.decompile(heavy, DecompileOptions.disassembly()).stats().estimatedArity());
+        assertEquals(1, JulcDecompiler.disassemble(hex(heavy)).stats().estimatedArity());
+    }
+
+    /**
+     * {@code let f0 = \\x. \\a. a, f1 = \\x. f0 (), ... in f(n-1) ()}; with {@code literal}, which is bound around
+     * them all, the last function also binds a thunk of a constructor of 256 reads of it, which nothing reads.
+     */
+    private static Term callChain(int functions, boolean literal) {
+        Term unit = Term.const_(Constant.unit());
+        Term body = Term.apply(Term.var(1), unit);
+        for (int i = functions - 1; i >= 1; i--) {
+            // Under its own x, the function before it is variable 2.
+            Term call = Term.apply(Term.var(2), unit);
+            if (i == functions - 1 && literal) {
+                // The literal is bound outside every function: past x and the functions before this one.
+                Term ignored = Term.delay(new Term.Constr(0, java.util.Collections.nCopies(256, Term.var(functions + 1))));
+                call = Term.apply(Term.lam("ignored", Term.apply(Term.var(3), unit)), ignored);
+            }
+            body = let("#f" + i, Term.lam("x", call), body);
+        }
+        return let("#f0", Term.lam("x", Term.lam("a", Term.var(1))), body);
+    }
+
+    /**
+     * A chain of aliases is read in time near linear in it (Codex's case): each alias reads a binder further out, and
+     * following the scope a link at a time would take as many steps as the square of the chain.
+     */
+    @Test
+    void aLongChainOfAliasesIsReadInNearLinearTime() {
+        int aliases = 200_000;
+        Term body = Term.lam("ctx", new Term.Constr(0, java.util.Collections.nCopies(256, Term.var(aliases + 2))));
+        for (int i = aliases; i >= 1; i--) body = let("#a" + i, Term.var(i), body);
+        var program = Program.plutusV3(let("#lit", Term.const_(Constant.byteString(new byte[4_096])), body));
+        assertEquals(1, org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20),
+                () -> SharedRootBindings.estimatedArity(program)));
+    }
+
+    /** One round of {@link SharedRootBindings#inline}: what it gave before it peeled its result again, to count the rest. */
+    private static Term once(Term term) {
+        var values = new ArrayList<Term>();
+        Term body = term;
+        while (body instanceof Term.Apply(Term.Lam(_, var inner), var value) && SharedRootBindings.peels(value, values.size())) {
+            values.add(value);
+            body = inner;
+        }
+        var resolved = new ArrayList<Term>();
+        for (Term value : values) resolved.add(SharedRootBindings.substituted(value, resolved));
+        return SharedRootBindings.substituted(body, resolved);
+    }
+
+    /** A random closed term under {@code binders} binders; at the root, mostly applications. */
+    private static Term random(Random random, int binders, int depth, boolean root) {
+        int kind = depth == 0 ? random.nextInt(2) : root ? 2 + random.nextInt(3) : random.nextInt(6);
+        return switch (kind) {
+            case 0 -> binders == 0 ? integer(1) : Term.var(1 + random.nextInt(binders));
+            case 1 -> integer(2);
+            // At the root a binder is often applied: its value there is what a later round peels.
+            case 2, 3 -> Term.apply(root && binders > 0 && random.nextBoolean() ? Term.var(1 + random.nextInt(binders))
+                    : random(random, binders, depth - 1, root), random(random, binders, depth - 1, false));
+            case 4 -> Term.lam("x", random(random, binders + 1, depth - 1, root && random.nextBoolean()));
+            default -> Term.delay(random(random, binders, depth - 1, false));
+        };
     }
 
     @Test

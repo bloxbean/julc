@@ -16,13 +16,11 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * ADR-079 D9, {@code pv11.o24.closed-constant-sharing}: closed constants are made at compile time and shared. It runs once
@@ -38,9 +36,10 @@ import java.util.Set;
  *       exactly its type arity, is bound once at the root, by ADR-076 D2's argument: binding a closed value at the root and
  *       reading it through a variable is a beta-expansion, and evaluating such a value cannot fail, trace or diverge. A
  *       saturated application is never shared: it would run on paths that never read it. At most {@value #MAX_SHARED}
- *       values, chosen one at a time by the bits they save, counted afresh after each; smaller values are bound outside
- *       larger ones, so a shared {@code lam} reads a shared constant it contains through its variable. The result is kept
- *       only if its FLAT encoding is smaller.</li>
+ *       proposals, one value at a time by the bits it is priced to save, counted afresh after each, every occurrence
+ *       priced where it stands and the binding where it will stand; a value proposed is shared only if the program built
+ *       with it is smaller in FLAT than the one without it, so no binding grows the script; smaller values are bound
+ *       outside larger ones, so a shared {@code lam} reads a shared constant it contains through its variable.</li>
  * </ul>
  * <b>Cost (I5).</b> A shared value adds {@code 2 + v} steps once per run, an application, a lambda and the value's own, and
  * each read of it takes one step where the value took {@code v}: at most three more for a constant, {@code lam} or
@@ -168,6 +167,7 @@ final class ClosedConstants {
                 for (var value : values) bits += 1 + valueBits(value, longest);
                 yield bits;
             }
+            case Constant.PairConst(var first, var second) -> valueBits(first, longest) + valueBits(second, longest);
             default -> throw new IllegalArgumentException("not a constant of a foldable call: " + constant);
         };
     }
@@ -192,92 +192,185 @@ final class ClosedConstants {
         Term term = Node.term(program);
         var index = Index.of(term);
         if (index == null) return new CompactPhase.Walked(program, List.of());
-        var chosen = choose(index);
-        if (chosen.isEmpty()) return new CompactPhase.Walked(program, List.of());
-        // Smaller values outside larger ones: a value can contain only smaller ones, so each reads only binders outside it.
-        chosen.sort(Comparator.<Integer>comparingInt(id -> index.size[index.first.get(id)]).thenComparingInt(index.first::get));
+        int[] first = new int[index.first.size()];
+        index.first.forEach((id, node) -> first[id] = node);
+        // The values shared so far as they are bound, smaller ones outside: a value can contain only smaller ones, so each
+        // reads only binders outside it. And each one's binder.
+        var sorted = new ArrayList<Integer>();
+        int[] slot = new int[first.length];
+        Arrays.fill(slot, -1);
+        boolean[] refused = new boolean[first.length];
+        Built shared = null;
+        int size = encodedSize(term);
+        // The pricing proposes, one value at a time, and the encoding decides: a value is shared only if the program
+        // built with it is smaller than the one without it, so no binding grows the script, whatever the pricing missed.
+        // At most MAX_SHARED proposals, each one walk of the program.
+        for (int proposals = 0; proposals < MAX_SHARED; proposals++) {
+            int proposed = best(index, first, sorted, slot, refused);
+            if (proposed < 0) break;
+            var with = new ArrayList<>(sorted);
+            with.add(proposed);
+            with.sort(Comparator.<Integer>comparingInt(id -> index.size[first[id]]).thenComparingInt(id -> first[id]));
+            var built = build(index, first, with);
+            int builtSize = encodedSize(built.term());
+            if (builtSize < size) {
+                sorted = with;
+                for (int i = 0; i < sorted.size(); i++) slot[sorted.get(i)] = i;
+                shared = built;
+                size = builtSize;
+            } else {
+                refused[proposed] = true;
+            }
+        }
+        if (shared == null) return new CompactPhase.Walked(program, List.of());
+        // The reads, each once and in pre-order: a mark for each node, read off in one pass.
+        var marked = new boolean[index.term.length];
+        for (int site : shared.sites()) marked[site] = true;
+        var reads = new ArrayList<Integer>();
+        for (int node = 0; node < marked.length; node++) if (marked[node]) reads.add(node);
+        return new CompactPhase.Walked(Node.of(shared.term()), reads);
+    }
+
+    /** A program with values bound at its root, and the nodes that became reads of them. */
+    private record Built(Term term, List<Integer> sites) {
+    }
+
+    /** The program with the values of {@code sorted} bound at its root, the first outermost. */
+    private static Built build(Index index, int[] first, List<Integer> sorted) {
         var slots = new HashMap<Integer, Integer>();
-        for (int i = 0; i < chosen.size(); i++) slots.put(chosen.get(i), i);
+        for (int i = 0; i < sorted.size(); i++) slots.put(sorted.get(i), i);
         var sites = new ArrayList<Integer>();
-        Term body = rebuild(index, 0, 0, slots, chosen.size(), -1, sites).run();
-        for (int slot = chosen.size() - 1; slot >= 0; slot--) {
-            int node = index.first.get(chosen.get(slot));
+        Term body = rebuild(index, 0, 0, slots, sorted.size(), -1, sites).run();
+        for (int slot = sorted.size() - 1; slot >= 0; slot--) {
+            int node = first[sorted.get(slot)];
             Term value = rebuild(index, node, 0, slots, slot, node, sites).run();
             body = Term.apply(Term.lam(BINDER + (slot + 1), body), value);
         }
-        if (encodedSize(body) >= encodedSize(term)) return new CompactPhase.Walked(program, List.of());
-        // The reads, each once and in pre-order: a mark for each node, read off in one pass.
-        var marked = new boolean[index.term.length];
-        for (int site : sites) marked[site] = true;
-        var reads = new ArrayList<Integer>();
-        for (int node = 0; node < marked.length; node++) if (marked[node]) reads.add(node);
-        return new CompactPhase.Walked(Node.of(body), reads);
+        return new Built(body, sites);
     }
 
-    /**
-     * The values to share: each round counts the reads of every candidate in the program as it would be with the values
-     * chosen so far shared, and takes the one that saves the most bits, if any saves some.
-     */
-    private static List<Integer> choose(Index index) {
-        var chosen = new ArrayList<Integer>();
-        var isChosen = new HashSet<Integer>();
-        while (chosen.size() < MAX_SHARED) {
-            // Each node's bits with the values chosen so far read through their variables.
-            long[] bits = new long[index.term.length];
-            for (int node = bits.length - 1; node >= 0; node--) {
-                if (isChosen.contains(index.id[node])) {
-                    // A read where it stands: its index counts the lambdas around it and the binders at the root.
-                    bits[node] = variableBits(index.depth[node] + chosen.size());
-                    continue;
-                }
-                bits[node] = index.local[node];
-                for (int child : index.children[node]) bits[node] += bits[child];
-            }
-            var reads = new LinkedHashMap<Integer, List<Integer>>();
-            census(index, 0, isChosen, reads, true);
-            for (int id : chosen) census(index, index.first.get(id), isChosen, reads, false);
-            int best = -1;
-            long bestSaved = 0;
-            for (var entry : reads.entrySet()) {
-                if (entry.getValue().size() < 2) continue;
-                int node = index.first.get(entry.getKey());
-                long valueBits = bits[node];
-                long saved = -(2L * TAG_BITS + valueBits);
-                for (int depth : entry.getValue()) saved += valueBits - variableBits(depth + chosen.size() + 1);
-                if (saved > bestSaved || saved == bestSaved && best >= 0 && saved > 0 && node < index.first.get(best)) {
-                    best = entry.getKey();
-                    bestSaved = saved;
-                }
-            }
-            if (best < 0) break;
-            chosen.add(best);
-            isChosen.add(best);
-        }
-        return chosen;
-    }
+    /** A node inside a copy of a chosen value that a read of its binder replaces: it is in no program any more. */
+    private static final int GONE = -2;
 
     /**
-     * The reads of each candidate under {@code root}, with the lambdas around each, not entering a value that is chosen:
-     * that is one read of its variable. The root of a chosen value is its binding, which is not a read of itself.
+     * The candidate that saves the most bits when it is shared too, or -1 if none saves any. The program is priced as
+     * {@link #share} would build it from the values in {@code sorted}, {@code slot} giving each its binder:
+     * <ul>
+     *   <li>a node is live in the body, or in the binding of a chosen value, which is that value's first occurrence; every
+     *       occurrence of a chosen value is one read of its binder, and what is inside a later occurrence is gone;</li>
+     *   <li>a read costs what its index takes <b>where it stands</b>: the lambdas around it, in the body or in its
+     *       binding, and the binders between. So each occurrence of a candidate has its own bits: the same value can
+     *       cost a byte more under 127 lambdas than beside them;</li>
+     *   <li>the candidate's own binding is priced at the root, behind the binders of the smaller values, which is where it
+     *       would stand: a read inside it counts the lambdas of the value only.</li>
+     * </ul>
+     * A candidate saves, at each live occurrence, that occurrence's bits less its variable's there, and costs an
+     * application, a lambda and its binding. This is a proposal: a new binder also moves the index of the reads of larger
+     * values by one, which it does not count, and a read in a binding is priced as if every binder chosen were around the
+     * binding. {@link #share} builds what is proposed and keeps it only if it is smaller; a value in {@code refused} was
+     * proposed and was not, and is not proposed again. The work is linear in the program: each node is visited twice,
+     * and looks up one node for each byte of an index.
      */
-    private static void census(Index index, int root, Set<Integer> chosen, Map<Integer, List<Integer>> reads,
-                               boolean whole) {
-        var pending = new ArrayDeque<int[]>();
-        if (whole) {
-            pending.push(new int[] {root, 0});
-        } else {
-            for (int child : index.children[root]) pending.push(new int[] {child, index.term[root] instanceof Term.Lam ? 1 : 0});
+    private static int best(Index index, int[] first, List<Integer> sorted, int[] slot, boolean[] refused) {
+        int n = index.term.length;
+        int shared = sorted.size();
+        // The binder a node's value would take if it were shared too: after those of the smaller values chosen.
+        int[] sizes = new int[shared];
+        int[] firsts = new int[shared];
+        for (int i = 0; i < shared; i++) {
+            firsts[i] = first[sorted.get(i)];
+            sizes[i] = index.size[firsts[i]];
         }
-        while (!pending.isEmpty()) {
-            var visit = pending.pop();
-            int node = visit[0];
-            int depth = visit[1];
+        int[] place = new int[n];
+        // Where a node is live: -1 in the body, the first occurrence of a chosen value in that value's binding, or GONE.
+        int[] home = new int[n];
+        home[0] = -1;
+        // The bits by which a node's term is longer as a binding at the root than with every read in it a byte.
+        long[] far = new long[n];
+        // The innermost node around the one visited that is under a given number of lambdas. In pre-order, when a node is
+        // visited, the last node visited under fewer lambdas, k of them, is around it: any other node under k lambdas
+        // that came after the innermost such node around it would be inside that node, under more than k.
+        int[] around = new int[index.deepest + 1];
+        for (int node = 0; node < n; node++) {
             int id = index.id[node];
-            if (chosen.contains(id)) continue;
-            if (index.candidate[node]) reads.computeIfAbsent(id, _ -> new ArrayList<>()).add(depth);
-            int inner = index.term[node] instanceof Term.Lam ? depth + 1 : depth;
-            for (int child : index.children[node]) pending.push(new int[] {child, inner});
+            place[node] = slot[id] >= 0 ? slot[id] : place(sizes, firsts, index.size[node], first[id]);
+            if (home[node] != GONE && slot[id] >= 0) {
+                // A read. In the binding of a value around it, itself under d lambdas of the program, its index is at most
+                // this node's depth - d + the binders chosen - its slot: every value under few enough lambdas has it a
+                // byte longer, and those are the innermost such node and the ones around that.
+                for (int groups = 1; groups <= 4; groups++) {
+                    long lambdas = (long) index.depth[node] + shared - slot[id] - (1L << 7 * groups);
+                    if (lambdas < 0) break;
+                    int value = around[(int) lambdas];
+                    if (value <= home[node]) break; // not this side of the binding the read is in
+                    far[value] += 8;
+                }
+            }
+            int inner = home[node] == GONE ? GONE : slot[id] < 0 ? home[node] : first[id] == node ? node : GONE;
+            for (int child : index.children[node]) home[child] = inner;
+            around[index.depth[node]] = node;
         }
+        // Each live node's bits where it stands, and as a binding at the root; children before their parent.
+        long[] here = new long[n];
+        long[] own = new long[n];
+        for (int node = n - 1; node >= 0; node--) {
+            if (home[node] == GONE) continue;
+            int id = index.id[node];
+            if (slot[id] >= 0) {
+                here[node] = variableBits(lambdas(index, home, node) + binders(index, home, slot, shared, node) - slot[id]);
+                own[node] = variableBits(1);
+                continue;
+            }
+            here[node] = index.local[node];
+            own[node] = index.local[node] + far[node];
+            for (int child : index.children[node]) {
+                here[node] += here[child];
+                own[node] += own[child];
+            }
+        }
+        long[] saved = new long[first.length];
+        int[] reads = new int[first.length];
+        for (int node = 0; node < n; node++) {
+            int id = index.id[node];
+            if (home[node] == GONE || slot[id] >= 0 || refused[id] || !index.candidate[node]) continue;
+            reads[id]++;
+            // With the candidate bound too there is one binder more between this read and its own.
+            int variable = variableBits(lambdas(index, home, node) + binders(index, home, slot, shared, node) + 1 - place[node]);
+            saved[id] += here[node] - variable;
+        }
+        int best = -1;
+        long bestSaved = 0;
+        for (int id = 0; id < first.length; id++) {
+            if (reads[id] < 2) continue;
+            long total = saved[id] - (2L * TAG_BITS + own[first[id]]);
+            if (total > bestSaved || total == bestSaved && best >= 0 && total > 0 && first[id] < first[best]) {
+                best = id;
+                bestSaved = total;
+            }
+        }
+        return best;
+    }
+
+    /** The lambdas around a live node, in the body or in the binding it is in. */
+    private static int lambdas(Index index, int[] home, int node) {
+        return home[node] < 0 ? index.depth[node] : index.depth[node] - index.depth[home[node]];
+    }
+
+    /** The root binders around a live node: all of them around the body, and the smaller values' around a binding. */
+    private static int binders(Index index, int[] home, int[] slot, int shared, int node) {
+        return home[node] < 0 ? shared : slot[index.id[home[node]]];
+    }
+
+    /** How many of the chosen values, in the order they are bound, come before one of {@code size} nodes first met at {@code first}. */
+    private static int place(int[] sizes, int[] firsts, int size, int first) {
+        int low = 0;
+        int high = sizes.length;
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (sizes[middle] < size || sizes[middle] == size && firsts[middle] < first) low = middle + 1;
+            else high = middle;
+        }
+        return low;
     }
 
     /**
@@ -334,6 +427,8 @@ final class ClosedConstants {
         long[] local;
         /** The lambdas around each node. */
         int[] depth;
+        /** The most lambdas around any node. */
+        int deepest;
         /** For a builtin under forces, how many there are; -1 for any other term. */
         int[] forces;
         /** For a builtin under forces, the builtin. */
@@ -378,6 +473,7 @@ final class ClosedConstants {
             for (int node = 0; node < n; node++) {
                 for (int child : index.children[node]) index.depth[child] = index.depth[node] + (index.term[node] instanceof Term.Lam ? 1 : 0);
             }
+            for (int depth : index.depth) index.deepest = Math.max(index.deepest, depth);
             index.bottoms = new DefaultFun[n];
             int[] reach = new int[n];
             var ids = new HashMap<List<Object>, Integer>();
@@ -406,8 +502,7 @@ final class ClosedConstants {
                     case Term.Const(var constant) -> {
                         byte[] flat = UplcFlatEncoder.encodeProgram(Program.plutusV3(term));
                         key.add(new String(flat, StandardCharsets.ISO_8859_1));
-                        // Less the version and the padding after it.
-                        bits = Math.max(TAG_BITS, 8L * (flat.length - 3) - 8);
+                        bits = constantBits(constant, flat.length);
                     }
                     case Term.Builtin(var fun) -> {
                         key.add(fun.ordinal());
@@ -479,6 +574,43 @@ final class ClosedConstants {
         if (forces < 0 || builtin == null) return false;
         var signature = BuiltinSemantics.find(builtin);
         return signature != null && signature.typeArity() == forces;
+    }
+
+    /**
+     * The FLAT bits of a constant term, its tag included; {@code alone} is the length of the program that is the term.
+     * <ul>
+     *   <li>A constant with a part that FLAT pads to a byte, a byte string, {@code Data}, a string and what holds one,
+     *       has no length of its own: the padding depends on where it stands. It is priced as it stands alone in a
+     *       program, which ends on a byte after the constant, so the program's bytes less the version and the last
+     *       byte of padding are its bits there.</li>
+     *   <li>Any other constant has the same bits wherever it stands, and a program does not show them: its last padding
+     *       is one to eight bits. They are counted, by {@link #bits}: nothing is encoded for it, as encoding a large
+     *       integer takes long. A test holds the count to what the encoder writes.</li>
+     * </ul>
+     */
+    static long constantBits(Constant constant, int alone) {
+        if (padded(constant)) return Math.max(TAG_BITS, 8L * (alone - 3) - 8);
+        return TAG_BITS + bits(constant, false);
+    }
+
+    /** Whether FLAT pads a part of {@code constant} to a byte. Only what is known not to be padded says no. */
+    private static boolean padded(Constant constant) {
+        var pending = new ArrayDeque<Constant>();
+        pending.push(constant);
+        while (!pending.isEmpty()) {
+            switch (pending.pop()) {
+                case Constant.IntegerConst _, Constant.UnitConst _, Constant.BoolConst _ -> { }
+                case Constant.ListConst(_, var values) -> values.forEach(pending::push);
+                case Constant.PairConst(var first, var second) -> {
+                    pending.push(first);
+                    pending.push(second);
+                }
+                default -> {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** The FLAT bits of a variable of de Bruijn index {@code index}: the tag, then the index in 7-bit groups. */

@@ -17,7 +17,9 @@ import org.julclang.vm.ExBudget;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -29,6 +31,7 @@ import static org.julclang.compiler.uplc.compact.CompactPrograms.let;
 import static org.julclang.compiler.uplc.compact.CompactPrograms.trace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** ADR-079 D9: what is folded and shared, that undoing it gives the program, and what it may cost (V1, V5, I5). */
@@ -63,6 +66,14 @@ class ClosedConstantsTest {
         // is empty (JuLC's Java VM accepts the empty one): it is not made a constant.
         var integers = constant(new Constant.ListConst(DefaultUni.INTEGER, List.of()));
         assertNull(ClosedConstants.made(call(DefaultFun.ConstrData, integer(0), integers)));
+        // And a list that says it is of Data and holds another constant is no list of Data: the element is asked, each one,
+        // here where nothing before the fold refuses such a constant.
+        var one = new Constant.DataConst(PlutusData.integer(1));
+        for (var values : List.of(List.<Constant>of(Constant.integer(1)), List.of(one, Constant.integer(1)), List.of(Constant.integer(1), one))) {
+            var mistyped = constant(new Constant.ListConst(DefaultUni.DATA, values));
+            assertNull(ClosedConstants.made(call(DefaultFun.ConstrData, integer(0), mistyped)), values::toString);
+            assertNull(ClosedConstants.folded(call(DefaultFun.ConstrData, integer(0), mistyped)), values::toString);
+        }
         assertNull(ClosedConstants.made(call(DefaultFun.ConstrData, integer(0), Term.var(1))));
         assertNull(ClosedConstants.made(call(DefaultFun.MkNilData, Term.var(1))));
         assertNull(ClosedConstants.made(call(DefaultFun.ConstrData, integer(0))));
@@ -208,6 +219,311 @@ class ClosedConstantsTest {
         assertTrue(size(run(many)) < size(many), () -> run(many).toString());
     }
 
+    /**
+     * Each occurrence is priced where it stands (Codex's case): with the 48 bytes shared, a thunk of them is 16 bits beside
+     * the lambdas and 24 under 127 of them, where the variable takes two bytes. Three shallow thunks and the deep one save
+     * 4 bits each against a binding of 24: the thunk is not bound, and binding it would give a byte and three steps more.
+     */
+    @Test
+    void eachOccurrenceIsPricedWhereItStands() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        Term thunk = Term.delay(bytes);
+        for (int lambdas : new int[] {126, 127, 128}) {
+            Term program = new Term.Constr(0, List.of(under(lambdas, thunk), thunk, thunk, thunk, bytes));
+            var result = run(program);
+            assertEquals(List.of(bytes), rootValues(result), () -> lambdas + " lambdas: " + result);
+            // Two thunks more save what the binding takes and no more, where the deep read takes two bytes: still not bound.
+            if (lambdas >= 127) {
+                var five = run(new Term.Constr(0, List.of(under(lambdas, thunk), thunk, thunk, thunk, thunk, thunk, bytes)));
+                assertEquals(List.of(bytes), rootValues(five), () -> lambdas + " lambdas: " + five);
+            }
+            // The same with the thunk bound too, by hand, is no smaller.
+            Term read = Term.delay(Term.var(1));
+            Term onlyTheBytes = Term.apply(Term.lam("s", new Term.Constr(0, List.of(under(lambdas, Term.delay(Term.var(lambdas + 1))),
+                    read, read, read, Term.var(1)))), bytes);
+            assertEquals(size(onlyTheBytes), size(result), () -> lambdas + " lambdas");
+            Term both = Term.apply(Term.lam("#shared1", Term.apply(Term.lam("#shared2", new Term.Constr(0, List.of(under(lambdas, Term.var(lambdas + 1)),
+                    Term.var(1), Term.var(1), Term.var(1), Term.var(2)))), Term.delay(Term.var(1)))), bytes);
+            assertTrue(UplcOptimizer.alphaEquals(program, undo(both)), "the program by hand is the program");
+            assertTrue(size(result) <= size(both), () -> lambdas + " lambdas: " + size(result) + " against " + size(both));
+        }
+        // 329 bytes as written, 133 with the bytes shared, and 134 with the thunk shared too (Codex's figures, at 127).
+        Term program = new Term.Constr(0, List.of(under(127, thunk), thunk, thunk, thunk, bytes));
+        assertEquals(329, size(program));
+        assertEquals(133, size(run(program)));
+    }
+
+    /**
+     * The binding is priced where it will stand, at the root: eight thunks save 4 bits each against a binding of 24, a byte
+     * in all, though the first of them stands under 127 lambdas, where it is 24 bits and not 16.
+     */
+    @Test
+    void theBindingIsPricedAtTheRoot() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        Term thunk = Term.delay(bytes);
+        Term read = Term.delay(Term.var(1));
+        var fields = new ArrayList<Term>(List.of(under(127, thunk)));
+        var reads = new ArrayList<Term>(List.of(under(127, Term.delay(Term.var(128)))));
+        for (int i = 0; i < 7; i++) {
+            fields.add(thunk);
+            reads.add(read);
+        }
+        fields.add(bytes);
+        reads.add(Term.var(1));
+        var result = run(new Term.Constr(0, fields));
+        var values = rootValues(result);
+        assertTrue(values.size() == 2 && values.get(0).equals(bytes) && UplcOptimizer.alphaEquals(read, values.get(1)), result::toString);
+        Term onlyTheBytes = Term.apply(Term.lam("s", new Term.Constr(0, reads)), bytes);
+        assertEquals(size(onlyTheBytes) - 1, size(result));
+    }
+
+    /**
+     * A copy that a read replaces is in no program any more, so what is in it is not counted: of two thunks of 48 bytes the
+     * thunk is bound, once, and the bytes in it are read once and stay (62 bytes; binding them too gives 65).
+     */
+    @Test
+    void whatIsInADiscardedCopyIsNotCounted() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var result = run(new Term.Constr(0, List.of(Term.delay(bytes), Term.delay(bytes))));
+        assertEquals(List.of(Term.delay(bytes)), rootValues(result), result::toString);
+        assertEquals(62, size(result));
+    }
+
+    /**
+     * A read is priced in the binding it would stand in, too. Of 127 lambdas over eight reads of the shared bytes, met
+     * twice, the 126 inner ones are bound: at the root the reads in them have index 127, a byte each, and under all 127 they
+     * would have 128, two bytes each. The whole value, priced as if its reads took a byte, would look better by four bits.
+     */
+    @Test
+    void aReadIsPricedInTheBindingItWouldStandIn() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        Term tower = under(127, new Term.Constr(0, Collections.nCopies(8, bytes)));
+        var result = run(new Term.Constr(0, List.of(under(3, tower), tower, bytes)));
+        var values = rootValues(result);
+        assertEquals(2, values.size(), result::toString);
+        int lambdas = 0;
+        for (Term value = values.get(1); value instanceof Term.Lam(_, var body); value = body) lambdas++;
+        assertEquals(126, lambdas);
+        assertEquals(144, size(result));
+    }
+
+    /**
+     * No binding grows the script (Codex's case). Under 126 lambdas the eight reads of the shared bytes have index 127; a
+     * binder for the eight thunks too would save a byte by its price and move those reads to 128, a byte each: 158 bytes
+     * for 151. The program built with a value decides, and the thunk is not bound.
+     */
+    @Test
+    void aBindingThatWouldGrowTheScriptIsNotMade() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var fields = new ArrayList<Term>(Collections.nCopies(8, bytes));
+        fields.addAll(Collections.nCopies(8, Term.delay(bytes)));
+        Term program = under(126, new Term.Constr(0, fields));
+        assertEquals(900, size(program));
+        var result = run(program);
+        assertEquals(List.of(bytes), rootValues(result), result::toString);
+        assertEquals(151, size(result));
+        assertTrue(UplcOptimizer.alphaEquals(program, undo(result)));
+        // Nor one that leaves it as long: seven thunks save four bits by their price, and no byte.
+        var seven = new ArrayList<Term>(List.of(under(127, Term.delay(bytes))));
+        seven.addAll(Collections.nCopies(6, Term.delay(bytes)));
+        seven.add(bytes);
+        var same = run(new Term.Constr(0, seven));
+        assertEquals(List.of(bytes), rootValues(same), same::toString);
+    }
+
+    /**
+     * A value that was proposed and not shared is not proposed again, so the next one is: sixteen thunks are priced to
+     * save more than ten small integers, and are refused for the reads they would move; the integers are shared.
+     */
+    @Test
+    void aRefusedValueDoesNotStopTheOthers() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var fields = new ArrayList<Term>(Collections.nCopies(8, bytes));
+        fields.addAll(Collections.nCopies(16, Term.delay(bytes)));
+        var outer = new ArrayList<Term>(Collections.nCopies(10, integer(5)));
+        outer.add(under(126, new Term.Constr(0, fields)));
+        Term program = new Term.Constr(0, outer);
+        var result = run(program);
+        assertEquals(List.of(integer(5), bytes), rootValues(result), result::toString);
+        assertTrue(UplcOptimizer.alphaEquals(program, undo(result)));
+    }
+
+    /**
+     * A value is shared only if it occurs twice (D9, and ADR-076 D2 before it), though one that occurs once can be shorter
+     * at the root: 127 lambdas over eight reads of the shared bytes, bound there, would have those reads a byte shorter,
+     * 141 bytes for 146. One binding.
+     */
+    @Test
+    void aValueThatOccursOnceIsNotShared() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var result = run(new Term.Constr(0, List.of(under(127, new Term.Constr(0, Collections.nCopies(8, bytes))), bytes)));
+        assertEquals(List.of(bytes), rootValues(result), result::toString);
+        assertEquals(146, size(result));
+    }
+
+    // --- What is proposed. The encoding refuses what a wrong price proposes, so a price is pinned where a wrong one
+    // costs proposals, of which there are 64, or proposes in an order that ends elsewhere (the reviewer's programs).
+
+    /**
+     * What is in a copy that a read replaces is not counted, where counting it spends the proposals: with the thunk of
+     * the bytes shared, the bytes are read once, in its binding. Counted in the seven copies too, they are proposed and
+     * refused, again and again in place of what does pay: 238 bytes and one binding, for 141 and two.
+     */
+    @Test
+    void whatIsInADiscardedCopyIsNotProposed() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var fields = new ArrayList<Term>(List.of(Term.delay(bytes)));
+        fields.addAll(Collections.nCopies(7, under(127, Term.delay(bytes))));
+        fields.add(bytes);
+        Term program = new Term.Constr(0, fields);
+        assertEquals(922, size(program));
+        var result = run(program);
+        assertEquals(2, roots(result), result::toString);
+        assertEquals(141, size(result));
+        // And with thirty-three pairs of thunks, each of bytes of its own, and a pair of other bytes after them: all 34.
+        var pairs = new ArrayList<Term>();
+        for (int i = 1; i <= 33; i++) {
+            byte[] filled = new byte[48];
+            java.util.Arrays.fill(filled, (byte) i);
+            pairs.addAll(Collections.nCopies(2, Term.delay(constant(Constant.byteString(filled)))));
+        }
+        pairs.addAll(Collections.nCopies(2, sevens()));
+        var all = run(new Term.Constr(0, pairs));
+        assertEquals(34, roots(all));
+        assertEquals(1886, size(all));
+    }
+
+    /**
+     * A value is priced with what is shared in it read through its variable. Seventy functions, each twice, hold the
+     * shared bytes: priced with the bytes written out they look worth a binding each, are refused each, and leave no
+     * proposal for the pair of other bytes that is: 641 bytes and one binding, for 625 and two.
+     */
+    @Test
+    void aValuePricedWithWhatIsSharedInItLeavesTheProposalsToWhatPays() {
+        var bytes = constant(Constant.byteString(new byte[48]));
+        var fields = new ArrayList<Term>();
+        for (int i = 0; i < 70; i++) fields.addAll(Collections.nCopies(2, Term.lam("y", new Term.Constr(i, List.of(bytes)))));
+        fields.addAll(Collections.nCopies(2, sevens()));
+        Term program = new Term.Constr(0, fields);
+        assertEquals(7606, size(program));
+        var result = run(program);
+        assertEquals(List.of(bytes, sevens()), rootValues(result), result::toString);
+        assertEquals(625, size(result));
+    }
+
+    /**
+     * Each copy is priced where it stands, where the first one's price for all would end elsewhere: a function of the
+     * integer beside the lambdas and one under 126 of them. Two bindings and 86 bytes; priced as the first, 87 and one.
+     * And three of them under 126 lambdas with one beside: 93 bytes, for 95.
+     */
+    @Test
+    void eachCopyIsPricedWhereItStandsInWhatIsProposed() {
+        Term integer = integer(70_000);
+        Term function = Term.lam("y", new Term.Constr(0, List.of(integer)));
+        Term program = new Term.Constr(0, List.of(new Term.Constr(0, List.of(integer, integer)), function, under(126, function)));
+        assertEquals(92, size(program));
+        var result = run(program);
+        assertEquals(2, roots(result), result::toString);
+        assertEquals(86, size(result));
+        Term constant = Term.lam("x", integer);
+        Term other = new Term.Constr(0, List.of(constant, under(126, new Term.Constr(0, List.of(constant, constant, constant))),
+                new Term.Constr(0, List.of(integer, integer, integer)), Term.error(), Term.error(), Term.error()));
+        assertEquals(106, size(other));
+        assertEquals(93, size(run(other)));
+    }
+
+    /**
+     * The read that a binding would leave is priced where it stands: two large integers under 127 lambdas would be read
+     * there at two bytes each, and beside them a pair of two bytes each. 97 bytes; with every such read priced at a
+     * byte, 98.
+     */
+    @Test
+    void theReadABindingLeavesIsPricedWhereItStands() {
+        Term large = constant(Constant.integer(BigInteger.ONE.shiftLeft(40)));
+        Term two = constant(Constant.byteString(new byte[] {2, 2}));
+        Term program = new Term.Constr(0, List.of(under(127, new Term.Constr(0, List.of(large, large))),
+                new Term.Constr(0, List.of(two, two)), Term.error()));
+        assertEquals(99, size(program));
+        assertEquals(97, size(run(program)));
+    }
+
+    /**
+     * A constant that FLAT does not pad has its bits exactly (the reviewer's case): the integer 100 is 26 bits, and
+     * priced as 24 its four reads, two of them under 127 lambdas, did not look worth its binding. 83 bytes for 84.
+     */
+    @Test
+    void anIntegerIsPricedByItsBits() {
+        Term hundred = integer(100);
+        Term program = new Term.Constr(0, List.of(hundred, hundred, under(127, new Term.Constr(0, List.of(hundred, hundred)))));
+        assertEquals(84, size(program));
+        var result = run(program);
+        assertEquals(List.of(hundred), rootValues(result), result::toString);
+        assertEquals(83, size(result));
+    }
+
+    /**
+     * The bits of a constant that FLAT does not pad are counted, not encoded; here the count is held to the encoder.
+     * Eight of the constant in a constructor add a whole number of bytes to the empty constructor, a bit before each
+     * included, so the difference in bytes, less that bit, is the constant's bits exactly, whatever the last padding.
+     */
+    @Test
+    void theBitsOfAnUnpaddedConstantAreWhatTheEncoderWrites() {
+        var constants = new ArrayList<Constant>(List.of(Constant.unit(), Constant.bool(true), Constant.bool(false),
+                new Constant.ListConst(DefaultUni.DATA, List.of()),
+                new Constant.ListConst(DefaultUni.pairOf(DefaultUni.DATA, DefaultUni.DATA), List.of()),
+                new Constant.ListConst(DefaultUni.listOf(DefaultUni.INTEGER), List.of(
+                        new Constant.ListConst(DefaultUni.INTEGER, List.of()),
+                        new Constant.ListConst(DefaultUni.INTEGER, List.of(Constant.integer(BigInteger.TEN))))),
+                new Constant.PairConst(Constant.integer(BigInteger.valueOf(-70_000)), Constant.bool(true)),
+                new Constant.PairConst(Constant.unit(), new Constant.PairConst(Constant.integer(BigInteger.ONE), Constant.unit())),
+                new Constant.ListConst(DefaultUni.pairOf(DefaultUni.INTEGER, DefaultUni.BOOL), List.of(
+                        new Constant.PairConst(Constant.integer(BigInteger.ZERO), Constant.bool(false))))));
+        for (int shift : new int[] {0, 5, 6, 7, 12, 13, 14, 20, 21, 62, 63, 64, 4_095, 262_143}) {
+            for (var value : List.of(BigInteger.ONE.shiftLeft(shift), BigInteger.ONE.shiftLeft(shift).subtract(BigInteger.ONE))) {
+                constants.add(Constant.integer(value));
+                constants.add(Constant.integer(value.negate()));
+            }
+        }
+        var random = new Random(796);
+        for (int i = 0; i < 400; i++) constants.add(unpadded(random, 3));
+        int empty = size(new Term.Constr(0, List.of()));
+        for (var value : constants) {
+            Term term = constant(value);
+            long written = size(new Term.Constr(0, Collections.nCopies(8, term))) - empty - 1;
+            assertEquals(written, ClosedConstants.constantBits(value, size(term)), value::toString);
+        }
+    }
+
+    /** A random constant with no part that FLAT pads. */
+    private static Constant unpadded(Random random, int depth) {
+        return switch (depth == 0 ? random.nextInt(3) : random.nextInt(5)) {
+            case 0 -> Constant.integer(new BigInteger(random.nextInt(130), random).multiply(BigInteger.valueOf(random.nextBoolean() ? 1 : -1)));
+            case 1 -> Constant.bool(random.nextBoolean());
+            case 2 -> Constant.unit();
+            case 3 -> new Constant.PairConst(unpadded(random, depth - 1), unpadded(random, depth - 1));
+            default -> {
+                var first = unpadded(random, depth - 1);
+                var values = new ArrayList<Constant>();
+                // A list's elements are of one type: copies of one shape, with integers of their own where it has them.
+                for (int i = random.nextInt(4); i > 0; i--) values.add(first);
+                yield new Constant.ListConst(first.type(), values);
+            }
+        };
+    }
+
+    /** Sixteen bytes of 7. */
+    private static Term sevens() {
+        byte[] bytes = new byte[16];
+        java.util.Arrays.fill(bytes, (byte) 7);
+        return constant(Constant.byteString(bytes));
+    }
+
+    /** {@code term} under {@code lambdas} lambdas. */
+    private static Term under(int lambdas, Term term) {
+        for (int i = 0; i < lambdas; i++) term = Term.lam("x", term);
+        return term;
+    }
+
     /** D10: nothing runs after D9; a binding its FOLD made trivial stays, as no round follows it. */
     @Test
     void whatFoldMadeIsLeftAlone() {
@@ -251,8 +567,15 @@ class ClosedConstantsTest {
             fields.add(bytes);
             fields.add(bytes);
         }
-        var result = run(new Term.Constr(0, fields));
+        Term program = new Term.Constr(0, fields);
+        var reported = new ArrayList<Integer>();
+        var result = CompactPhase.rewrite(program, D9, (rule, walk, from, sites, after) -> reported.addAll(sites)).term();
         assertEquals(ClosedConstants.MAX_SHARED, roots(result));
+        // The oracle of the sites reads sixty-four bindings in the time of sixty-four: none reads another here, and
+        // resolving each from the ones before it, again for each, would take 2^63 steps for the last.
+        var read = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> readSites(program, result));
+        assertEquals(reported, read);
+        assertEquals(2 * ClosedConstants.MAX_SHARED, read.size());
     }
 
     /** V1 and V5 on random programs: undoing the root bindings gives the program D9 shared from, and it means the same. */
@@ -262,9 +585,11 @@ class ClosedConstantsTest {
         int folded = 0;
         for (var program : CompactOracles.programs(9_000_000, 4_000)) {
             var walks = new ArrayList<String>();
+            var run = new ArrayList<CompactOracles.Walk>();
             var before = new Term[1];
             var result = CompactPhase.rewrite(program, D9, (rule, walk, from, sites, after) -> {
                 walks.add(walk);
+                run.add(new CompactOracles.Walk(walk, from, sites, after));
                 if (walk.equals("FOLD")) CompactOracles.assertSameWalk(rule, walk, from, sites, after, from::toString);
                 if (walk.equals("SHARE")) {
                     assertEquals(readSites(from, after), sites, from::toString);
@@ -278,7 +603,7 @@ class ClosedConstantsTest {
             }).term();
             if (walks.contains("FOLD")) folded++;
             if (walks.contains("SHARE")) shared++;
-            if (!walks.isEmpty()) CompactOracles.assertSame(D9, program, result, program::toString);
+            if (!walks.isEmpty()) CompactOracles.assertSameRun(D9, program, result, run, program::toString);
         }
         assertTrue(shared > 200 && folded > 200, shared + " shared, " + folded + " folded");
     }
@@ -395,21 +720,18 @@ class ClosedConstantsTest {
         var reads = new java.util.TreeSet<Integer>();
         zip(before, body, 0, new int[1], reads);
         // Each binding is its value's first occurrence, in which the smaller values it holds are read too.
+        // Each value with the ones bound outside it substituted, closed: resolved once, outermost first, and read back
+        // by the values bound inside it.
+        var undone = new ArrayList<Term>();
         for (int i = 0; i < bound.size(); i++) {
             Term value = bound.get(i);
-            for (int j = i - 1; j >= 0; j--) value = TestTerms.substitute(value, undone(bound, j));
+            for (int j = i - 1; j >= 0; j--) value = TestTerms.substitute(value, undone.get(j));
+            undone.add(value);
             int first = firstOccurrence(before, value, new int[1]);
             assertTrue(first >= 0, "a shared value that does not occur");
             zip(subterm(before, first, new int[1]), bound.get(i), 0, new int[] {first}, reads);
         }
         return List.copyOf(reads);
-    }
-
-    /** The bound value {@code j} with the ones bound outside it substituted, closed. */
-    private static Term undone(List<Term> bound, int j) {
-        Term value = bound.get(j);
-        for (int k = j - 1; k >= 0; k--) value = TestTerms.substitute(value, undone(bound, k));
-        return value;
     }
 
     /** Walks {@code from} and {@code to} together; a variable of {@code to} past its own lambdas is a read of {@code from}'s node. */
