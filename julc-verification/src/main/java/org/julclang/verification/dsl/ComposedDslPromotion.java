@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashSet;
+import java.util.List;
 
 /** Authoritative generic promotion of an admitted public schema-1 property set. */
 public final class ComposedDslPromotion {
@@ -22,14 +23,21 @@ public final class ComposedDslPromotion {
             ContractSchema schema,
             String validatorTitle,
             String sourcePath) {
+        return promote(candidate, schema, validatorTitle, sourcePath, List.of());
+    }
+
+    public static ComposedDslProperty promote(
+            DslPropertySet candidate, ContractSchema schema, String validatorTitle,
+            String sourcePath, List<String> records) {
+        records = List.copyOf(records);
         if (!DslPropertySet.FORMAT.equals(candidate.format())
                 || candidate.schemaVersion() != DslPropertySet.SCHEMA_VERSION) {
             throw new IllegalArgumentException(
                     "Generic promotion requires " + DslPropertySet.FORMAT + " schema 1");
         }
         DslPropertySet normalized = DslPropertyValidator.validateAndNormalize(
-                candidate, schema, DslPropertyValidator.MAX_AST_NODES);
-        ProjectedContractTypes projected = ContractTypeProjection.project(schema);
+                candidate, schema, DslPropertyValidator.MAX_AST_NODES, records);
+        ProjectedContractTypes projected = ContractTypeProjection.project(schema, records);
         return promoteNormalized(normalized, validatorTitle, sourcePath, projected);
     }
 

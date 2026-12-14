@@ -75,6 +75,47 @@ For an explicit `@MultiValidator`, `--validator` is the base Java class and
 `--purpose` selects one exact interface. Supported purpose values are
 `spending`, `minting`, `rewarding`, and `certifying`.
 
+### Decode an inline record outside the public interface
+
+Some spending validators accept raw `PlutusData` and read state from a resolved
+input. To generate a typed decoder, pass the same options to both `verify dsl-init`
+and `verify dsl`. For example, a nested record `State` in `example.Counter` can use
+
+```bash
+--include-type example.Counter.State --expected-cbor deployment.hex
+```
+
+Repeat `--include-type` for other records. Use exact IDs from the compiler's
+named definitions. JuLC follows field dependencies and rejects unknown IDs,
+non-record roots, duplicates and ambiguous generated names. The option adds
+verification types in memory. The published datum, redeemer, blueprint and
+compiled script keep their original representations.
+
+For a `State` with a `byte[] owner` field, a spending model provides
+
+```java
+var signed = model.whenOwnInputState(state ->
+        model.context().txInfo().signatories().contains(state.owner()));
+```
+
+This selects the **first** input matching the spending reference and checks
+its resolved output. Missing input, absent or hash-only datum, wrong constructor,
+wrong arity and failed field decoding all yield false. To choose the output
+yourself, use `model.whenInlineState(output.datum(), state -> ...)`. A validator
+that uses a different lookup order needs an explicit uniqueness condition when
+the domain admits duplicate references. Check reachability of the intended
+action separately. A successful spend of another action cannot establish it.
+
+The optional `--expected-cbor` file contains exactly the unparameterized
+validator's double-CBOR hex, with optional surrounding whitespace. JuLC reads
+it before building and checks it against the selected script. Store it outside
+the build directory because ordinary builds replace their outputs. Applied
+scripts require a separate binding and are rejected by this option. The DSL
+run checks the blueprint snapshot again after the worker. Its manifest records
+the blueprint SHA-256, compiler target, optimizer, optional cost profile, sorted
+record IDs, script hash and compiled code digest. A matching workspace alone
+does not establish any property.
+
 ## 2. Implement `VerificationSpecification`
 
 ```java

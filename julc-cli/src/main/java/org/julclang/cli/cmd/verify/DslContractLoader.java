@@ -28,6 +28,14 @@ final class DslContractLoader {
             Path projectDirectory,
             String validatorTitle,
             VerificationPurpose requestedPurpose) throws Exception {
+        return load(projectDirectory, validatorTitle, requestedPurpose, null);
+    }
+
+    static Loaded load(Path projectDirectory, String validatorTitle,
+                       VerificationPurpose requestedPurpose, Path expectedCbor) throws Exception {
+        // The build may replace build/plutus/*.compiledCode.hex, including an alias
+        // of the supplied path. Freeze the caller's candidate before any writes.
+        String expectedHex = expectedCbor == null ? null : Files.readString(expectedCbor).strip();
         Path project = projectDirectory.toAbsolutePath().normalize();
         if (!Files.isRegularFile(ProjectLayout.tomlFile(project))) {
             throw new IllegalArgumentException("Not a JuLC project: " + project);
@@ -43,8 +51,8 @@ final class DslContractLoader {
         }
         var pool = ProjectSourceResolver.buildPool(scan.libraries());
         var libraries = ProjectSourceResolver.resolve(source, pool);
-        var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                ProjectSourceResolver.options(new CompilerOptions(), pool))
+        var options = ProjectSourceResolver.options(new CompilerOptions(), pool);
+        var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                 .compileContract(source, libraries);
         if (compiled.compileResult().hasErrors()) {
             throw new CompilerException(compiled.compileResult().diagnostics());
@@ -69,6 +77,7 @@ final class DslContractLoader {
             selectedPurpose = requestedPurpose;
         }
         ContractSchema selectedSchema = fullSchema.select(selectedPurpose.compilerPurpose());
+        String blueprintHash = VerificationFiles.sha256(blueprint);
         var resolved = ArtifactCommand.inspectForPurpose(
                 blueprint, validatorTitle, selectedPurpose.cip57Name());
         var artifact = resolved.artifact();
@@ -80,8 +89,20 @@ final class DslContractLoader {
             throw new IllegalStateException(
                     "Observational DSL compile does not match exact blueprint artifact");
         }
+        if (expectedHex != null) {
+            if (!selectedSchema.parameters().isEmpty()) {
+                throw new IllegalArgumentException("Cannot bind an unapplied parameterized validator to a deployment");
+            }
+            if (!compiledCode.equalsIgnoreCase(expectedHex)) {
+                throw new IllegalArgumentException("Expected CBOR differs from selected validator "
+                        + resolved.blueprintEntryTitle());
+            }
+        }
         return new Loaded(project, blueprint, artifact.artifactId(), source,
-                selectedSchema, selectedPurpose, resolved.blueprintEntryTitle());
+                selectedSchema, selectedPurpose, resolved.blueprintEntryTitle(), resolved,
+                blueprintHash, options.getTarget().profileId(), options.getOptimizationLevel().profileId(),
+                options.getOptimizationCostProfile() == null ? null
+                        : options.getOptimizationCostProfile().profileId());
     }
 
     private static VerificationPurpose purpose(ContractSchema.Purpose purpose) {
@@ -102,5 +123,10 @@ final class DslContractLoader {
             String source,
             ContractSchema schema,
             VerificationPurpose purpose,
-            String blueprintEntryTitle) { }
+            String blueprintEntryTitle,
+            ArtifactCommand.ResolvedArtifact resolved,
+            String blueprintSha256,
+            String compilerTarget,
+            String optimizationProfile,
+            String costProfile) { }
 }

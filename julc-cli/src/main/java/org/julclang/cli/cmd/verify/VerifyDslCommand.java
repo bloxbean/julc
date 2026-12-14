@@ -11,6 +11,7 @@ import picocli.CommandLine.Parameters;
 import java.io.File;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.regex.Pattern;
 
@@ -23,6 +24,10 @@ public final class VerifyDslCommand implements Callable<Integer> {
     @Option(names = "--purpose",
             description = "Required for a multi-validator: ${COMPLETION-CANDIDATES}")
     private VerificationPurpose purpose;
+    @Option(names = "--include-type", description = "Compiler record ID for strict inline decoding (repeatable)")
+    private List<String> records = List.of();
+    @Option(names = "--expected-cbor", description = "File containing the exact deployment script CBOR hex")
+    private Path expectedCbor;
     @Option(names = "--spec-class", required = true)
     private String specificationClass;
     @Option(names = "--spec-classpath", required = true)
@@ -48,7 +53,7 @@ public final class VerifyDslCommand implements Callable<Integer> {
             if (workerTimeoutSeconds <= 0) {
                 throw new IllegalArgumentException("Worker timeout must be positive");
             }
-            var loaded = DslContractLoader.load(projectDir, validator, purpose);
+            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor);
             var progress = VerificationProgress.console(System.out);
             progress.heading("Preparing typed DSL verification for " + validator + " ...");
             Path worker = loaded.project().resolve("build/verification-dsl-worker")
@@ -59,13 +64,13 @@ public final class VerifyDslCommand implements Callable<Integer> {
             try (var task = progress.start("Executing trusted Java property builder")) {
                 candidate = new DslWorkerRunner().run(
                         workerClasspath, specificationClass, loaded.schema(), worker,
-                        Duration.ofSeconds(workerTimeoutSeconds));
+                        Duration.ofSeconds(workerTimeoutSeconds), records);
                 task.succeed();
             }
             ComposedDslProperty property;
             try (var task = progress.start("Validating reviewed typed property")) {
                 property = ComposedDslPromotion.promote(
-                        candidate, loaded.schema(), validator, sourcePath);
+                        candidate, loaded.schema(), validator, sourcePath, records);
                 task.succeed(property.template());
             }
             Path output = outputDirectory == null
@@ -73,7 +78,7 @@ public final class VerifyDslCommand implements Callable<Integer> {
                     : outputDirectory.toAbsolutePath().normalize();
             try (var task = progress.start("Generating hash-bound verification workspace")) {
                 VerificationProjectGenerator.generateComposedDsl(
-                        loaded.blueprint(), property, loaded.schema(),
+                        loaded, property, records,
                         fuel, recursiveDepth, output, force);
                 task.succeed(output.toString());
             }
