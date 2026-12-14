@@ -1,0 +1,23 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchMultisig {
+    @Param static byte[] a;
+    @Param static byte[] b;
+    @Param static byte[] c;
+
+    @Entrypoint
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        boolean x = ContextsLib.signedBy(tx, a);
+        boolean y = ContextsLib.signedBy(tx, b);
+        boolean z = ContextsLib.signedBy(tx, c);
+        return (x && y) || (x && z) || (y && z);
+    }
+}

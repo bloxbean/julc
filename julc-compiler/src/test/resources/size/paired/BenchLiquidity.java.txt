@@ -1,0 +1,28 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchLiquidity {
+    @Param static PolicyId policy;
+    @Param static TokenName token;
+
+    @Entrypoint
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var input = ContextsLib.findOwnInput(ctx).get().resolved();
+        var outs = tx.outputs().filter(o -> Builtins.equalsData(o.address(), input.address()));
+        if (outs.isEmpty() || !outs.tail().isEmpty()) return false;
+        var out = outs.head();
+        BigInteger x = input.value().lovelaceOf();
+        BigInteger y = input.value().assetOf(policy, token);
+        BigInteger a = out.value().lovelaceOf();
+        BigInteger b = out.value().assetOf(policy, token);
+        if (x.signum() <= 0 || y.signum() <= 0 || a.signum() <= 0 || b.signum() <= 0) return false;
+        return !a.equals(x) && a.multiply(y).equals(b.multiply(x));
+    }
+}
