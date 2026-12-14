@@ -132,7 +132,7 @@ class CompactCorpusTest {
             if (found != null) pool.put(found.fqcn(), found);
         }
         var options = new CompilerOptions().setOptimizationLevel(level);
-        if (off) CompactPhase.RULES.forEach(options::disableOptimizationRule);
+        if (off) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
         options.setJarLibrarySources(LibrarySourceResolver.jarSourceTexts(pool, classpath));
         var resolved = LibrarySourceResolver.resolveLibrarySources(source, pool).stream().map(LibrarySource::source).toList();
         var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source, resolved);

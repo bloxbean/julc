@@ -73,7 +73,9 @@ public sealed interface PirTerm {
      * Match a native List<Data>, binding its raw head and tail only in consBranch.
      * The scrutinee is evaluated once; only the selected branch runs. No element
      * decoding is implicit: partial decoders must remain explicit in consBranch.
-     * Producers must prove the List<Data> representation (currently for-each only).
+     * Producers must prove the List<Data> representation: for-each, and ADR-079 D3's boundary
+     * checks, whose scrutinee is the second component of {@code unConstrData} or a tail that a
+     * list case bound.
      * Native pairs, arrays and Data-wrapped lists are not this representation.
      */
     record ListMatch(PirTerm scrutinee, String headName, String tailName,

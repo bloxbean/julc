@@ -226,6 +226,28 @@ class HandlerBindingSharingTest {
         assertSame(term, HandlerBindingSharing.share(term, candidates("A.m")));
     }
 
+    /**
+     * ADR-079 I5 (Codex CX-R15): a given selection names what may be shared. Of a chain A.m0, A.m1 that both qualify, given
+     * A.m0 alone, only A.m0 is hoisted: the candidate the fork measures is the first's sharing, not another one it rejects.
+     */
+    @Test
+    void onlyTheGivenMethodsAreShared() {
+        Function<Integer, Term> handler = h -> let("A.m0", Term.lam("#p", add(Term.var(1), integer(1))),
+                let("A.m1", Term.lam("#p", add(Term.apply(Term.var(2), Term.var(1)), integer(1))),
+                        Term.apply(Term.var(1), Term.var(3))));
+        Term term = twoHandlers(handler);
+        var own = new ArrayList<List<String>>();
+        Term both = HandlerBindingSharing.share(term, candidates("A.m0", "A.m1"), own::add, null);
+        assertEquals(List.of(List.of("A.m0", "A.m1")), own, "without a selection both qualify");
+        assertEquals(1, bindings(both, "A.m1"));
+        var reported = new ArrayList<List<String>>();
+        Term given = HandlerBindingSharing.share(term, candidates("A.m0", "A.m1"), reported::add, List.of("A.m0"));
+        assertEquals(List.of(List.of("A.m0")), reported);
+        assertEquals(1, bindings(given, "A.m0"));
+        assertEquals(2, bindings(given, "A.m1"), "a method that is not given stays in each handler");
+        assertSameRuns(term, given);
+    }
+
     @Test
     void aLongChainIsDecidedQuickly() {
         int methods = 4_000;

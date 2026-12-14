@@ -320,8 +320,14 @@ class CompactOnChainTest extends E2ETestBase {
         String block = output.substring(logs + "\nScript execution logs:".length(), end);
         if (block.startsWith(" ")) block = block.substring(1);
         var lines = new ArrayList<>(List.of(block.split("\n", -1)));
-        // The block ends with the line break of its last message and one empty separator line, or is empty.
-        while (!lines.isEmpty() && lines.getLast().isEmpty()) lines.removeLast();
+        // The block is each message with its line break, and one empty separator line: split, that is the messages and
+        // exactly two empty strings. Only those two go: a last message that is itself empty is a message (Codex CX-R20).
+        if (lines.size() >= 2 && lines.getLast().isEmpty() && lines.get(lines.size() - 2).isEmpty()) {
+            lines.removeLast();
+            lines.removeLast();
+        } else if (lines.equals(List.of(""))) {
+            lines.clear();
+        }
         return new Failure(witness.group(1), cause, List.copyOf(lines));
     }
 

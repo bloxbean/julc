@@ -111,6 +111,11 @@ class BoundaryForkTest {
         assertTrue(flat(forked).length < flat(plain).length, flat(forked).length + " against " + flat(plain).length);
         assertEquals(CompactPhase.BOUNDARY_FUNCTIONS_RULE, forked.compactReport().steps().getFirst().rule());
         assertEquals(flat(plain).length, forked.compactReport().withoutD3().flatBytes());
+        // D11: D3's sites are the two checks it replaced, the datum's and the redeemer's, in program order.
+        var sites = forked.compactReport().steps().getFirst().sites();
+        assertEquals(2, sites.size(), sites::toString);
+        assertTrue(sites.get(0) < sites.get(1), sites::toString);
+        assertEquals(forked.compactReport().compact(), forked.compactReport().withD3());
     }
 
     /** A D3 candidate that is not smaller is not the result, and leaves nothing behind. */
@@ -124,7 +129,10 @@ class BoundaryForkTest {
         var lines = new ArrayList<String>();
         var forked = compile(lines);
         assertArrayEquals(flat(plain), flat(forked));
-        assertEquals(plain.compactReport(), forked.compactReport());
+        // D11: the candidate compared is reported by its size, and nothing else of it is.
+        var withD3 = forked.compactReport().withD3();
+        assertTrue(withD3 != null && withD3.flatBytes() > flat(plain).length, () -> String.valueOf(withD3));
+        assertEquals(plain.compactReport().withD3Compared(withD3), forked.compactReport());
         assertEquals(plain.optimizationReport(), forked.optimizationReport());
         assertEquals(plainLines, lines);
     }
@@ -190,7 +198,9 @@ class BoundaryForkTest {
     void twoRecordRootsKeepTheirCandidate() {
         var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
                 .disableOptimizationRule(SharedBindings.RULE).disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE);
-        var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(TWO_RECORDS);
+        var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+                .disableOptimizationRule(SharedBindings.RULE).disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE)
+                .disableOptimizationRule(CompactPhase.BOUNDARY_FUNCTIONS_RULE)).compile(TWO_RECORDS);
         var asked = new int[1];
         BoundaryForms.TEST_FORM.set(form -> {
             asked[0]++;
@@ -206,9 +216,26 @@ class BoundaryForkTest {
     /** A form that reads what the check it replaces does not is refused, whatever binds that name in the program. */
     @Test
     void aFormReadsOnlyWhatItsCheckReads() {
+        // A form that reads what its check does not is no form of that check: there is then no D3 candidate, and the
+        // compilation is the one without it, not a failure (Codex CX-R55).
+        var plain = compileWithoutD3(new ArrayList<>());
         BoundaryForms.TEST_FORM.set(form -> new PirTerm.Var("datum", new PirType.BoolType()));
-        var error = assertThrows(IllegalStateException.class, () -> compile(new ArrayList<>()));
-        assertTrue(error.getMessage().contains("reads what the check does not"), error::getMessage);
+        var forked = compile(new ArrayList<>());
+        assertArrayEquals(flat(plain), flat(forked));
+        assertEquals(plain.compactReport(), forked.compactReport());
+    }
+
+    /**
+     * A form that binds a name the compiler did not invent is an error of D3's own, and fails the compilation rather than
+     * falling back to the candidate without D3 (Codex, review of the CX-R55 fix; ADR-079: an error while building a
+     * candidate is an error of the compilation).
+     */
+    @Test
+    void aFormThatBindsAPlainNameFailsTheCompilation() {
+        BoundaryForms.TEST_FORM.set(form -> new PirTerm.Let("accidental", new PirTerm.Const(Constant.unit()), form));
+        var thrown = assertThrows(RuntimeException.class, () -> compile(new ArrayList<>()));
+        String message = thrown.getMessage() + " / " + (thrown.getCause() == null ? "" : thrown.getCause().getMessage());
+        assertTrue(message.contains("binds a name the compiler did not invent"), thrown.getClass() + ": " + message);
     }
 
     /** D3's rule off, and the routes that build no root's check, do not fork. */

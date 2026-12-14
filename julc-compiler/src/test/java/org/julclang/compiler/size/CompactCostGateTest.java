@@ -59,14 +59,14 @@ class CompactCostGateTest {
         var dearer = new ArrayList<String>();
         var scenarios = scenarios();
         var milestones = List.of(List.of(INLINE), List.of(INLINE, SIMPLIFY),
-                List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES);
+                List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES, CompactPhase.LEVEL_RULES);
         assertTrue(scenarios.stream().anyMatch(Scenario::accepts));
         for (var off : List.<List<String>>of(List.of(), List.of(SharedBindings.RULE), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE),
                 List.of(SharedBindings.RULE, UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
             var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off, List.of()));
             for (var rules : milestones) {
-                assertTrue(CompactPhase.RULES.containsAll(rules), rules::toString);
-                var disabled = CompactPhase.RULES.stream().filter(rule -> !rules.contains(rule)).toList();
+                assertTrue(CompactPhase.LEVEL_RULES.containsAll(rules), rules::toString);
+                var disabled = CompactPhase.LEVEL_RULES.stream().filter(rule -> !rules.contains(rule)).toList();
                 var compact = CounterBenchmarkTest.julc("PV11_COMPACT", source, options(OptimizationLevel.PV11_COMPACT, off, disabled));
                 System.out.printf("%nCostGate without %s, rules %s: %d -> %d FLAT bytes%n", off, rules, safe.flatSize(), compact.flatSize());
                 for (var scenario : scenarios) {

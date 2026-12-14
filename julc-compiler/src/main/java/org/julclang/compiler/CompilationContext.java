@@ -148,7 +148,10 @@ public final class CompilationContext {
      * shared in the first, O17 each value of it that occurs here whatever its count, and neither anything else.
      */
     public void giveSharedSelections(Map<String, List<String>> selections) {
-        if (heldLog == null) throw new IllegalStateException("only a candidate of I6's fork is given what to share");
+        // Only where the fork runs: at any other level, in a source-map build or with D3 off, O16 and O17 choose for
+        // themselves, as they did before ADR-079 (I7).
+        if (heldLog == null || boundaryForms() == null)
+            throw new IllegalStateException("only D3's candidate of I6's fork, at the compact level, is given what to share");
         givenSelections = Map.copyOf(selections);
     }
 

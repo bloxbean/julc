@@ -64,7 +64,7 @@ public final class CompactPhase {
      * rules make of it (I6). Records the report. Where the rules do not apply, it does nothing.
      * <p>
      * The two differ in nothing but the UPLC, so they have one compilation, with its diagnostics, provenance and everything a
-     * caller's lookup is asked. I6's fork into two is for a rule that lowers differently, and there is none yet (D3).
+     * caller's lookup is asked. The backend compares D3's separate lowering after this phase runs on each candidate.
      */
     public static Program run(Program safe, CompilationContext context) {
         if (!context.compactRulesApply()) return safe;

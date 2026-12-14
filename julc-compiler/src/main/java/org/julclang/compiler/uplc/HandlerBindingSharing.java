@@ -195,8 +195,9 @@ final class HandlerBindingSharing {
 
     /**
      * ADR-079 I5, for I6's fork: with {@code given} not null, the methods the first candidate shared. Nothing is shared if it
-     * shared nothing; otherwise every condition here still holds, and only the size test is left out, so the result is
-     * the first's sharing wherever the methods qualify alike (the fork compares what is reported).
+     * shared nothing; otherwise only those methods are candidates, every condition here still holds of them, and only the
+     * size test is left out, so the result is the first's sharing wherever they qualify alike (the fork compares what is
+     * reported).
      */
     static Term share(Term term, HandlerBindings handlers, java.util.function.Consumer<List<String>> selected, List<String> given) {
         if (!handlers.any() || given != null && given.isEmpty()) return term;
@@ -205,12 +206,17 @@ final class HandlerBindingSharing {
         var occurrences = census.occurrences();
 
         var shared = new LinkedHashSet<String>();
+        // A hash set, whose bins of equal hashes are ordered trees for strings, asked once for each method; the order of
+        // what is shared is the census's, as without a selection.
+        var allowed = given == null ? null : new HashSet<>(given);
         for (var entry : occurrences.entrySet()) {
             var found = entry.getValue();
             var first = found.getFirst();
             var spines = new HashSet<Integer>();
             for (var occurrence : found) spines.add(occurrence.spine());
-            if (found.size() == handlers.handlers() && spines.size() == found.size()
+            // A given selection names what may be shared: a method outside it stays in each handler, whatever qualifies.
+            if ((allowed == null || allowed.contains(entry.getKey()))
+                    && found.size() == handlers.handlers() && spines.size() == found.size()
                     && isTotalValue(first.value(), first.scope())
                     && !UplcOptimizer.inlinesWhenUsedOnce(first.value())
                     && found.stream().allMatch(other -> sameFunction(first, other, census.methodBinders()))) {

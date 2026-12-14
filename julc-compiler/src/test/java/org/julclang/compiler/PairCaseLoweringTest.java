@@ -314,7 +314,7 @@ class PairCaseLoweringTest {
      * {@code PV11_SAFE} then. No other level knows the rules, so at the others nothing is switched.
      */
     static CompilerOptions withoutAdr079(CompilerOptions options) {
-        if (options.getOptimizationLevel().pv11CompactRulesEnabled()) CompactPhase.RULES.forEach(options::disableOptimizationRule);
+        if (options.getOptimizationLevel().pv11CompactRulesEnabled()) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
         return options;
     }
 

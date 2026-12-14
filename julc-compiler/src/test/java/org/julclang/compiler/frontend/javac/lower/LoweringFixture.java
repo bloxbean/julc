@@ -73,7 +73,7 @@ public final class LoweringFixture {
     private static void assertCompactWithoutRulesIsPv11Safe(Function<CompilerOptions, CompileResult> compile) {
         for (boolean sourceMap : List.of(false, true)) {
             var options = options(OptimizationLevel.PV11_COMPACT, sourceMap);
-            if (!sourceMap) CompactPhase.RULES.forEach(options::disableOptimizationRule);
+            if (!sourceMap) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
             assertEquals(observed(compile.apply(options(OptimizationLevel.PV11_SAFE, sourceMap))), observed(compile.apply(options)),
                     "with a source map: " + sourceMap);
         }

@@ -9,6 +9,10 @@ JUnit console launcher, with the random tests and the directed ones apart (the d
 import os, re, subprocess, sys, shutil
 root, cpfile, work = sys.argv[1], sys.argv[2], sys.argv[3]
 SRC = root + '/julc-compiler/src/main/java/org/julclang/compiler/uplc/compact/'
+COMPILER = root + '/julc-compiler/src/main/java/org/julclang/compiler/'
+def source(f):
+    """A file of the compact package by its name, or of another package by its path under the compiler's."""
+    return (COMPILER + f) if '/' in f else (SRC + f)
 cp = open(cpfile).read().strip()
 J = os.environ['JAVA_HOME'] + '/bin/'
 M = [
@@ -294,32 +298,91 @@ M5 = [  # D9
  ('D9: fold numbering', 'next[0] += nodes(term) - 1;', ''),
  ('D9: after the rounds', 'program = walked(ClosedConstants.RULE, "SHARE", program, ClosedConstants.share(program), steps, observer);', 'program = walked(ClosedConstants.RULE, "SHARE", program, ClosedConstants.share(program), steps, observer); program = rounds(program, rules, steps, observer);'),
 ]
+M4 = [  # D3 and I6's fork
+ ('D3: mutual recursion is a fixpoint', 'codegen/BoundaryFunctions.java', 'if (name == null || !name.equals(frame.name)) return false;', ''),
+ ('D3: duplicate tags', 'codegen/BoundaryFunctions.java', 'if (type instanceof PirType.SumType sum && !distinctTags(sum)) return false;', ''),
+ ('D3: a short list fails otherwise (CX60)', 'codegen/BoundaryFunctions.java', 'PirTerm nil = call(type, builtin1(DefaultFun.HeadList, list_));', 'PirTerm nil = new PirTerm.Error(BOOL);'),
+ ('D3: fields not ended', 'codegen/BoundaryFunctions.java', 'PirTerm rest = builtin1(DefaultFun.NullList, new PirTerm.Var(tailName(where, expected.size()), LIST_DATA));', 'PirTerm rest = bool(true);'),
+ ('D3: a record of any tag', 'codegen/BoundaryFunctions.java', 'case PirType.RecordType record -> constructor(data, pair -> and(equalsInteger(tag(pair), 0),', 'case PirType.RecordType record -> constructor(data, pair -> and(bool(true),'),
+ ('D3: bytes without equality (CX2)', 'codegen/BoundaryFunctions.java', 'today(name -> builtin1(DefaultFun.UnBData, data), "#__bytes", new PirType.ByteStringType(), DefaultFun.EqualsByteString)', 'new PirTerm.Let("#__bytes", builtin1(DefaultFun.UnBData, data), bool(true))'),
+ ('D3: integers without equality', 'codegen/BoundaryFunctions.java', 'today(name -> builtin1(DefaultFun.UnIData, data), "#__integer", INTEGER, DefaultFun.EqualsInteger)', 'new PirTerm.Let("#__integer", builtin1(DefaultFun.UnIData, data), bool(true))'),
+ ('D3: strings not decoded', 'codegen/BoundaryFunctions.java', 'today(name -> builtin1(DefaultFun.DecodeUtf8, builtin1(DefaultFun.UnBData, data)), "#__string", new PirType.StringType(), DefaultFun.EqualsString)', 'today(name -> builtin1(DefaultFun.UnBData, data), "#__string", new PirType.ByteStringType(), DefaultFun.EqualsByteString)'),
+ ('D3: Optional Some has the wrong tag', 'codegen/BoundaryFunctions.java', 'and(equalsInteger(tag(pair), 0), fields(fields(pair), List.of(optional.elemType()), "some"))', 'and(equalsInteger(tag(pair), 1), fields(fields(pair), List.of(optional.elemType()), "some"))'),
+ ('D3: a sum chain of one', 'codegen/BoundaryFunctions.java', 'alternatives = or(branch, alternatives);', 'alternatives = branch;'),
+ ('D3: list items unchecked', 'codegen/BoundaryFunctions.java', 'and(call(elementType, builtin1(DefaultFun.HeadList, list)), new PirTerm.App(self, builtin1(DefaultFun.TailList, list))));', 'new PirTerm.App(self, builtin1(DefaultFun.TailList, list)));'),
+ ('D3: map values unchecked', 'codegen/BoundaryFunctions.java', 'and(call(valueType, builtin1(DefaultFun.SndPair, head)), new PirTerm.App(self, builtin1(DefaultFun.TailList, list)))', 'new PirTerm.App(self, builtin1(DefaultFun.TailList, list))'),
+ ('D3: a record root not ended', 'codegen/BoundaryFunctions.java', 'PirTerm fieldsValid = builtin1(DefaultFun.NullList, remainingFields);', 'PirTerm fieldsValid = bool(true);'),
+ ('D3: a list root unchecked', 'codegen/BoundaryFunctions.java', 'case PirType.ListType list -> form.listItems(decoded, list.elemType(), "#__d3-root-items");', 'case PirType.ListType list -> bool(true);'),
+ ('D3: a fixpoint as a let', 'codegen/BoundaryFunctions.java', 'body = recursive.contains(i)', 'body = false'),
+ ('D3: unknown sum tags accepted', 'codegen/BoundaryFunctions.java', 'PirTerm alternatives = bool(false);', 'PirTerm alternatives = bool(true);'),
+ ('D3: Bool tag one rejected', 'codegen/BoundaryFunctions.java', 'or(equalsInteger(tag(pair), 0), equalsInteger(tag(pair), 1))', 'equalsInteger(tag(pair), 0)'),
+ ('D3: unchecked sum tag', 'codegen/BoundaryFunctions.java', 'equalsInteger(tag(pair), constructor.tag())', 'bool(true)'),
+ ('D3: ordering operand limit (CX-R45)', 'codegen/BoundaryFunctions.java', 'var branch = and(equalsInteger(tag(pair), constructor.tag()),', 'var branch = and(and(builtin2(DefaultFun.LessThanEqualsInteger, tag(pair), tag(pair)), equalsInteger(tag(pair), constructor.tag())),'),
+ ('D11: a check kept in an operand is a site (CX-R41)', 'codegen/BoundaryForms.java', '            if (forms.containsKey(term)) {\n                number += size(children);\n                continue;\n            }\n', ''),
+ ('CX-R44: a binder of D3 takes a name the backend knows', 'codegen/BoundaryFunctions.java', 'name = PirHelpers.hygienicName(base, avoid);', 'name = base;'),
+ ('CX-R44: a D3 candidate though a binder of the check as it stands is a method', 'codegen/BoundaryForms.java', 'for (String binder : binders) if (reserved.contains(binder)) return Optional.empty();', ''),
+ ('CX-R44: the backend names are not given', 'backend/BoundaryFork.java', 'var functions = forms.inFunctionForm(term, reserved);', 'var functions = forms.inFunctionForm(term);'),
+ ('CX-R55: a form that reads what its check does not is used', 'codegen/BoundaryForms.java', 'if (!PirClosure.freeVariables(term).containsAll(PirClosure.freeVariables(form))) {', 'if (false) {'),
+ ('CX-R55: a form that binds a plain name falls back', 'codegen/BoundaryForms.java', 'throw new IllegalStateException("D3\'s form of a check binds a name the compiler did not invent");', 'found.put(term, Boolean.FALSE); return Trampoline.done(term);'),
+ ('CX-R30: an operand binders are checked', 'codegen/BoundaryForms.java', 'if (callers.contains(term)) continue;', ''),
+ ('I9: a fixpoint by the object (CX-R22)', 'codegen/BoundaryFunctions.java', 'if (name == null || !name.equals(frame.name)) return false;', 'if (resolve(declared) != frame.type) return false;'),
+ ('D11: a root that keeps its dispatcher is a site (CX-R16)', 'codegen/BoundaryForms.java', 'if (form == term) return Trampoline.done(term);', ''),
+ ('O16: a method not given shared (CX-R15)', 'uplc/HandlerBindingSharing.java', 'if ((allowed == null || allowed.contains(entry.getKey()))\n                    && found.size()', 'if (found.size()'),
+ ('fork: a selection given at any level (CX-R18)', './CompilationContext.java', 'if (heldLog == null || boundaryForms() == null)', 'if (heldLog == null)'),
+ ('fork: a candidate that shares otherwise', 'backend/BoundaryFork.java', '&& sharesAsTheFirst(first.sharedSelections(), second.sharedSelections(), second.givenPresent())', ''),
+ ('fork: a value the census found goes unshared', 'backend/BoundaryFork.java', 'return was.get(o17).containsAll(found) && is.get(o17).equals(found);', 'return was.get(o17).containsAll(is.get(o17));'),
+ ('fork: the selection not given', 'backend/BoundaryFork.java', 'second.giveSharedSelections(first.sharedSelections());', ''),
+ ('O17: a given value read once unshared', 'uplc/ClosedValueSharing.java', 'given.contains(candidate.name()) && !entry.getValue().isEmpty()', 'given.contains(candidate.name()) && entry.getValue().size() >= 2'),
+ ('O17: a value not given shared', 'uplc/ClosedValueSharing.java', 'candidate != null && given.contains(candidate.name()) &&', 'candidate != null &&'),
+ ('fork: no census, D3 taken', 'backend/BoundaryFork.java', 'if (found == null || !is.containsKey(o17)) return false;', 'if (found == null || !is.containsKey(o17)) return true;'),
+ ('O16: the size test given or not', 'uplc/HandlerBindingSharing.java', 'if (given == null && encodedSize(result) >= encodedSize(term)) return term;', 'if (encodedSize(result) >= encodedSize(term)) return term;'),
+ # 'O16: given nothing, shares' is gone: since CX-R15 an empty selection filters every method out, so removing the
+ # early return for it changes nothing (an equivalent mutant, Codex CX-R27).
+ ('D11: a compared candidate unreported', 'backend/BoundaryFork.java', 'var report = safeReport.withD3Compared(compared);', 'var report = safeReport;'),
+ ('D11: D3 without sites', 'backend/BoundaryFork.java', 'forms.sites(term), d3Report.safe().flatBytes()', 'List.of(), d3Report.safe().flatBytes()'),
+ ('M4a: identity kept everywhere', 'codegen/StrictRecordEntrypoint.java', 'rebuilds, forms != null);', 'rebuilds, true);'),
+ ('fork: D3 shares more', 'backend/BoundaryFork.java', 'return was.get(o17).containsAll(found) && is.get(o17).equals(found);', 'return is.get(o17).equals(found);'),
+ ('fork: O16 shares otherwise', 'backend/BoundaryFork.java', 'if (!Objects.equals(was.get(o16), is.get(o16))) return false;', ''),
+ ('fork: an ineligible safe result can lose', 'backend/BoundaryFork.java', '|| safeReport.emitted() == CompactReport.Emitted.PV11_SAFE && !CompactPhase.eligible(safe.program(), first);', ';'),
+ ('fork: a tie goes to D3', 'backend/BoundaryFork.java', '&& size(d3) < size(safe);', '&& size(d3) <= size(safe);'),
+ ('fork: the first adopted', 'backend/BoundaryFork.java', '        context.adopt(second);\n        var result', '        context.adopt(first);\n        var result'),
+ ('fork: an ineligible D3 result', 'backend/BoundaryFork.java', '&& CompactPhase.eligible(d3.program(), second)', ''),
+]
 M = M0 + [(n, 'CaseSimplify.java', a, b) for n, a, b in M2] + [(n, 'LeadingUnits.java', a, b) for n, a, b in M3] \
-    + [(n, 'CompactPhase.java' if n == 'D9: after the rounds' else 'ClosedConstants.java', a, b) for n, a, b in M5]
+    + [(n, 'CompactPhase.java' if n == 'D9: after the rounds' else 'ClosedConstants.java', a, b) for n, a, b in M5] + M4
 TESTS = ['org.julclang.compiler.uplc.compact.SingleUseInlineTest', 'org.julclang.compiler.uplc.compact.CompactPhaseTest', 'org.julclang.compiler.uplc.compact.CaseSimplifyTest', 'org.julclang.compiler.uplc.compact.LeadingUnitsTest',
          'org.julclang.compiler.uplc.compact.LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest']
 RANDOM = {'theChosenProgramIsTheSmaller', 'renamingEveryBinderChangesNoByte', 'namingATermAndBackIsTheIdentity', 'theSameProgramGivesTheSameResult', 'aRunCostsAtMostWhatI5Allows', 'undoingTheBindingsGivesTheProgram', 'theRuleKeepsWhatAProgramDoes', 'oneWalkKeepsWhatAProgramDoes', 'theSitesAreWhatChanged', 'aRunCostsNoMore', 'everyWalkDoesExactlyWhatTheDefinitionsSay', 'eachWalkAloneKeepsWhatAProgramDoes', 'aRunThatSucceedsCostsNoMore',
           'everyCombinationOfRulesKeepsWhatAProgramDoes', 'everyStepOfTheRoundsKeepsWhatAProgramDoes', 'eachFoldIsWhatTheCallEvaluatesTo', 'aFoldNeverGrowsTheProgram'}
 only = sys.argv[4:] 
 alive = 0
+inconclusive = 0
 shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
 P = 'org.julclang.compiler.uplc.compact.'
 def tests(f):
     own = {'ConstantShape.java': [P + 'LedgerEligibilityTest'], 'SameTerm.java': [P + 'LedgerEligibilityTest'],
            'CaseSimplify.java': [P + 'CaseSimplifyTest'], 'LeadingUnits.java': [P + 'LeadingUnitsTest'],
            'SingleUseInline.java': [P + 'SingleUseInlineTest'], 'Trivial.java': [P + 'SingleUseInlineTest'], 'Leading.java': [P + 'SingleUseInlineTest'],
-           'LedgerEligibility.java': [P + 'LedgerEligibilityTest'], 'ClosedConstants.java': [P + 'ClosedConstantsTest'], 'CompactPhase.java': [P + 'LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest', P + 'SingleUseInlineTest', P + 'ClosedConstantsTest'],
+           'LedgerEligibility.java': [P + 'LedgerEligibilityTest'], 'ClosedConstants.java': [P + 'ClosedConstantsTest'],
+           'codegen/BoundaryFunctions.java': ['org.julclang.compiler.boundary.BoundaryOracleTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.codegen.BoundaryFunctionsTest'],
+           'codegen/BoundaryForms.java': ['org.julclang.compiler.boundary.BoundaryOracleTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.codegen.BoundaryFunctionsTest'],
+           './CompilationContext.java': ['org.julclang.compiler.backend.BoundaryForkSelectionTest', 'org.julclang.compiler.codegen.BoundaryForkTest'],
+           'uplc/ClosedValueSharing.java': ['org.julclang.compiler.uplc.ClosedValueSharingTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.backend.BoundaryForkSelectionTest', 'org.julclang.compiler.boundary.BoundaryOracleTest'],
+           'uplc/HandlerBindingSharing.java': ['org.julclang.compiler.uplc.HandlerBindingSharingTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.CompactLevelTest'],
+           'codegen/StrictRecordEntrypoint.java': ['org.julclang.compiler.RecordRootSourceMapTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.CompactLevelTest'],
+           'backend/BoundaryFork.java': ['org.julclang.compiler.backend.BoundaryForkSelectionTest', 'org.julclang.compiler.codegen.BoundaryForkTest', 'org.julclang.compiler.codegen.BoundaryFunctionsTest', 'org.julclang.compiler.boundary.BoundaryOracleTest', 'org.julclang.compiler.CompactLevelTest'], 'CompactPhase.java': [P + 'LedgerEligibilityTest', 'org.julclang.compiler.CompactLevelTest', P + 'SingleUseInlineTest', P + 'ClosedConstantsTest'],
            None: TESTS}
-    return own[f] + ([P + 'CompactPhaseTest'] if f and f not in ('ConstantShape.java', 'SameTerm.java') else [])
+    return own[f] + ([P + 'CompactPhaseTest'] if f and f not in ('ConstantShape.java', 'SameTerm.java') and '/' not in f else [])
 
 def one(i, name, f, a, b):
+    if f and expected(f) is None: return name, 'INCONCLUSIVE: the unmutated tests of %s did not end in TIMEOUT=%s s' % (f, os.environ.get('TIMEOUT', '600'))
     out = '%s/classes%d' % (work, i); os.makedirs(out)
     if f:
-        s = open(SRC + f).read()
+        s = open(source(f)).read()
         assert s.count(a) >= 1, (name, a)
         s = s.replace(a, b, 1)
         if 'STALE' in b: s = s.replace('    private SingleUseInline() {', '    private static Map<Node.Binder, Integer> STALE;\n\n    private SingleUseInline() {', 1).replace('    static CompactPhase.Walked run(Walk walk, Node program) {', '    static CompactPhase.Walked run(Walk walk, Node program) {\n        if (walk == Walk.FUNCTION) STALE = null;', 1)
-        os.makedirs('%s/src%d' % (work, i)); p = '%s/src%d/%s' % (work, i, f); open(p, 'w').write(s)
+        os.makedirs('%s/src%d' % (work, i)); p = '%s/src%d/%s' % (work, i, os.path.basename(f)); open(p, 'w').write(s)
         r = subprocess.run([J + 'javac', '-proc:none', '-nowarn', '-d', out, '-cp', cp, p], capture_output=True, text=True)
         if r.returncode: return name, 'DOES NOT COMPILE ' + r.stderr[:300]
     cmd = [J + 'java', '-Xmx2g', '-Djulc.verifyBinderNamespace=true', '--enable-native-access=ALL-UNNAMED', '-cp', out + ':' + cp, 'org.junit.platform.console.ConsoleLauncher',
@@ -342,7 +405,12 @@ def expected(f):
     if f not in EXPECTED:
         cmd = [J + 'java', '-Xmx2g', '-Djulc.verifyBinderNamespace=true', '--enable-native-access=ALL-UNNAMED', '-cp', cp, 'org.junit.platform.console.ConsoleLauncher',
                'execute', '--details=summary', '--disable-banner', '--disable-ansi-colors'] + ['--select-class=' + t for t in tests(f)]
-        p = subprocess.run(cmd, capture_output=True, text=True); text = p.stdout
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=int(os.environ.get('TIMEOUT', '600'))); text = p.stdout
+        except subprocess.TimeoutExpired:
+            # The unmutated tests did not end in the time a mutant gets: a mutant "killed by time" would say nothing.
+            EXPECTED[f] = None
+            return None
         m = re.search(r'\[\s*(\d+) tests successful\s*\]', text)
         found = re.search(r'\[\s*(\d+) tests found\s*\]', text)
         # Every test that was found ran and succeeded, and no class failed before its tests.
@@ -352,11 +420,12 @@ def expected(f):
 
 from concurrent.futures import ThreadPoolExecutor
 # A mutant whose text is no longer in the source says nothing, so all are looked for before any is run.
-for n, f, a, b in M: assert open(SRC + f).read().count(a) >= 1, 'not in %s: %s' % (f, n)
+for n, f, a, b in M: assert open(source(f)).read().count(a) >= 1, 'not in %s: %s' % (f, n)
 todo = [m for m in M if not only or any(o in m[0] for o in only)]
 with ThreadPoolExecutor(int(os.environ.get('JOBS', '4'))) as pool:
-    for f, n in pool.map(lambda f: (f, expected(f)), sorted({m[1] for m in todo})): print('%s: %d tests' % (f, n), flush=True)
+    for f, n in pool.map(lambda f: (f, expected(f)), sorted({m[1] for m in todo}, key=str)):
+        print('%s: %s' % (f, 'the unmutated tests did not end in time, INCONCLUSIVE' if n is None else '%d tests' % n), flush=True)
 with ThreadPoolExecutor(int(os.environ.get('JOBS', '4'))) as pool:
     for name, verdict in pool.map(lambda t: one(t[0], *t[1]), enumerate(todo)):
-        alive += verdict.startswith('ALIVE'); print('%-46s %s' % (name, verdict), flush=True)
-print('%d mutants, %d alive' % (len(todo), alive))
+        alive += verdict.startswith('ALIVE'); inconclusive += verdict.startswith('INCONCLUSIVE'); print('%-46s %s' % (name, verdict), flush=True)
+print('%d mutants, %d alive, %d inconclusive' % (len(todo), alive, inconclusive))

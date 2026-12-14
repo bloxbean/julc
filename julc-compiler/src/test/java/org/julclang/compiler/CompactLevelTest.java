@@ -99,7 +99,7 @@ class CompactLevelTest {
 
     @Test
     void itsRulesAreSwitchedAtThisLevelOnly() {
-        for (var rule : CompactPhase.RULES) {
+        for (var rule : CompactPhase.LEVEL_RULES) {
             CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT).disableOptimizationRule(rule));
             for (var level : HistoricalLevels.LEVELS) {
                 var error = assertThrows(CompilerException.class,
@@ -388,7 +388,7 @@ class CompactLevelTest {
 
     private static List<String> log(OptimizationLevel level) {
         var lines = new ArrayList<String>();
-        compiler(CompactPhase.RULES.stream().reduce(options(level), (options, rule) -> level.pv11CompactRulesEnabled()
+        compiler(CompactPhase.LEVEL_RULES.stream().reduce(options(level), (options, rule) -> level.pv11CompactRulesEnabled()
                 ? options.disableOptimizationRule(rule) : options, (a, b) -> a).setVerbose(true).setLogger(lines::add)).compile(VALIDATOR);
         return lines;
     }
@@ -398,8 +398,20 @@ class CompactLevelTest {
     void aReportSumsUpWhatItsStepsSay() {
         for (var entry : Adr060Corpus.entries()) {
             var report = compile(entry, options(OptimizationLevel.PV11_COMPACT)).compactReport();
+            // D3 is a lowering, chosen by I6's fork, not a walk of the program: its step comes first, its sites the checks it
+            // replaced in the PIR program, and the report then has the size without it and its own (D11).
+            boolean d3 = !report.steps().isEmpty() && report.steps().getFirst().rule().equals(CompactPhase.BOUNDARY_FUNCTIONS_RULE);
+            assertEquals(d3, report.withoutD3() != null, entry.id());
+            if (d3) assertEquals(report.compact(), report.withD3(), entry.id());
+            if (!d3 && report.withD3() != null) assertTrue(report.withD3().flatBytes() >= Math.min(report.safe().flatBytes(),
+                    report.compact().flatBytes()), entry.id() + ": a D3 candidate that lost was not smaller");
             for (var step : report.steps()) {
-                assertTrue(CompactPhase.RULES.contains(step.rule()), step.rule());
+                assertTrue(CompactPhase.LEVEL_RULES.contains(step.rule()), step.rule());
+                if (step.rule().equals(CompactPhase.BOUNDARY_FUNCTIONS_RULE)) {
+                    assertTrue(d3 && step == report.steps().getFirst() && !step.sites().isEmpty(), entry.id() + " " + step);
+                    assertEquals(step.sites().stream().sorted().distinct().toList(), step.sites(), entry.id() + " " + step);
+                    continue;
+                }
                 assertFalse(step.sites().isEmpty(), entry.id() + " " + step);
                 assertEquals(step.sites().stream().sorted().toList(), step.sites(), entry.id() + " " + step);
             }
@@ -417,7 +429,7 @@ class CompactLevelTest {
     /** The compact level with each of its rules disabled. */
     private static CompilerOptions off() {
         var options = options(OptimizationLevel.PV11_COMPACT);
-        CompactPhase.RULES.forEach(options::disableOptimizationRule);
+        CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
         return options;
     }
 

@@ -458,8 +458,14 @@ final class BoundarySchemas {
 
     /** A spending validator that declares the schema's types and returns true. */
     static String javaSource(Schema schema, String className) {
+        return javaSource(schema, className, "", "return true;");
+    }
+
+    /** The same validator with further members (static fields, helpers) and the given body of the entry point. */
+    static String javaSource(Schema schema, String className, String members, String body) {
         var source = new StringBuilder("""
                 import org.julclang.stdlib.annotation.*;
+                import org.julclang.stdlib.Builtins;
                 import org.julclang.ledger.ScriptContext;
                 import org.julclang.core.PlutusData;
                 import java.math.BigInteger;
@@ -483,9 +489,9 @@ final class BoundarySchemas {
                 default -> throw new IllegalStateException();
             }
         }
-        return source.append("    @Entrypoint static boolean validate(").append(javaType(schema.datum(), false))
+        return source.append(members).append("    @Entrypoint static boolean validate(").append(javaType(schema.datum(), false))
                 .append(" datum, ").append(javaType(schema.redeemer(), false))
-                .append(" redeemer, ScriptContext ctx) {\n        return true;\n    }\n}\n").toString();
+                .append(" redeemer, ScriptContext ctx) {\n        ").append(body).append("\n    }\n}\n").toString();
     }
 
     private static String components(List<PirType.Field> fields) {

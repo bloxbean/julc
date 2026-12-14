@@ -13,10 +13,13 @@ import java.util.Objects;
  * @param safe       the size of {@code PV11_SAFE}'s result, or null for one that is ineligible because a constant of it is
  *                   nested too deeply, or is too large, for JuLC to encode: that is a limit of JuLC, not of the ledger
  * @param compact    the size of the rules' result, or {@code safe} if none was built; null as {@code safe} can be
- * @param steps      the rules that changed the program, in the order they did; D3 first where its candidate is emitted
+ * @param steps      the rules that changed the program, in the order they did; D3 first where its candidate is emitted,
+ *                   its sites the checks it replaced, as pre-order node numbers in the PIR program as assembled
  * @param withoutD3  where D3's candidate is emitted (ADR-079 I6), the size of the result without D3; null otherwise
+ * @param withD3     where D3's candidate was built and compared, emitted or not, the size of its result; null otherwise
  */
-public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps, Size withoutD3) {
+public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps, Size withoutD3,
+                            Size withD3) {
 
     /** The result a compilation returns: the smaller, and {@code PV11_SAFE}'s on a tie. */
     public enum Emitted { PV11_SAFE, COMPACT }
@@ -41,7 +44,17 @@ public record CompactReport(Emitted emitted, String ineligible, Size safe, Size 
 
     /** A report in which D3's candidate is not emitted. */
     public CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps) {
-        this(emitted, ineligible, safe, compact, steps, null);
+        this(emitted, ineligible, safe, compact, steps, null, null);
+    }
+
+    /** Retain the constructor introduced with the candidate fork. */
+    public CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps, Size withoutD3) {
+        this(emitted, ineligible, safe, compact, steps, withoutD3, withoutD3 == null ? null : compact);
+    }
+
+    /** This report with the size of a D3 candidate that was compared with it and not emitted (D11). */
+    public CompactReport withD3Compared(Size d3) {
+        return new CompactReport(emitted, ineligible, safe, compact, steps, withoutD3, d3);
     }
 
     public CompactReport {

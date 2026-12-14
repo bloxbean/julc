@@ -6,11 +6,13 @@ import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 
 import java.math.BigInteger;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * Generates eager, strict checks for typed datum/redeemer roots.
@@ -28,7 +30,114 @@ public final class StrictBoundaryGenerator {
     private static final PirType CONSTRUCTOR_PAIR = new PirType.PairType(INTEGER, new PirType.ListType(DATA));
 
     private final Map<String, PirType> namedDefinitions;
-    private final LinkedHashMap<PirType, Integer> typeIds = new LinkedHashMap<>();
+    /** The types registered, each at its id: a type is one by value, as {@link TypeValues} numbers values. */
+    private final List<PirType> typeIds = new ArrayList<>();
+    private final Map<Integer, Integer> idsByValue = new HashMap<>();
+    /** As long as the ids are: until the next reset, or for the generator's life where its checker is shared. */
+    private TypeValues values = new TypeValues();
+
+    /**
+     * A number for each type by value: two types have one number exactly if they are equal, as records are. Neither
+     * {@code equals} nor {@code hashCode} of a type is called, which walk a type once for each path to each of its parts,
+     * so a type whose parts are one object many times costs its objects and not its paths (I11, Codex CX-R48). A type is
+     * numbered from its own components and its parts' numbers, by a path in a table of steps; an object is numbered once.
+     */
+    private static final class TypeValues {
+        private static final List<Class<?>> KINDS = List.of(PirType.IntegerType.class, PirType.ByteStringType.class,
+                PirType.StringType.class, PirType.BoolType.class, PirType.UnitType.class, PirType.DataType.class,
+                PirType.NativeValueType.class, PirType.NativeG1Type.class, PirType.NativeG2Type.class, PirType.NativeMlResultType.class,
+                PirType.NativeListType.class, PirType.ListType.class, PirType.PairType.class, PirType.MapType.class,
+                PirType.OptionalType.class, PirType.ArrayType.class, PirType.FunType.class, PirType.RecordType.class,
+                PirType.SumType.class, PirType.NamedTypeRef.class);
+        private final IdentityHashMap<PirType, Integer> byObject = new IdentityHashMap<>();
+        private final Map<String, Integer> strings = new HashMap<>();
+        private final BoundaryFunctions.Steps steps = new BoundaryFunctions.Steps();
+
+        /** The number of {@code root}: its parts first, on the heap, each object once. */
+        int of(PirType root) {
+            Integer known = byObject.get(root);
+            if (known != null) return known;
+            var pending = new ArrayDeque<PirType>();
+            pending.push(root);
+            while (!pending.isEmpty()) {
+                PirType type = pending.peek();
+                if (byObject.containsKey(type)) {
+                    pending.pop();
+                    continue;
+                }
+                boolean ready = true;
+                for (var part : parts(type)) {
+                    if (!byObject.containsKey(part)) {
+                        pending.push(part);
+                        ready = false;
+                    }
+                }
+                if (ready) {
+                    pending.pop();
+                    byObject.put(type, number(type));
+                }
+            }
+            return byObject.get(root);
+        }
+
+        private static List<PirType> parts(PirType type) {
+            return switch (type) {
+                case PirType.NativeListType t -> List.of(t.elemType());
+                case PirType.ListType t -> List.of(t.elemType());
+                case PirType.OptionalType t -> List.of(t.elemType());
+                case PirType.ArrayType t -> List.of(t.elemType());
+                case PirType.PairType t -> List.of(t.first(), t.second());
+                case PirType.MapType t -> List.of(t.keyType(), t.valueType());
+                case PirType.FunType t -> List.of(t.paramType(), t.returnType());
+                case PirType.RecordType t -> t.fields().stream().map(PirType.Field::type).toList();
+                case PirType.SumType t -> t.constructors().stream().flatMap(c -> c.fields().stream()).map(PirType.Field::type).toList();
+                default -> List.of();
+            };
+        }
+
+        /** The number of a type whose parts have theirs. */
+        private int number(PirType type) {
+            int kind = KINDS.indexOf(type.getClass());
+            if (kind < 0) throw new IllegalStateException("A type of no known kind: " + type.getClass().getSimpleName());
+            int path = steps.step(0, kind);
+            switch (type) {
+                case PirType.NativeListType t -> path = steps.step(path, byObject.get(t.elemType()));
+                case PirType.ListType t -> path = steps.step(path, byObject.get(t.elemType()));
+                case PirType.OptionalType t -> path = steps.step(path, byObject.get(t.elemType()));
+                case PirType.ArrayType t -> path = steps.step(path, byObject.get(t.elemType()));
+                case PirType.PairType t -> path = steps.step(steps.step(path, byObject.get(t.first())), byObject.get(t.second()));
+                case PirType.MapType t -> path = steps.step(steps.step(path, byObject.get(t.keyType())), byObject.get(t.valueType()));
+                case PirType.FunType t -> path = steps.step(steps.step(path, byObject.get(t.paramType())), byObject.get(t.returnType()));
+                case PirType.NamedTypeRef t -> path = steps.step(steps.step(steps.step(path, string(t.stableId())), string(t.name())),
+                        t.kind() == null ? -1 : t.kind().ordinal());
+                case PirType.RecordType t -> path = fields(steps.step(path, string(t.name())), t.fields());
+                case PirType.SumType t -> {
+                    path = steps.step(steps.step(path, string(t.name())), t.constructors().size());
+                    for (var constructor : t.constructors())
+                        path = fields(steps.step(steps.step(path, string(constructor.name())), constructor.tag()), constructor.fields());
+                }
+                default -> { }
+            }
+            return path;
+        }
+
+        /** The count, so that where one list ends and the next begins is told, then each field's name and type. */
+        private int fields(int path, List<PirType.Field> fields) {
+            path = steps.step(path, fields.size());
+            for (var field : fields) path = steps.step(steps.step(path, string(field.name())), byObject.get(field.type()));
+            return path;
+        }
+
+        private int string(String text) {
+            if (text == null) return -1;
+            Integer known = strings.get(text);
+            if (known == null) {
+                known = strings.size();
+                strings.put(text, known);
+            }
+            return known;
+        }
+    }
     private final String checkName;
     /** Where the datum and redeemer checks are recorded with D3's form of each, or null. */
     private final BoundaryForms forms;
@@ -43,7 +152,9 @@ public final class StrictBoundaryGenerator {
     }
 
     private StrictBoundaryGenerator(Map<String, PirType> namedDefinitions, String checkName, BoundaryForms forms) {
-        this.namedDefinitions = Map.copyOf(namedDefinitions);
+        // A hash table, whose bins of one hash are ordered trees for strings: Map.copyOf's probes names of one hash one by
+        // one (I11, Codex CX-R31). Read only.
+        this.namedDefinitions = Collections.unmodifiableMap(new HashMap<>(namedDefinitions));
         this.checkName = checkName;
         this.forms = forms;
     }
@@ -73,13 +184,13 @@ public final class StrictBoundaryGenerator {
 
     /** Validate that the complete reachable type graph can be checked strictly. */
     public void ensureSupported(PirType type) {
-        typeIds.clear();
+        reset();
         register(type);
     }
 
     /** Build a Bool term which eagerly validates {@code data} as {@code rootType}. */
     public PirTerm check(PirTerm data, PirType rootType) {
-        typeIds.clear();
+        reset();
         int rootId = register(rootType);
         return withDispatcher(applyCheck(rootId, data));
     }
@@ -90,7 +201,7 @@ public final class StrictBoundaryGenerator {
      * constructor-encoded roots retain their raw Data representation.
      */
     public PirTerm checkPrepared(PirTerm data, PirTerm decoded, PirType rootType) {
-        typeIds.clear();
+        reset();
         PirType type = resolveNamed(rootType);
         int rootId = register(type);
         PirTerm rootCheck = switch (type) {
@@ -105,8 +216,8 @@ public final class StrictBoundaryGenerator {
                     checkMapEntries(decoded, map.keyType(), map.valueType(), rootId);
             default -> applyCheck(rootId, data);
         };
-        return recorded(withDispatcher(rootCheck),
-                () -> new StrictBoundaryGenerator(namedDefinitions).checkPrepared(data, decoded, rootType));
+        return recorded(List.of(data, decoded), withDispatcher(rootCheck),
+                (avoid, chosen) -> BoundaryFunctions.checkPrepared(namedDefinitions, data, decoded, rootType, avoid, chosen));
     }
 
     /**
@@ -120,27 +231,32 @@ public final class StrictBoundaryGenerator {
             List<PirTerm> rawFields,
             PirTerm remainingFields,
             PirType.RecordType recordType) {
-        if (rawFields.size() != recordType.fields().size()) {
+        // Both forms read the same operands: a snapshot, whatever the caller does with its list afterwards.
+        var fields = List.copyOf(rawFields);
+        if (fields.size() != recordType.fields().size()) {
             throw new IllegalArgumentException("Record boundary field count does not match its type");
         }
-        typeIds.clear();
+        reset();
         register(recordType);
         var tag = builtin1(DefaultFun.FstPair, pair);
         PirTerm fieldsValid = builtin1(DefaultFun.NullList, remainingFields);
-        for (int i = rawFields.size() - 1; i >= 0; i--) {
+        for (int i = fields.size() - 1; i >= 0; i--) {
             int fieldId = register(recordType.fields().get(i).type());
-            fieldsValid = and(applyCheck(fieldId, rawFields.get(i)), fieldsValid);
+            fieldsValid = and(applyCheck(fieldId, fields.get(i)), fieldsValid);
         }
-        return recorded(withDispatcher(and(equalsInteger(tag, 0), fieldsValid)),
-                () -> new StrictBoundaryGenerator(namedDefinitions).checkRecordComponents(pair, rawFields, remainingFields, recordType));
+        var operands = new ArrayList<PirTerm>(fields);
+        operands.add(pair);
+        operands.add(remainingFields);
+        return recorded(operands, withDispatcher(and(equalsInteger(tag, 0), fieldsValid)), (avoid, chosen) ->
+                BoundaryFunctions.checkRecordComponents(namedDefinitions, pair, fields, remainingFields, recordType, avoid, chosen));
     }
 
     /**
-     * {@code check}, recorded with D3's form of it where this generator records. That form is today's until D3 is written
-     * (ADR-079 M4a): the fork then has two candidates that are equal.
+     * {@code check}, recorded with D3's form of it where this generator records ({@link BoundaryFunctions}; none where
+     * a root keeps its dispatcher whole, which is then {@code check} as it stands), and the caller's terms it reads.
      */
-    private PirTerm recorded(PirTerm check, Supplier<PirTerm> functions) {
-        if (forms != null) forms.record(check, functions);
+    private PirTerm recorded(List<PirTerm> operands, PirTerm check, BoundaryForms.Form functions) {
+        if (forms != null) forms.record(check, functions, operands);
         return check;
     }
 
@@ -149,12 +265,11 @@ public final class StrictBoundaryGenerator {
         var idVar = new PirTerm.Var("#__boundary-type", INTEGER);
         var dataVar = new PirTerm.Var("#__boundary-data", DATA);
         PirTerm dispatch = bool(false);
-        var nodes = new ArrayList<>(typeIds.entrySet());
+        var nodes = new ArrayList<>(typeIds);
         for (int i = nodes.size() - 1; i >= 0; i--) {
-            var node = nodes.get(i);
             dispatch = new PirTerm.IfThenElse(
-                    equalsInteger(idVar, node.getValue()),
-                    checkNode(node.getKey(), node.getValue(), dataVar),
+                    equalsInteger(idVar, i),
+                    checkNode(nodes.get(i), i, dataVar),
                     dispatch);
         }
 
@@ -163,33 +278,57 @@ public final class StrictBoundaryGenerator {
         return new PirTerm.LetRec(List.of(new PirTerm.Binding(checkName, checker)), rootCheck);
     }
 
+    /**
+     * The id of a type, registered with every type its check reads if it was not yet: each at its first meeting in a
+     * walk that takes a type before its parts and the parts in order. On the heap: a type nests as deeply as it likes
+     * (I11, Codex CX-R50).
+     */
     private int register(PirType unresolved) {
-        PirType type = resolveNamed(unresolved);
-        Integer existing = typeIds.get(type);
-        if (existing != null) return existing;
+        PirType root = resolveNamed(unresolved);
+        Integer registered = idsByValue.get(values.of(root));
+        if (registered != null) return registered;
 
-        int id = typeIds.size();
-        typeIds.put(type, id); // register before children to close recursive cycles
-        switch (type) {
-            case PirType.RecordType record -> record.fields().forEach(f -> register(f.type()));
-            case PirType.SumType sum -> sum.constructors().forEach(c ->
-                    c.fields().forEach(f -> register(f.type())));
-            case PirType.ListType list -> register(list.elemType());
-            case PirType.MapType map -> {
-                register(map.keyType());
-                register(map.valueType());
-            }
-            case PirType.OptionalType optional -> register(optional.elemType());
-            case PirType.IntegerType _, PirType.ByteStringType _, PirType.StringType _,
-                    PirType.BoolType _, PirType.UnitType _, PirType.DataType _ -> { }
-            case PirType.PairType _, PirType.ArrayType _, PirType.FunType _,
-                    PirType.NativeValueType _, PirType.NativeG1Type _, PirType.NativeG2Type _,
-                    PirType.NativeMlResultType _, PirType.NativeListType _ ->
-                    throw new IllegalArgumentException(
-                            "Unsupported strict boundary type " + type.getClass().getSimpleName());
-            case PirType.NamedTypeRef _ -> throw new IllegalStateException("Named type was not resolved");
+        var pending = new ArrayDeque<PirType>();
+        // As it was given: each type met is resolved once, there. A name that resolves to a name is not a type (CX-R53).
+        pending.push(unresolved);
+        while (!pending.isEmpty()) {
+            // A name is resolved where it is met, so that of two names without a definition the first read is reported.
+            PirType type = resolveNamed(pending.pop());
+            int value = values.of(type);
+            if (idsByValue.containsKey(value)) continue;
+            idsByValue.put(value, typeIds.size()); // a type before its parts, which closes recursive cycles
+            typeIds.add(type);
+            List<PirType> parts = switch (type) {
+                case PirType.RecordType record -> record.fields().stream().map(PirType.Field::type).toList();
+                case PirType.SumType sum -> sum.constructors().stream().flatMap(c -> c.fields().stream()).map(PirType.Field::type).toList();
+                case PirType.ListType list -> List.of(list.elemType());
+                case PirType.MapType map -> List.of(map.keyType(), map.valueType());
+                case PirType.OptionalType optional -> List.of(optional.elemType());
+                case PirType.IntegerType _, PirType.ByteStringType _, PirType.StringType _,
+                        PirType.BoolType _, PirType.UnitType _, PirType.DataType _ -> List.of();
+                case PirType.PairType _, PirType.ArrayType _, PirType.FunType _,
+                        PirType.NativeValueType _, PirType.NativeG1Type _, PirType.NativeG2Type _,
+                        PirType.NativeMlResultType _, PirType.NativeListType _ ->
+                        throw new IllegalArgumentException(
+                                "Unsupported strict boundary type " + type.getClass().getSimpleName());
+                case PirType.NamedTypeRef _ -> throw new IllegalStateException("Named type was not resolved");
+            };
+            // The first part is met next, and all below it before the second.
+            for (int i = parts.size() - 1; i >= 0; i--) pending.push(parts.get(i));
         }
-        return id;
+        return idsByValue.get(values.of(root));
+    }
+
+    /** No type is registered: the ids start again, and so does what was remembered to give them (Codex CX-R52). */
+    private void reset() {
+        typeIds.clear();
+        idsByValue.clear();
+        values = new TypeValues();
+    }
+
+    /** The type objects remembered for the ids now given: for a test of {@link #reset}. */
+    int remembered() {
+        return values.byObject.size();
     }
 
     private PirType resolveNamed(PirType type) {

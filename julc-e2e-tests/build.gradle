@@ -21,7 +21,7 @@ dependencies {
 
 test {
     useJUnitPlatform {
-        excludeTags 'list-case-onchain', 'switch-pair-case-onchain', 'native-constants-onchain', 'compact-onchain', 'onchain-harness'
+        excludeTags 'list-case-onchain', 'switch-pair-case-onchain', 'native-constants-onchain', 'compact-onchain', 'boundary-log-onchain', 'onchain-harness'
     }
     // E2E tests only run when explicitly enabled: ./gradlew :julc-e2e-tests:test -Pe2e
     enabled = System.getProperty('e2e') != null || project.hasProperty('e2e')
@@ -43,7 +43,8 @@ tasks.named('check') { dependsOn tasks.named('onChainHarnessTest') }
     listCaseOnChainTest: ['list-case-onchain', 2],
     switchPairCaseOnChainTest: ['switch-pair-case-onchain', 2],
     nativeConstantsOnChainTest: ['native-constants-onchain', 18],
-    compactOnChainTest: ['compact-onchain', 7]
+    compactOnChainTest: ['compact-onchain', 7],
+    boundaryLogOnChainTest: ['boundary-log-onchain', 1]
 ].each { taskName, gate ->
     tasks.register(taskName, Test) {
         group = 'verification'
@@ -69,4 +70,13 @@ tasks.named('check') { dependsOn tasks.named('onChainHarnessTest') }
             }
         }
     }
+}
+
+// ADR-079 V3's complete-log gate: the boundary oracle's failing pairs, written by :julc-compiler:boundaryReplayExport,
+// evaluated offline by the DevKit's cardano-cli. Nothing is submitted; the node is only read.
+tasks.named('boundaryLogOnChainTest') {
+    def export = project(':julc-compiler').tasks.named('boundaryReplayExport')
+    dependsOn export
+    systemProperty 'julc.v3.replay.dir', project(':julc-compiler').layout.buildDirectory.dir('v3-replay').get().asFile.absolutePath
+    maxHeapSize = '2g'
 }

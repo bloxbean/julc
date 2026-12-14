@@ -208,8 +208,7 @@ public final class ValidatorAssembly {
         wrapped = bindParams(validator.params(), wrapped, frontend);
         frontend.finalCheck().accept(wrapped);
         var lowered = BoundaryFork.lower(wrapped, context, frontend.positions(), frontend.provenance(),
-                bindings(validator.helpers(), validator.statics(), validator.libraries(), handlerBindings(validator)),
-                frontend.finalCheck());
+                bindings(validator.helpers(), validator.statics(), validator.libraries(), handlerBindings(validator)));
         var program = lowered.program();
         var result = new CompileResult(
                 program, context.diagnostics(), paramInfos(validator.params()),

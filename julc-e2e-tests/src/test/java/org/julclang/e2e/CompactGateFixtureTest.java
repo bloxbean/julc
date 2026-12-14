@@ -25,7 +25,7 @@ class CompactGateFixtureTest {
         var rules = compact.compactReport().steps().stream().map(CompactReport.Step::rule).collect(Collectors.toSet());
         System.out.println("COMPACT_GATE_FIXTURE safe=" + UplcFlatEncoder.encodeProgram(safe.program()).length
                 + " compact=" + UplcFlatEncoder.encodeProgram(compact.program()).length + " rules=" + rules);
-        assertEquals(java.util.Set.copyOf(CompactPhase.RULES), rules);
+        assertEquals(java.util.Set.copyOf(CompactPhase.LEVEL_RULES), rules);
         byte[] flat = UplcFlatEncoder.encodeProgram(compact.program());
         assertTrue(flat.length < UplcFlatEncoder.encodeProgram(safe.program()).length);
         assertArrayEquals(flat, UplcFlatEncoder.encodeProgram(UplcFlatDecoder.decodeProgram(flat)));

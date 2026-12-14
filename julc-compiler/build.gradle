@@ -69,6 +69,23 @@ tasks.register('compactCorpus', Test) {
     outputs.upToDateWhen { false }
 }
 
+// ADR-079 V3: the boundary oracle again, writing every failing pair it judges for the Haskell evaluator:
+// :julc-e2e-tests:boundaryLogOnChainTest -Pe2e replays them and compares the complete logs.
+tasks.register('boundaryReplayExport', Test) {
+    description = 'ADR-079 V3: the boundary oracle, with its failing pairs written for the Haskell log gate.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching 'org.julclang.compiler.boundary.BoundaryOracleTest' }
+    def out = layout.buildDirectory.dir('v3-replay')
+    systemProperty 'julc.v3.replay.dir', out.get().asFile.absolutePath
+    testLogging { showStandardStreams = false }
+    outputs.dir out
+    outputs.upToDateWhen { false }
+    doFirst { delete out }
+}
+
 def diagnosticCatalogFile = layout.projectDirectory.file('src/main/resources/diagnostics.json')
 def diagnosticCodesFile = layout.projectDirectory.file(
         'src/main/java/org/julclang/compiler/error/DiagnosticCodes.java')

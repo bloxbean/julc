@@ -134,3 +134,27 @@ Codex's review of the first version (five P1s, six P2s) is answered:
 - **Tests:** the I5 test is exact, and the round trip runs at PV11.
 
 Found in passing: JuLC's Java VM accepts `constrData 0 ([] : list integer)`, which the ledger's unlifting rejects; D9 does not fold it.
+
+## D3 with equality on every tag
+
+See the [proposed D3 amendment](d3-tag-equality.md) for the change to ADR-079 and the counterexample
+for an ordering guard. The compact compiler tries per-type checking functions for eligible datum and
+redeemer roots. Both candidates use equality for tags, including Bool and Optional. The default
+compiler level is unchanged.
+
+| FLAT measurement | Bytes |
+|---|---:|
+| PV11_SAFE | 733,114 |
+| Compact before D3, sizes-m5.tsv | 609,150 |
+| Compact with D3, sizes-m4b.tsv | 596,399 |
+
+Across the same 133 compiled validators, 128 shrank and five tied relative to compact before D3.
+The reduction is 12,751 bytes (2.09%). Ten more sources already failed at the safe level. These
+measurements compare encoded size only. No equivalence to a corresponding Aiken program is assumed.
+
+The earlier range-guarded implementation measured 592,630 bytes. Keeping equality costs 3,769 bytes
+in aggregate and removes a new failure on host-only inputs. The regression tests exercise a normal
+validator and a generic guard that accepts precisely when the check returns false.
+
+The checker's selection still needs independent review. The V3 export is input to the separate
+Haskell replay task. Passing the Java tests alone does not establish identical ledger logs.
