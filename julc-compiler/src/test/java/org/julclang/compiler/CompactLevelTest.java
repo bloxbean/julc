@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.StringJoiner;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -173,8 +174,12 @@ class CompactLevelTest {
 
     /** How a route's result is chosen at the level. */
     private enum Route {
-        /** Two programs, in the backend. */
+        /** A validator: I6's fork for D3 in the backend, then the choice of the compact phase. */
+        FORK,
+        /** Two programs, in the backend, with no datum or redeemer to fork on. */
         CHOICE,
+        /** Source maps or debugging: PV11_SAFE's program, with no compact report. */
+        SAFE_ONLY,
         /** Its PV11_SAFE result does not come from the optimizer, so it has none of this level either. */
         EXEMPT,
         /** Compiles nothing to UPLC. */
@@ -182,26 +187,36 @@ class CompactLevelTest {
     }
 
     /**
-     * Every public method, by name, of the three classes that producers compile through; one with a new name must be
-     * classified. What is below them ({@code JavacCompilation}, {@code ValidatorAssembly} and {@code PirBackend}, which
-     * chooses) is the compiler's own.
+     * Every public method, by signature, of the three classes that producers compile through; one with a new signature,
+     * an overload included, must be classified (ADR-079 M4a). What is below them ({@code JavacCompilation},
+     * {@code ValidatorAssembly} and {@code PirBackend}, which chooses) is the compiler's own.
      */
-    private static final Map<String, Route> ROUTES = new LinkedHashMap<>(Map.of(
-            "JulcCompiler.compile", Route.CHOICE,
-            "JulcCompiler.compileWithDetails", Route.CHOICE,
-            "JulcCompiler.compileContract", Route.CHOICE,
-            "JulcCompiler.compileContractWithDetails", Route.CHOICE,
-            "JulcCompiler.compileWithSiblings", Route.CHOICE,
-            "JulcCompiler.compileForDebug", Route.CHOICE,
-            "JulcCompiler.compileMethod", Route.CHOICE,
-            "JulcCompiler.compilePirToProgram", Route.EXEMPT,
-            "JulcCompiler.subsetDiagnostics", Route.NONE));
+    private static final Map<String, Route> ROUTES = new LinkedHashMap<>();
 
     static {
-        ROUTES.putAll(Map.of(
-                "CompilerBackend.compile", Route.CHOICE,
-                "CompilerBackend.capabilities", Route.NONE,
-                "BoundaryPrograms.check", Route.CHOICE));
+        for (var route : List.of("compile(File)", "compile(Path)", "compile(Path, List)", "compile(String)", "compile(String, List)",
+                "compileContract(Path)", "compileContract(Path, List)", "compileContract(String)", "compileContract(String, List)",
+                "compileContractWithDetails(String)", "compileContractWithDetails(String, List)", "compileWithDetails(String)",
+                "compileWithDetails(String, List)", "compileWithSiblings(Path)")) {
+            ROUTES.put("JulcCompiler." + route, Route.FORK);
+        }
+        ROUTES.put("JulcCompiler.compileForDebug(String)", Route.SAFE_ONLY);
+        ROUTES.put("JulcCompiler.compileForDebug(String, List)", Route.SAFE_ONLY);
+        ROUTES.put("JulcCompiler.compileMethod(String, String)", Route.CHOICE);
+        ROUTES.put("JulcCompiler.compileMethod(String, String, List)", Route.CHOICE);
+        ROUTES.put("JulcCompiler.compilePirToProgram(PirTerm)", Route.EXEMPT);
+        ROUTES.put("JulcCompiler.subsetDiagnostics(String, List)", Route.NONE);
+        ROUTES.put("CompilerBackend.compile(FrontendProgram, CompilerOptions)", Route.FORK);
+        ROUTES.put("CompilerBackend.compile(ValidatorProgram, CompilerOptions)", Route.FORK);
+        ROUTES.put("CompilerBackend.compile(FunctionProgram, CompilerOptions)", Route.CHOICE);
+        ROUTES.put("CompilerBackend.capabilities(CompilerOptions)", Route.NONE);
+        ROUTES.put("BoundaryPrograms.check(PirType, Map, CompilerOptions)", Route.CHOICE);
+    }
+
+    private static String signature(Class<?> type, Method method) {
+        var parameters = new StringJoiner(", ", "(", ")");
+        for (var parameter : method.getParameterTypes()) parameters.add(parameter.getSimpleName());
+        return type.getSimpleName() + "." + method.getName() + parameters;
     }
 
     @Test
@@ -209,7 +224,7 @@ class CompactLevelTest {
         var found = new TreeSet<String>();
         for (var type : List.of(JulcCompiler.class, CompilerBackend.class, BoundaryPrograms.class)) {
             for (Method method : type.getDeclaredMethods()) {
-                if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic()) found.add(type.getSimpleName() + "." + method.getName());
+                if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic()) found.add(signature(type, method));
             }
         }
         assertEquals(new TreeSet<>(ROUTES.keySet()), found);

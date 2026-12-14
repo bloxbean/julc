@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Generates eager, strict checks for typed datum/redeemer roots.
@@ -29,14 +30,22 @@ public final class StrictBoundaryGenerator {
     private final Map<String, PirType> namedDefinitions;
     private final LinkedHashMap<PirType, Integer> typeIds = new LinkedHashMap<>();
     private final String checkName;
+    /** Where the datum and redeemer checks are recorded with D3's form of each, or null. */
+    private final BoundaryForms forms;
 
     public StrictBoundaryGenerator(Map<String, PirType> namedDefinitions) {
-        this(namedDefinitions, CHECK);
+        this(namedDefinitions, CHECK, null);
     }
 
-    private StrictBoundaryGenerator(Map<String, PirType> namedDefinitions, String checkName) {
+    /** A generator that records each check of a datum or redeemer root in {@code forms} (ADR-079 I6). */
+    public StrictBoundaryGenerator(Map<String, PirType> namedDefinitions, BoundaryForms forms) {
+        this(namedDefinitions, CHECK, forms);
+    }
+
+    private StrictBoundaryGenerator(Map<String, PirType> namedDefinitions, String checkName, BoundaryForms forms) {
         this.namedDefinitions = Map.copyOf(namedDefinitions);
         this.checkName = checkName;
+        this.forms = forms;
     }
 
     /**
@@ -44,7 +53,7 @@ public final class StrictBoundaryGenerator {
      * registers its type in it, and {@link #bindShared} binds it, with every type registered by then.
      */
     public static StrictBoundaryGenerator shared(Map<String, PirType> namedDefinitions, String checkName) {
-        return new StrictBoundaryGenerator(namedDefinitions, checkName);
+        return new StrictBoundaryGenerator(namedDefinitions, checkName, null);
     }
 
     /** A Bool term that validates {@code data} as {@code type} through the shared dispatcher. */
@@ -96,7 +105,8 @@ public final class StrictBoundaryGenerator {
                     checkMapEntries(decoded, map.keyType(), map.valueType(), rootId);
             default -> applyCheck(rootId, data);
         };
-        return withDispatcher(rootCheck);
+        return recorded(withDispatcher(rootCheck),
+                () -> new StrictBoundaryGenerator(namedDefinitions).checkPrepared(data, decoded, rootType));
     }
 
     /**
@@ -121,7 +131,17 @@ public final class StrictBoundaryGenerator {
             int fieldId = register(recordType.fields().get(i).type());
             fieldsValid = and(applyCheck(fieldId, rawFields.get(i)), fieldsValid);
         }
-        return withDispatcher(and(equalsInteger(tag, 0), fieldsValid));
+        return recorded(withDispatcher(and(equalsInteger(tag, 0), fieldsValid)),
+                () -> new StrictBoundaryGenerator(namedDefinitions).checkRecordComponents(pair, rawFields, remainingFields, recordType));
+    }
+
+    /**
+     * {@code check}, recorded with D3's form of it where this generator records. That form is today's until D3 is written
+     * (ADR-079 M4a): the fork then has two candidates that are equal.
+     */
+    private PirTerm recorded(PirTerm check, Supplier<PirTerm> functions) {
+        if (forms != null) forms.record(check, functions);
+        return check;
     }
 
     private PirTerm withDispatcher(PirTerm rootCheck) {

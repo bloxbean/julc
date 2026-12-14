@@ -32,6 +32,13 @@ public final class CompactPhase {
      */
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
+    /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
+    public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
+
+    /** The rules of the compact level that {@code CompilerOptions.disableOptimizationRule} accepts there. */
+    public static final List<String> LEVEL_RULES = List.of(BOUNDARY_FUNCTIONS_RULE, SingleUseInline.RULE, CaseSimplify.RULE,
+            LeadingUnits.RULE, ClosedConstants.RULE);
+
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
      * is left as it is. The number is fixed, so the output depends on the program only.
@@ -72,6 +79,11 @@ public final class CompactPhase {
         var report = compare(safe, compact, rewritten.steps(), context);
         context.recordCompactReport(report);
         return report.emitted() == Emitted.COMPACT ? compact : safe;
+    }
+
+    /** Whether {@code program} is one the ledger's deserializer is known to accept (ADR-079's eligible program). */
+    public static boolean eligible(Program program, CompilationContext context) {
+        return LedgerEligibility.problem(program, context).isEmpty();
     }
 
     /** Why no rule may rewrite {@code program}, if none may. */

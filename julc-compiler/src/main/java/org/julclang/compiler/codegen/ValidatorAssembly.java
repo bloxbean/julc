@@ -5,6 +5,7 @@ import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerTypeDiagnostics;
 import org.julclang.compiler.JulcCompiler.ScriptPurpose;
+import org.julclang.compiler.backend.BoundaryFork;
 import org.julclang.compiler.backend.PirBackend;
 import org.julclang.compiler.debug.PirDebugProvenance;
 import org.julclang.compiler.error.CompilerDiagnostic;
@@ -157,6 +158,14 @@ public final class ValidatorAssembly {
     public static StrictRecordEntrypoint.Result strictEntrypoint(PirTerm function, List<Parameter> parameters,
                                                                  TypeRegistry types,
                                                                  StrictRecordEntrypoint.Rebuilds rebuilds) {
+        return strictEntrypoint(function, parameters, types, rebuilds, null);
+    }
+
+    /** {@link #strictEntrypoint(PirTerm, List, TypeRegistry, StrictRecordEntrypoint.Rebuilds)}, recording the checks in {@code forms}. */
+    public static StrictRecordEntrypoint.Result strictEntrypoint(PirTerm function, List<Parameter> parameters,
+                                                                 TypeRegistry types,
+                                                                 StrictRecordEntrypoint.Rebuilds rebuilds,
+                                                                 BoundaryForms forms) {
         var roots = new ArrayList<StrictRecordEntrypoint.Root>();
         int rootCount = Math.max(0, parameters.size() - 1); // ScriptContext is always last
         for (int i = 0; i < rootCount; i++) {
@@ -164,7 +173,7 @@ public final class ValidatorAssembly {
             requireStrictBoundary(parameter, types);
             roots.add(new StrictRecordEntrypoint.Root(parameter.binderName(), parameter.type()));
         }
-        return StrictRecordEntrypoint.transform(function, roots, types.namedDefinitions(), rebuilds);
+        return StrictRecordEntrypoint.transform(function, roots, types.namedDefinitions(), rebuilds, forms);
     }
 
     private static void requireStrictBoundary(Parameter parameter, TypeRegistry types) {
@@ -198,8 +207,9 @@ public final class ValidatorAssembly {
         PirTerm wrapped = frontend.bindProgram(wrap(validator, types, context, frontend));
         wrapped = bindParams(validator.params(), wrapped, frontend);
         frontend.finalCheck().accept(wrapped);
-        var lowered = PirBackend.lower(wrapped, context, frontend.positions(), true, frontend.provenance(),
-                bindings(validator.helpers(), validator.statics(), validator.libraries(), handlerBindings(validator)));
+        var lowered = BoundaryFork.lower(wrapped, context, frontend.positions(), frontend.provenance(),
+                bindings(validator.helpers(), validator.statics(), validator.libraries(), handlerBindings(validator)),
+                frontend.finalCheck());
         var program = lowered.program();
         var result = new CompileResult(
                 program, context.diagnostics(), paramInfos(validator.params()),
@@ -250,7 +260,7 @@ public final class ValidatorAssembly {
 
         // 15. Resolve typed transaction-time roots and wrap the entrypoint for on-chain.
         // ScriptContext and deployer-applied @Param fields are intentionally not boundary roots.
-        var wrapper = new ValidatorWrapper(types.namedDefinitions());
+        var wrapper = new ValidatorWrapper(types.namedDefinitions(), context.boundaryForms());
         PirTerm wrappedTerm;
         if (validator.autoDispatch()) {
             // Build datumOptional flags for auto-dispatch handlers

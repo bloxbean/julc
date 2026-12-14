@@ -185,7 +185,21 @@ final class HandlerBindingSharing {
 
     /** {@code term} with the methods its handlers bind the same way bound once; {@code term} itself if none is. */
     static Term share(Term term, HandlerBindings handlers) {
-        if (!handlers.any()) return term;
+        return share(term, handlers, _ -> { });
+    }
+
+    /** {@link #share(Term, HandlerBindings)}, telling {@code selected} the methods it shared, in order, if it kept any. */
+    static Term share(Term term, HandlerBindings handlers, java.util.function.Consumer<List<String>> selected) {
+        return share(term, handlers, selected, null);
+    }
+
+    /**
+     * ADR-079 I5, for I6's fork: with {@code given} not null, the methods the first candidate shared. Nothing is shared if it
+     * shared nothing; otherwise every condition here still holds, and only the size test is left out, so the result is
+     * the first's sharing wherever the methods qualify alike (the fork compares what is reported).
+     */
+    static Term share(Term term, HandlerBindings handlers, java.util.function.Consumer<List<String>> selected, List<String> given) {
+        if (!handlers.any() || given != null && given.isEmpty()) return term;
         var census = census(term, handlers.names());
         if (census == null) return term;
         var occurrences = census.occurrences();
@@ -253,7 +267,9 @@ final class HandlerBindingSharing {
             inner = Term.apply(Term.lam(name, inner), value);
         }
         Term result = splice(term, point.steps(), inner);
-        return encodedSize(result) < encodedSize(term) ? result : term;
+        if (given == null && encodedSize(result) >= encodedSize(term)) return term;
+        selected.accept(List.copyOf(order));
+        return result;
     }
 
     /**

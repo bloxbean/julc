@@ -48,6 +48,16 @@ public final class StrictRecordEntrypoint {
             List<Root> roots,
             Map<String, PirType> namedDefinitions,
             Rebuilds rebuilds) {
+        return transform(function, roots, namedDefinitions, rebuilds, null);
+    }
+
+    /** {@link #transform(PirTerm, List, Map, Rebuilds)}, recording each record check in {@code forms} (ADR-079 I6). */
+    public static Result transform(
+            PirTerm function,
+            List<Root> roots,
+            Map<String, PirType> namedDefinitions,
+            Rebuilds rebuilds,
+            BoundaryForms forms) {
         if (roots.isEmpty()) return new Result(function, List.of());
 
         var lambdas = new ArrayList<PirTerm.Lam>();
@@ -78,7 +88,7 @@ public final class StrictRecordEntrypoint {
                 rawFields.add(new PirTerm.Var(rawName, new PirType.DataType()));
                 PirTerm extraction = extraction(
                         new PirTerm.Var(root.parameter(), root.type()), i, field.type());
-                body = replace(body, extraction, new PirTerm.Var(cachedName, field.type()), rebuilds);
+                body = replace(body, extraction, new PirTerm.Var(cachedName, field.type()), rebuilds, forms != null);
             }
 
             for (int i = record.fields().size() - 1; i >= 0; i--) {
@@ -89,7 +99,7 @@ public final class StrictRecordEntrypoint {
 
             var error = new PirTerm.Error(new PirType.UnitType());
             errors.add(error);
-            var generator = new StrictBoundaryGenerator(namedDefinitions);
+            var generator = new StrictBoundaryGenerator(namedDefinitions, forms);
             var remainingFields = new PirTerm.Var(
                     remainingFields(root.parameter(), record.fields().size()),
                     new PirType.ListType(new PirType.DataType()));
@@ -154,8 +164,8 @@ public final class StrictRecordEntrypoint {
         return builtin1(DefaultFun.HeadList, current);
     }
 
-    private static PirTerm replace(PirTerm term, PirTerm target, PirTerm replacement, Rebuilds rebuilds) {
-        return replaceWalk(term, target, replacement, rebuilds).run();
+    private static PirTerm replace(PirTerm term, PirTerm target, PirTerm replacement, Rebuilds rebuilds, boolean keepIdentity) {
+        return replaceWalk(term, target, replacement, rebuilds, keepIdentity).run();
     }
 
     /**
@@ -163,17 +173,25 @@ public final class StrictRecordEntrypoint {
      * {@code rebuilds} after its children, in a left-to-right walk. The walk keeps its pending work on the heap, as an
      * entrypoint's body can nest as deeply as the method is long (issue #327, ADR-074).
      */
-    private static Trampoline<PirTerm> replaceWalk(PirTerm term, PirTerm target, PirTerm replacement, Rebuilds rebuilds) {
+    private static Trampoline<PirTerm> replaceWalk(PirTerm term, PirTerm target, PirTerm replacement, Rebuilds rebuilds,
+                                                   boolean keepIdentity) {
         return Trampoline.defer(() -> {
             if (term.equals(target)) return Trampoline.done(replacement);
-            var copy = PirHelpers.traverseChildren(term, child -> replaceWalk(child, target, replacement, rebuilds));
+            // Where I6's fork runs, a term none of whose children changed is kept, the same object: the checks it replaces are
+            // known by identity (ADR-079). Elsewhere every node is rebuilt, as before, so source maps and debug positions,
+            // which are looked up by identity too, are what they were.
+            var changed = new boolean[]{!keepIdentity};
+            var copy = PirHelpers.traverseChildren(term, child -> replaceWalk(child, target, replacement, rebuilds, keepIdentity).map(result -> {
+                if (result != child) changed[0] = true;
+                return result;
+            }));
             return switch (term) {
                 case PirTerm.Var _, PirTerm.Const _, PirTerm.Builtin _, PirTerm.Error _ -> Trampoline.done(term);
                 // The binder forms are reported to rebuilds; the others are not.
                 case PirTerm.Let _, PirTerm.LetRec _, PirTerm.Lam _, PirTerm.PairMatch _, PirTerm.ListMatch _,
-                     PirTerm.DataMatch _ -> copy.map(rebuiltTerm -> rebuilt(term, rebuiltTerm, rebuilds));
+                     PirTerm.DataMatch _ -> copy.map(rebuiltTerm -> changed[0] ? rebuilt(term, rebuiltTerm, rebuilds) : term);
                 case PirTerm.App _, PirTerm.IfThenElse _, PirTerm.DataConstr _, PirTerm.IntegerCase _,
-                     PirTerm.Trace _ -> copy;
+                     PirTerm.Trace _ -> copy.map(rebuiltTerm -> changed[0] ? rebuiltTerm : term);
             };
         });
     }

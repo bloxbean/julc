@@ -104,7 +104,7 @@ final class ValidatorCompiler {
             handlerAbis.add(new ValidatorAbi.HandlerAbi(handler.purpose(), tag, handler.symbol(),
                     handler.datum(), shape.datum(), shape.redeemer()));
         }
-        PirTerm wrapped = new ValidatorWrapper(namedTypes).wrapMultiValidator(
+        PirTerm wrapped = new ValidatorWrapper(namedTypes, context.boundaryForms()).wrapMultiValidator(
                 invocations, parameterCounts, datumOptional, datumTypes, redeemerTypes);
         // Deployment parameters are outer lambdas in ABI order with the Java @Param shape:
         // each raw Data argument is decoded once, when it is applied.
@@ -115,7 +115,7 @@ final class ValidatorCompiler {
                     PirHelpers.wrapDecode(new PirTerm.Var(raw, new PirType.DataType()), parameter.type()),
                     wrapped));
         }
-        var lowered = PirBackend.lower(unit.link(bindings, wrapped), context, null, true);
+        var lowered = BoundaryFork.lower(unit.link(bindings, wrapped), context);
         var abi = new ValidatorAbi(program.identity(), context.target(), program.boundary(),
                 program.parameters(), handlerAbis, namedTypes);
         return new ValidatorResult(lowered, abi);

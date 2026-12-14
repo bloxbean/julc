@@ -13,9 +13,10 @@ import java.util.Objects;
  * @param safe       the size of {@code PV11_SAFE}'s result, or null for one that is ineligible because a constant of it is
  *                   nested too deeply, or is too large, for JuLC to encode: that is a limit of JuLC, not of the ledger
  * @param compact    the size of the rules' result, or {@code safe} if none was built; null as {@code safe} can be
- * @param steps      the rules that changed the program, in the order they did
+ * @param steps      the rules that changed the program, in the order they did; D3 first where its candidate is emitted
+ * @param withoutD3  where D3's candidate is emitted (ADR-079 I6), the size of the result without D3; null otherwise
  */
-public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps) {
+public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps, Size withoutD3) {
 
     /** The result a compilation returns: the smaller, and {@code PV11_SAFE}'s on a tie. */
     public enum Emitted { PV11_SAFE, COMPACT }
@@ -36,6 +37,11 @@ public record CompactReport(Emitted emitted, String ineligible, Size safe, Size 
             Objects.requireNonNull(rule, "rule");
             sites = List.copyOf(sites);
         }
+    }
+
+    /** A report in which D3's candidate is not emitted. */
+    public CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps) {
+        this(emitted, ineligible, safe, compact, steps, null);
     }
 
     public CompactReport {

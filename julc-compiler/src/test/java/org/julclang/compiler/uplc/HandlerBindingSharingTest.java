@@ -111,6 +111,31 @@ class HandlerBindingSharingTest {
         assertSame(term, HandlerBindingSharing.share(term, candidates("A.m")));
     }
 
+    /**
+     * ADR-079 I5, for I6's fork: given the first candidate's methods, O16 shares nothing if that was nothing, and otherwise
+     * what qualifies, without its size test (where hoisting moves reads past index 127, Codex CX-R4); a method that does
+     * not qualify is still not shared.
+     */
+    @Test
+    void aGivenSelectionIsSharedOrNothing() {
+        Function<Integer, Term> handler = h -> let("A.f",
+                Term.apply(var("#z", 3), Term.lam("A.f", Term.lam("#n", add(Term.var(1), integer(1))))),
+                Term.apply(Term.var(1), Term.var(2)));
+        Term withZ = Term.apply(Term.lam("#z", twoHandlers(handler)), ClosedValueSharing.Z);
+        var reported = new ArrayList<List<String>>();
+        assertSame(withZ, HandlerBindingSharing.share(withZ, candidates("A.f"), reported::add, List.of()));
+        assertEquals(List.of(), reported, "given nothing, nothing");
+        Term given = HandlerBindingSharing.share(withZ, candidates("A.f"), reported::add, List.of("A.f"));
+        assertEquals(1, bindings(given, "A.f"));
+        assertEquals(List.of(List.of("A.f")), reported);
+        assertSameRuns(withZ, given);
+        Term traced = twoHandlers(h -> let("A.m", Term.apply(Term.apply(Term.force(Term.builtin(DefaultFun.Trace)),
+                Term.const_(Constant.string("t"))), integer(1)), Term.var(1)));
+        assertSame(traced, HandlerBindingSharing.share(traced, candidates("A.m"), reported::add, List.of("A.m")),
+                "a value that traces does not qualify, given or not");
+
+    }
+
     @Test
     void aFixpointReadFromTheSharedZCombinatorIsShared() {
         // The program as closed-value sharing leaves it: Z bound once at the root as #z, each recursive method its

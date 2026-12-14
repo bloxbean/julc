@@ -102,16 +102,34 @@ public class UplcOptimizer {
         }
         // After the fixpoint, so that no pass inlines a shared value back into its uses.
         if (context.optimizationLevel().pv11SafeRulesEnabled() && context.ruleEnabled(SHARED_CLOSED_VALUES_RULE)) {
-            current = applyPass(SHARED_CLOSED_VALUES_RULE, current, ClosedValueSharing::share, appliedPasses);
+            var selected = new ArrayList<String>();
+            var given = context.givenSelection(SHARED_CLOSED_VALUES_RULE);
+            current = applyPass(SHARED_CLOSED_VALUES_RULE, current,
+                    t -> given == null ? ClosedValueSharing.share(t, selected::addAll)
+                            : ClosedValueSharing.shareGiven(t, given, present -> context.recordGivenPresent(SHARED_CLOSED_VALUES_RULE, present),
+                                    selected::addAll),
+                    appliedPasses);
+            recordSelection(SHARED_CLOSED_VALUES_RULE, selected);
         }
         // Last: each handler's code is then what it is without D1, closed-value sharing included, and only its
         // duplicate method bindings are replaced by one.
         if (context.optimizationLevel().pv11SafeRulesEnabled() && context.ruleEnabled(SHARED_HANDLER_BINDINGS_RULE)
                 && handlers.any()) {
-            current = applyPass(SHARED_HANDLER_BINDINGS_RULE, current, t -> HandlerBindingSharing.share(t, handlers),
+            var selected = new ArrayList<String>();
+            var given = context.givenSelection(SHARED_HANDLER_BINDINGS_RULE);
+            current = applyPass(SHARED_HANDLER_BINDINGS_RULE, current, t -> HandlerBindingSharing.share(t, handlers, selected::addAll, given),
                     appliedPasses);
+            recordSelection(SHARED_HANDLER_BINDINGS_RULE, selected);
         }
         return new OptimizationResult(current, List.copyOf(appliedPasses));
+    }
+
+    /**
+     * ADR-079 I5, for I6's fork: what {@code rule} shared, as the pass reports it, so that the fork can tell whether D3's
+     * candidate shares what {@code PV11_SAFE}'s does. Only where the compact rules apply; it changes nothing.
+     */
+    private void recordSelection(String rule, List<String> selected) {
+        if (context.compactRulesApply()) context.recordSharedSelection(rule, selected);
     }
 
     private Term runAllPasses(Term term, LinkedHashSet<String> appliedPasses) {
