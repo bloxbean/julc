@@ -116,7 +116,8 @@ class PairedValidatorTest {
         String source = resource(ROOT + name + ".java.txt");
         var safe = compile(source, OptimizationLevel.PV11_SAFE, params);
         var compact = UplcFlatEncoder.encodeProgram(compile(source, OptimizationLevel.PV11_COMPACT, params));
-        var reference = read(HexFormat.of().parseHex(resource(ROOT + name + ".flat.hex").strip())).applyParams(params);
+        String referenceName = name.replace("BenchShared", "Bench");
+        var reference = read(HexFormat.of().parseHex(resource(ROOT + referenceName + ".flat.hex").strip())).applyParams(params);
         int bytes = UplcFlatEncoder.encodeProgram(reference).length;
         assertTrue(compact.length <= ceiling, name + " applied bytes " + compact.length);
         assertTrue(compact.length <= UplcFlatEncoder.encodeProgram(safe).length, name);
@@ -240,6 +241,8 @@ class PairedValidatorTest {
     private void pools() throws IOException {
         var swap = pair("BenchSwap", 850, POLICY, NAME);
         var liquidity = pair("BenchLiquidity", 824, POLICY, NAME);
+        var sharedSwap = pair("BenchSharedSwap", 648, POLICY, NAME);
+        var sharedLiquidity = pair("BenchSharedLiquidity", 623, POLICY, NAME);
         var input = output(SCRIPT, 10_000_000, 10, NAME);
         for (long[] item : new long[][]{{20,5,1}, {20,6,1}, {20,4,1}, {5,20,1}, {5,19,1}, {20,20,1},
                 {5,5,1}, {5,6,1}, {10,10,1}, {15,15,1}, {20,0,1}, {20,5,0}, {20,5,2}, {15,15,2},
@@ -249,8 +252,37 @@ class PairedValidatorTest {
             Arrays.fill(outputs, output(SCRIPT, BigInteger.valueOf(x).multiply(BigInteger.valueOf(1_000_000)), y, NAME));
             var ctx = context(SPEND, constr(0), input, list(outputs), map(), -1, list());
             boolean unique = outputs.length == 1 && y > 0;
-            swap.check(Arrays.toString(item), unique && (x - 10) * (y - 10) < 0 && x * y >= 100, ctx);
-            liquidity.check(Arrays.toString(item), unique && x == y && x != 10, ctx);
+            compare(swap, sharedSwap, Arrays.toString(item), unique && (x - 10) * (y - 10) < 0 && x * y >= 100, ctx);
+            compare(liquidity, sharedLiquidity, Arrays.toString(item), unique && x == y && x != 10, ctx);
+        }
+        var other = output(constr(0, B), 4_000_000, 1, NAME);
+        for (boolean isSwap : List.of(true, false)) {
+            var control = isSwap ? swap : liquidity;
+            var shared = isSwap ? sharedSwap : sharedLiquidity;
+            var good = output(SCRIPT, isSwap ? 20_000_000 : 5_000_000, 5, NAME);
+            var many = new PlutusData[41];
+            Arrays.fill(many, other);
+            many[20] = good;
+            for (var outs : List.of(list(other, good), list(good, other), list(many))) {
+                compare(control, shared, "one match among unrelated outputs", true,
+                        context(SPEND, constr(0), input, outs, map(), -1, list()));
+            }
+            for (var outs : List.of(list(other), list(good, other, good), list(output(SCRIPT, 0, 5, NAME)),
+                    list(output(SCRIPT, -10, -10, NAME)), list(good, good, constr(0)))) {
+                compare(control, shared, "bad reserves, missing, duplicate or malformed", false,
+                        context(SPEND, constr(0), input, outs, map(), -1, list()));
+            }
+        }
+    }
+
+    private static void compare(Pairing control, Pairing candidate, String label, boolean expected, PlutusData ctx) {
+        var before = control.check(label, expected, ctx);
+        var after = candidate.check(label, expected, ctx);
+        assertEquals(before.traces(), after.traces(), label);
+        if (control.compareErrors()) assertEquals(before.error(), after.error(), label);
+        if (expected) {
+            assertTrue(after.budget().cpuSteps() <= before.budget().cpuSteps(), candidate.name() + " CPU " + label);
+            assertTrue(after.budget().memoryUnits() <= before.budget().memoryUnits(), candidate.name() + " memory " + label);
         }
     }
 }

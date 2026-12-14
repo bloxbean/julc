@@ -23,3 +23,21 @@ subsets, deadlines, escrow actions, voter types and purposes, recursive trees to
 depth eight with malformed shapes, and two reserve predicates. The original
 swap and liquidity sources exceed the 105% target and have explicit byte ceilings.
 A single passing scenario never establishes equivalence for other inputs.
+
+## Reserve reads
+
+The shared versions preserve the full output filter, uniqueness check, lookup order,
+key semantics and positive-reserve checks. Separate methods allow the two ADA
+reads and the two asset reads to share code. Comparing each BigInteger directly
+to zero avoids materializing its sign. Both scripts still inspect later outputs.
+The tests also cover unrelated prefixes and suffixes, separated duplicates, invalid
+reserves, a malformed tail and a 41-output transaction.
+
+| Applied FLAT | Original | Shared | Aiken |
+| --- | ---: | ---: | ---: |
+| Swap | 850 | 648 | 680 |
+| Liquidity | 824 | 623 | 649 |
+
+The shared versions are explicit source choices. A count-and-select loop was
+smaller than the original but raised total memory across accepted scenarios by
+about 10–12% with the long case included. Keep the filter for this workload.
