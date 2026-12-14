@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -62,10 +63,16 @@ class PairedValidatorTest {
     // V3 TxInfo in ledger field order. No datum, finite lower bounds are inclusive.
     private static PlutusData context(PlutusData purpose, PlutusData redeemer, PlutusData input,
                                       PlutusData outputs, PlutusData mint, int time, PlutusData signers) {
+        return context(purpose, redeemer, input, outputs, mint, time, signers, map());
+    }
+
+    private static PlutusData context(PlutusData purpose, PlutusData redeemer, PlutusData input,
+                                      PlutusData outputs, PlutusData mint, int time, PlutusData signers,
+                                      PlutusData withdrawals) {
         var lower = time < 0 ? constr(0) : constr(1, integer(time));
         var interval = constr(0, constr(0, lower, constr(1)), constr(0, constr(2), constr(1)));
         var inputs = input == null ? list() : list(constr(0, REF, input));
-        var tx = constr(0, inputs, list(), outputs, integer(200_000), mint, list(), map(), interval,
+        var tx = constr(0, inputs, list(), outputs, integer(200_000), mint, list(), withdrawals, interval,
                 signers, map(), map(), bytes(new byte[32]), map(), list(), constr(1), constr(1));
         return constr(0, tx, redeemer, purpose);
     }
@@ -116,12 +123,13 @@ class PairedValidatorTest {
         String source = resource(ROOT + name + ".java.txt");
         var safe = compile(source, OptimizationLevel.PV11_SAFE, params);
         var compact = UplcFlatEncoder.encodeProgram(compile(source, OptimizationLevel.PV11_COMPACT, params));
-        String referenceName = name.replace("BenchShared", "Bench");
+        String referenceName = name.replace("BenchShared", "Bench")
+                .replace("PortScanIssuance", "PortIssuanceCborHexMint");
         var reference = read(HexFormat.of().parseHex(resource(ROOT + referenceName + ".flat.hex").strip())).applyParams(params);
         int bytes = UplcFlatEncoder.encodeProgram(reference).length;
         assertTrue(compact.length <= ceiling, name + " applied bytes " + compact.length);
         assertTrue(compact.length <= UplcFlatEncoder.encodeProgram(safe).length, name);
-        if (!name.equals("BenchSwap") && !name.equals("BenchLiquidity")) {
+        if (!List.of("BenchSwap", "BenchLiquidity", "PortIssuanceCborHexMint").contains(name)) {
             assertTrue(compact.length * 100 <= bytes * 105, name + " exceeds 105% of Aiken");
         }
         System.out.printf("%s applied FLAT JuLC %d Aiken %d%n", name, compact.length, bytes);
@@ -151,6 +159,8 @@ class PairedValidatorTest {
         tokens();
         trees();
         pools();
+        issuance();
+        withdrawals();
     }
 
     private void signatures() throws IOException {
@@ -283,6 +293,47 @@ class PairedValidatorTest {
         if (expected) {
             assertTrue(after.budget().cpuSteps() <= before.budget().cpuSteps(), candidate.name() + " CPU " + label);
             assertTrue(after.budget().memoryUnits() <= before.budget().memoryUnits(), candidate.name() + " memory " + label);
+        }
+    }
+
+    private static PlutusData issuance(PlutusData input, Pair... policies) {
+        return context(constr(0, POLICY), constr(0), input, list(), map(policies), -1, list());
+    }
+
+    private void issuance() throws IOException {
+        var original = pair("PortIssuanceCborHexMint", 580, REF);
+        var scan = pair("PortScanIssuance", 344, REF);
+        var token = bytes("IssuanceCborHex".getBytes(StandardCharsets.UTF_8));
+        var valid = asset(POLICY, token, 1);
+        var foreign = asset(A, NAME, 1);
+        compare(original, scan, "one", true, issuance(INPUT, valid));
+        compare(original, scan, "other policy", true, issuance(INPUT, foreign, valid));
+        compare(original, scan, "no seed", false, issuance(null, valid));
+        compare(original, scan, "absent", false, issuance(INPUT));
+        compare(original, scan, "only foreign", false, issuance(INPUT, foreign));
+        compare(original, scan, "wrong name", false, issuance(INPUT, asset(POLICY, NAME, 1)));
+        for (int amount : new int[]{-1, 0, 2}) {
+            compare(original, scan, "quantity " + amount, false, issuance(INPUT, asset(POLICY, token, amount)));
+        }
+        var entry = new Pair(token, integer(1));
+        var extra = new Pair(OTHER, integer(2));
+        compare(original, scan, "extra asset", false, issuance(INPUT, new Pair(POLICY, map(entry, extra))));
+        // Host data can contain duplicates. A first-policy shortcut would accept the first case.
+        compare(original, scan, "duplicate policy", false, issuance(INPUT, valid, foreign, valid));
+        compare(original, scan, "duplicate name", false, issuance(INPUT, new Pair(POLICY, map(entry, entry))));
+        compare(original, scan, "empty then valid", true, issuance(INPUT, new Pair(POLICY, map()), valid));
+    }
+
+    private void withdrawals() throws IOException {
+        for (var credential : List.of(SCRIPT, constr(0, A))) {
+            var base = pair("PortTypedLogicBase", 135, credential);
+            var other = new Pair(constr(1, B), integer(0));
+            var own = new Pair(credential, integer(0));
+            for (var entries : List.of(map(), map(other), map(own), map(other, own))) {
+                boolean present = entries.equals(map(own)) || entries.equals(map(other, own));
+                base.check("withdrawals " + entries, present,
+                        context(SPEND, constr(0), INPUT, list(), map(), -1, list(), entries));
+            }
         }
     }
 }

@@ -41,3 +41,24 @@ reserves, a malformed tail and a 41-output transaction.
 The shared versions are explicit source choices. A count-and-select loop was
 smaller than the original but raised total memory across accepted scenarios by
 about 10–12% with the long case included. Keep the filter for this workload.
+
+## Two CIP-113 probes
+
+The Aiken FLAT programs come from [cardano-foundation/cip113-programmable-tokens](https://github.com/cardano-foundation/cip113-programmable-tokens/tree/e510f0dbdf9f38db95cf7767b842f4607f493b8a/src/programmable-tokens-onchain-aiken/validators)
+under the accompanying Apache 2.0 license. To verify them, pass a checkout of
+that commit as the first argument to verify.py. The Java fixtures are benchmark
+ports. They do not cover the complete programmable token protocol.
+
+The issuance scan visits every policy and token. A valid own entry contributes
+one, an invalid own entry contributes two, and foreign entries contribute zero.
+All contributions are nonnegative. Exactly one therefore requires exactly one
+valid own token and no invalid own entries. The seed input is still required.
+Using a single first-policy lookup would lose duplicate entries in host data.
+The comparison includes duplicate keys, empty maps and a foreign policy.
+This is a source-level option for ledger-shaped data. It makes no general claim
+about decoder failure order on malformed nested maps.
+
+The base spending script accepts an already validated Credential parameter
+as the upstream script does. Only canonical parameters are in scope. Do not
+use this as an automatic replacement for a raw Data parameter with on-chain
+decoding. Apply and verify the intended credential before deployment.

@@ -1,0 +1,42 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Benchmark port for the pinned Aiken implementation. Do not deploy.
+@MintingValidator
+public class PortScanIssuance {
+    @Param static TxOutRef seed;
+
+    @Entrypoint
+    public static boolean validate(PlutusData redeemer, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var ms = (ScriptInfo.MintingScript)ctx.scriptInfo();
+        PolicyId own = ms.policyId();
+        boolean consumed = tx.inputs().any(i -> Builtins.equalsData(i.outRef(), seed));
+        var count = scan(Builtins.unMapData(tx.mint()), own.hash(), BigInteger.ZERO);
+        return consumed && count.equals(BigInteger.ONE);
+    }
+
+    // Score a matching token as one, an invalid token as two and a foreign token as zero.
+    // The sum can only be one for a single valid entry, including across repeated policies.
+    static BigInteger scan(PlutusData policies, byte[] own, BigInteger count) {
+        if (Builtins.nullList(policies)) return count;
+        var policy = Builtins.headList(policies);
+        var entries = Builtins.unMapData(Builtins.sndPair(policy));
+        var next = tokens(entries, Builtins.fstPair(policy), own, count);
+        return scan(Builtins.tailList(policies), own, next);
+    }
+
+    static BigInteger tokens(PlutusData entries, PlutusData policy, byte[] own, BigInteger count) {
+        if (Builtins.nullList(entries)) return count;
+        var pair = Builtins.headList(entries);
+        if (Builtins.equalsByteString(Builtins.unBData(policy), own)) {
+            boolean valid = Builtins.equalsByteString(Builtins.unBData(Builtins.fstPair(pair)), "IssuanceCborHex".getBytes())
+                    && Builtins.unIData(Builtins.sndPair(pair)).equals(BigInteger.ONE);
+            return tokens(Builtins.tailList(entries), policy, own, count.add(valid ? BigInteger.ONE : BigInteger.TWO));
+        }
+        return tokens(Builtins.tailList(entries), policy, own, count);
+    }
+}
