@@ -1332,6 +1332,7 @@ class JulcTransactionEvaluatorTest {
     @Test
     void dijkstraEstimatesPreserveBodyIdentityAndDoNotFlatten() throws Exception {
         var evaluator = createEvaluator(null, 12);
+        assertEquals("PlutusScriptV4", V4_SCRIPT.getType());
         assertEquals("46" + V4_UNIT, V4_SCRIPT.getCborHex());
         byte[] bytes = batch("08");
         var flat = evaluator.evaluateTx(bytes, Set.of());

@@ -53,7 +53,10 @@ public final class JulcScriptAdapter {
 
     /** Wrap an explicitly selected V4 script. A UPLC version alone does not determine the ledger language. */
     public static PlutusV4Script toPlutusV4Script(Program program) {
-        return PlutusV4Script.builder().cborHex(doubleCbor(program)).build();
+        // The no-argument constructor initializes the CCL text-envelope type.
+        var script = new PlutusV4Script();
+        script.setCborHex(doubleCbor(program));
+        return script;
     }
 
     private static String doubleCbor(Program program) {

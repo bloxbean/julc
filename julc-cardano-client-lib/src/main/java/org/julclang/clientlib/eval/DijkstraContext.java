@@ -194,23 +194,25 @@ final class DijkstraContext {
     }
 
     static PlutusData proposal(ProposalProcedure p) {
-        var action = p.governanceAction();
-        var data = (ConstrData) action.toPlutusData();
-        var fields = new ArrayList<>(data.fields());
-        if (!(action instanceof GovernanceAction.TreasuryWithdrawals || action instanceof GovernanceAction.InfoAction)) {
-            var previous = (ConstrData) fields.getFirst();
-            if (previous.tag() == 0) fields.set(0, constr(0, asList(previous.fields().getFirst())));
-        }
-        switch (action) {
-            case GovernanceAction.HardForkInitiation _, GovernanceAction.NewConstitution _ ->
-                    fields.set(1, asList(fields.get(1)));
-            case GovernanceAction.UpdateCommittee _ -> fields.set(3, asList(fields.get(3)));
-            default -> {}
-        }
-        return list(integer(p.deposit()), p.returnAddress().toPlutusData(), new ConstrData(data.tag(), fields));
+        var action = switch (p.governanceAction()) {
+            case GovernanceAction.ParameterChange(var prev, var params, var script) ->
+                    constr(0, previous(prev), params, encodeOptional(script, ScriptHash::toPlutusData));
+            case GovernanceAction.HardForkInitiation(var prev, var version) ->
+                    constr(1, previous(prev), list(integer(version.major()), integer(version.minor())));
+            case GovernanceAction.TreasuryWithdrawals a -> a.toPlutusData();
+            case GovernanceAction.NoConfidence(var prev) -> constr(3, previous(prev));
+            case GovernanceAction.UpdateCommittee(var prev, var removed, var added, var quorum) ->
+                    constr(4, previous(prev), encodeList(removed, Credential::toPlutusData),
+                            encodeJulcMap(added, Credential::toPlutusData, PlutusData::integer),
+                            list(integer(quorum.numerator()), integer(quorum.denominator())));
+            case GovernanceAction.NewConstitution(var prev, var constitution) ->
+                    constr(5, previous(prev), list(encodeOptional(constitution.script(), ScriptHash::toPlutusData)));
+            case GovernanceAction.InfoAction a -> a.toPlutusData();
+        };
+        return list(integer(p.deposit()), p.returnAddress().toPlutusData(), action);
     }
 
-    private static PlutusData asList(PlutusData data) {
-        return new ListData(((ConstrData) data).fields());
+    private static PlutusData previous(Optional<GovernanceActionId> id) {
+        return encodeOptional(id, DijkstraContext::actionId);
     }
 }

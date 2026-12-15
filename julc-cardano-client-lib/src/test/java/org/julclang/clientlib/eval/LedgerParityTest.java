@@ -13,12 +13,6 @@ import com.bloxbean.cardano.client.plutus.spec.PlutusV2Script;
 import com.bloxbean.cardano.client.transaction.spec.Transaction;
 import com.bloxbean.cardano.client.spec.Era;
 import com.bloxbean.cardano.client.transaction.raw.RawTx;
-import java.util.OptionalInt;
-
-import static org.julclang.core.PlutusData.constr;
-import static org.julclang.core.PlutusData.integer;
-import static org.julclang.core.PlutusData.list;
-import static org.julclang.core.PlutusData.map;
 import com.bloxbean.cardano.client.transaction.util.TransactionUtil;
 import org.julclang.clientlib.JulcScriptAdapter;
 import org.julclang.core.Constant;
@@ -26,6 +20,8 @@ import org.julclang.core.PlutusData;
 import org.julclang.core.cbor.PlutusDataCborEncoder;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
+import org.julclang.core.types.JulcList;
+import org.julclang.core.types.JulcMap;
 import org.julclang.ledger.*;
 import org.julclang.vm.PlutusLanguage;
 import org.junit.jupiter.api.Test;
@@ -37,9 +33,15 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.julclang.core.PlutusData.constr;
+import static org.julclang.core.PlutusData.integer;
+import static org.julclang.core.PlutusData.list;
+import static org.julclang.core.PlutusData.map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -624,5 +626,28 @@ class LedgerParityTest {
         var top = list(list(), map(new PlutusData.Pair(id, integer(7))), map(), summary);
         var argument = (PlutusData.ListData) parent.argument(parent.entry(redeemer));
         assertEquals(constr(6, integer(1), constr(0, top)), argument.items().get(2));
+    }
+
+    /** Product encoding vectors from Plutus 59be1926, plutus-ledger-api/test/Spec/V4/Encoding.hs. */
+    @Test
+    void dijkstraEncodesUpstreamCommitteeAndHardForkProposals() {
+        byte[] key = "key".getBytes(UTF_8);
+        byte[] tx = "transaction".getBytes(UTF_8);
+        var account = new Credential.PubKeyCredential(PubKeyHash.of(key));
+        var prev = Optional.of(new GovernanceActionId(TxId.of(tx), BigInteger.TWO));
+        var committee = new GovernanceAction.UpdateCommittee(prev, JulcList.of(account),
+                JulcMap.of(account, BigInteger.TWO), new Rational(BigInteger.ONE, BigInteger.TWO));
+        var cred = constr(0, PlutusData.bytes(key));
+        var previous = constr(0, list(PlutusData.bytes(tx), integer(2)));
+        var expected = constr(4, previous, list(cred), map(new PlutusData.Pair(cred, integer(2))),
+                list(integer(1), integer(2)));
+        var deposit = BigInteger.valueOf(17);
+        assertEquals(list(integer(17), cred, expected),
+                DijkstraContext.proposal(new ProposalProcedure(deposit, account, committee)));
+
+        var version = new ProtocolVersion(BigInteger.valueOf(11), BigInteger.ZERO);
+        var fork = new GovernanceAction.HardForkInitiation(prev, version);
+        assertEquals(list(integer(17), cred, constr(1, previous, list(integer(11), integer(0)))),
+                DijkstraContext.proposal(new ProposalProcedure(deposit, account, fork)));
     }
 }
