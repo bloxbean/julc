@@ -6,12 +6,12 @@ import org.julclang.stdlib.Builtins;
 import java.math.BigInteger;
 
 // Synthetic benchmark fixture. Do not deploy.
-@MintingValidator
+@MultiValidator
 public class BenchMint {
     @Param static byte[] owner;
     @Param static TokenName token;
 
-    @Entrypoint
+    @Entrypoint(purpose = Purpose.MINT)
     public static boolean validate(PlutusData r, ScriptContext ctx) {
         var tx = ctx.txInfo();
         var ms = (ScriptInfo.MintingScript)ctx.scriptInfo();

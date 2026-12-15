@@ -13,7 +13,10 @@ controlled examples to production contracts, deployment costs or language rankin
 ## Decision and invariants
 
 Keep source pairs, locked Aiken inputs and frozen reference programs in compiler
-test resources. Run the ordinary Java test and the existing alternate VM check.
+test resources. Run JuLC decisions, local byte ceilings and execution checks in the ordinary
+Java test and alternate VM check. Run external decisions and the 105% target
+separately with the optional referenceBenchmark task. Review ceiling updates
+against the changed predicate and per-path costs first.
 Apply parameters before encoding. Require an explicit expected decision on each
 side, a unit result for acceptance and consistent JuLC failure logs. Never count
 budget exhaustion as rejection. Bound compact bytes per workload and compare

@@ -31,7 +31,15 @@ dependencies {
 // Keep Truffle's higher-priority provider off the existing compiler-test classpath.
 // These tests deliberately compare Java, Truffle and Scalus with explicit selection.
 tasks.named('test') {
-    useJUnitPlatform { excludeTags 'pair-case-backends', 'adr068-tools', 'adr079-corpus' }
+    useJUnitPlatform { excludeTags 'pair-case-backends', 'adr068-tools', 'adr079-corpus', 'reference-benchmark' }
+}
+
+tasks.register('referenceBenchmark', Test) {
+    description = 'Replay the optional pinned reference benchmarks.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath + configurations.pairCaseBackend
+    useJUnitPlatform { includeTags 'reference-benchmark' }
 }
 
 tasks.register('pairCaseTest', Test) {

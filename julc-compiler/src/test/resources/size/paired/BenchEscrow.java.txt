@@ -6,7 +6,7 @@ import org.julclang.stdlib.Builtins;
 import java.math.BigInteger;
 
 // Synthetic benchmark fixture. Do not deploy.
-@SpendingValidator
+@MultiValidator
 public class BenchEscrow {
     @Param static byte[] buyer;
     @Param static byte[] seller;
@@ -15,7 +15,7 @@ public class BenchEscrow {
     public record Release() implements Action {}
     public record Refund() implements Action {}
 
-    @Entrypoint
+    @Entrypoint(purpose = Purpose.SPEND)
     public static boolean validate(Action r, ScriptContext ctx) {
         var tx = ctx.txInfo();
         boolean ready = switch(tx.validRange().from().boundType()) {

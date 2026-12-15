@@ -6,13 +6,13 @@ import org.julclang.stdlib.Builtins;
 import java.math.BigInteger;
 
 // Synthetic benchmark fixture. Do not deploy.
-@SpendingValidator
+@MultiValidator
 public class BenchVesting {
     @Param static byte[] owner;
     @Param static byte[] beneficiary;
     @Param static BigInteger deadline;
 
-    @Entrypoint
+    @Entrypoint(purpose = Purpose.SPEND)
     public static boolean validate(PlutusData r, ScriptContext ctx) {
         var tx = ctx.txInfo();
         boolean ready = switch(tx.validRange().from().boundType()) {
