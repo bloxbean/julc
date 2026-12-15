@@ -19,7 +19,7 @@ import java.util.Map;
  * checker of ADR-079's boundary oracle (V3). It is written from verification ADR-015 ("Strict schema semantics") and the
  * PV11 operand limits, and deliberately shares nothing with {@code StrictBoundaryGenerator}: no UPLC, no builtins. It
  * says what is accepted, never how a rejection is reported. Of a rejection it also says which failure the checkers reach
- * first, in the order written at {@link #decide(Map, List, List)}: ADR-079 I4's exception is judged by that alone.
+ * first, in the order written at {@link #decide(Map, List, List)}: ADR-079 I4 requires identical failure text for every category.
  *
  * <h2>Where ADR-015 is silent or ambiguous, and what is decided here</h2>
  * <ol>
@@ -69,7 +69,7 @@ public final class BoundaryReference {
 
     public enum Verdict { ACCEPT, REJECT, UNSPECIFIED }
 
-    /** What a rejection is: I4's undeclared tag of a dense sum, Bool or Optional, or anything else. */
+    /** What a rejection is: an undeclared tag of a dense sum, Bool or Optional, or anything else. */
     public enum Failure { UNDECLARED_DENSE_TAG, OTHER }
 
     /**
@@ -79,15 +79,14 @@ public final class BoundaryReference {
      */
     public record Decision(Verdict verdict, Failure first, int root, BigInteger tag, int branches, boolean dispatcher) {
         /**
-         * Whether ADR-079 I4's exception may explain a difference of failure texts: only the first failure reached counts,
-         * and only in a root that D3 writes as functions. A root that keeps today's dispatcher whole (two types that reach
-         * each other, or a sum with two constructors of one tag) fails exactly as today (Codex CX-R17).
+         * Identify probes reaching an unknown dense tag in a root eligible for D3 functions.
+         * This classification never permits a change in the outcome, failure text or log.
          */
         public boolean firstFailureIsUndeclaredDenseTag() {
             return verdict == Verdict.REJECT && first == Failure.UNDECLARED_DENSE_TAG && !dispatcher;
         }
 
-        /** The Java VM's text for the case that an undeclared dense tag fails at: this tag, of this many branches. */
+        /** Hypothetical case text used by a negative test of the oracle. */
         public String caseText() {
             return "Case: tag " + tag + " out of range for " + branches + " branches";
         }
@@ -223,8 +222,7 @@ public final class BoundaryReference {
      * The verdict on several roots, given in the order the route checks them, and the first failure reached.
      * <p>
      * The order is the one part of the checkers this decoder follows, and only to say which failure is met first (review
-     * P2-6): I4 lets a failure text differ only where the failure reached first is an undeclared tag of a dense sum, Bool or
-     * Optional. A root after one that rejects is not read. Within a value: the constructor tag; then the fields present, in
+     * P2-6). Failure text must match even on an undeclared tag. A root after one that rejects is not read. Within a value: the constructor tag; then the fields present, in
      * order, to the first that rejects; then the field count. An Optional's {@code Some} likewise reads its first field
      * before its count. A list's items, and a map's keys and values entry by entry, are read to the first that rejects.
      * <p>
@@ -331,7 +329,7 @@ public final class BoundaryReference {
      *   <li>Several do, and the first accepts: accepted. The first does not and a later one does not reject: no answer
      *       (item 11), and <b>no failure</b>; what the first one rejected by ended nothing.</li>
      *   <li>Several do, and all reject: a rejection. Which alternative's failure ends the decode depends on whether an
-     *       earlier one fails or answers false, which this decoder does not model. So the failure is I4's undeclared
+     *       earlier one fails or answers false, which this decoder does not model. So the failure is an undeclared
      *       dense tag only if it is that of <b>every</b> alternative tried, and is otherwise {@link Failure#OTHER}, which
      *       allows no difference of failure texts.</li>
      * </ul>
@@ -359,7 +357,7 @@ public final class BoundaryReference {
 
     /**
      * The fields in order, as both checkers read them: each field present is judged until one rejects, and then a count
-     * that differs rejects. A field read before the count is known can meet I4's undeclared dense tag (review FB-D3-2), so
+     * that differs rejects. A field read before the count is known can meet an undeclared dense tag (review FB-D3-2), so
      * the shared prefix is walked first; nothing after a rejection is, as neither checker reads it.
      */
     private Trampoline<Result> fields(List<PirType.Field> declared, List<PlutusData> values) {

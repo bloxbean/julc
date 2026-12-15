@@ -12,7 +12,27 @@ that are always direct. Reduce administrative work while retaining every
 iteration, check, branch and effect. Do not introduce new language features,
 change ledger encoding or alter a released configuration.
 
+## Current behavior and scope of the amendment
+
+Ordinary compact runs D5/D6 rounds, D7 and D9 on each eligible lowering.
+No experiment runs by default. For explicit experiments only, this proposal
+amends ADR-079 I6 (at most eight trials per side), D10 (direct recursion
+before rounds, loop input after rounds, optional projection preference in
+D7, then D9) and D11 (report only the winning trial's steps). The choice
+between boundary lowerings still belongs to ADR-079.
+
 ## Invariants and decision
+
+1. Preserve outcomes, termination behavior, evaluation order, first failure,
+   traces, checked boundaries and data representation. A repeated successful
+   projection can be omitted only under D7.
+2. Use the same eligible input and lexical binding identities in each trial.
+   Reject an out-of-scope read or a second declaration of the same binder.
+3. Keep trial order and selection deterministic. Require a strict encoded
+   saving over ordinary compact and retain the winning report only.
+4. Keep safe, source-map and default builds unchanged. Budget exhaustion
+   establishes neither acceptance nor rejection.
+
 
 The compiler API accepts individually named, versioned experiments with
 PV11_COMPACT. The empty set is the default. A source-map build stays on the
@@ -75,7 +95,11 @@ the arguments. The binding executes the original unit intact, preserving
 its internal evaluation order, including the first failure. Only successful
 evaluations reach the other reads. No totality assumption or movement
 across a guard is needed. On a path with no repeat the D7 bound remains
-three extra machine steps per executed binding. A shorter script alone
+three extra machine steps per executed binding relative to the unshared
+term. Relative to ordinary D7, binding an entire head-of-tail expression
+can lose a shared tail still used elsewhere. Repeating that tail can cost
+more than three steps. ProjectionPrefixTest compares both forms to the
+original, including on short lists, and measures the extra work. A shorter script alone
 does not guarantee cheaper execution on all inputs.
 
 The alternate traversal reports all its sites under its own ID.
@@ -100,6 +124,9 @@ is evaluated exactly once before the first iteration. No argument can
 be captured, including by a loop that closes over an outer binding. A
 successful argument saves an application, a lambda and a variable. A
 failing argument can pay for building the closure first, as with D5b.
+For a failing unMapData on integer zero, LoopInputTest measures 104,723 CPU
+and 632 memory before, 248,723 and 1,532 with Z, and 200,723 and 1,232 with
+direct application under the tested PV11 profile.
 Simultaneous replacements only move strict arguments, and an inner match
 inside a step body cannot change its two initial lambdas.
 
@@ -130,6 +157,26 @@ subsets, including disables, order independence and a tie. Check that
 default scripts retain their bytes. Smaller FLAT size remains the only
 selection metric. A rarely taken path can still become more expensive.
 
+## Cost evidence and promotion
+
+In the [historical JuLC sample](evidence/082/README.md), selection saved
+48 bytes across 37 variants relative to the cumulative trial but increased
+both costs on 65 of 539 inputs, including 19 accepted. Reviewer1 also
+measured two pool controls outside that sample. Applied swap and liquidity
+fell from 807/781 to 799/773 bytes by dropping direct recursion. For the
+accepted swap with reserves 20 and 5 and one output, CPU rose from
+36,331,766 to 37,339,766 and memory from 81,599 to 87,899 (+7.7%).
+Memory rose 12.4% on the 41-output path. Across 133 programs, indicative
+summed compile time rose from about 71 seconds for ordinary compact to
+133 seconds with all switches enabled. Warm-up and concurrency varied.
+
+Keep selection experimental. Before promotion, require a cost-aware
+decision and per-path budgets against safe, ordinary compact and the
+cumulative result. Apply the ADR-079 cost gate and V8. Require V1 inverse
+checks where reversible, V2 effect checks, V5 combinations and fuzzing,
+V6 mutation tests and V11 cross-VM and ledger replay. Existing measurements
+do not complete these gates.
+
 ## Alternatives, risks and affected stages
 
 A source rewrite of the standard library would change ordinary builds.
@@ -156,3 +203,12 @@ Replay actual scripts across VMs and the offline ledger evaluator. Report
 JuLC sizes and per-path costs separately. Budget exhaustion is inconclusive.
 Promotion, further rules, deployment and whether the decompiler should
 recover these loops are open questions for review.
+
+
+## Open questions
+
+Should a trial that removes direct-recursion sites be rejected, or can
+representative path budgets justify that trade? A count of sites alone
+does not measure loop frequency. Fewer enabled rules on equal bytes need
+not mean lower execution cost. Preserve the existing fixed order until a
+cost policy is reviewed. What compilation overhead is acceptable?

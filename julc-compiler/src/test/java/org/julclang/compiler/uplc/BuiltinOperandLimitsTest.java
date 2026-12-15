@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Plutus V3 at PV11 rejects some operands by their size: integers outside 2^262143, byte strings over 65,536 bytes, indices
  * and shifts that are no Int64. The VM is the oracle here, not {@link BuiltinSemantics}: whatever a call does when it runs, it
- * must still do after the optimizer.
+ * must still do after the optimizer. See adr/evidence/079/operand-limits.md for the pinned Plutus definitions.
  */
 class BuiltinOperandLimitsTest {
 

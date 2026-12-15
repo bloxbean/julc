@@ -14,6 +14,7 @@ import java.math.BigInteger;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,7 +46,7 @@ class LoopFieldUpdateTest {
         var dir = Files.createTempDirectory("julc-loop-field-");
         var file = dir.resolve("Probe.java");
         Files.writeString(file, source(members));
-        var classpath = JulcList.class.getProtectionDomain().getCodeSource().getLocation().getPath();
+        var classpath = Path.of(JulcList.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
         var errors = new ByteArrayOutputStream();
         int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors,
                 "-classpath", classpath, "-d", dir.toString(), file.toString());

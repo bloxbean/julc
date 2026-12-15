@@ -93,7 +93,7 @@ class BoundaryOracleTest {
         // D3 has to have been emitted, or (b) equals (a) and the comparison judges nothing of it.
         assertTrue(stats.get(D3_EMITTED) >= GENERIC_D3_PROGRAMS, stats.toString());
         assertTrue(stats.get("cases run at the level whole") > 500, stats.toString());
-        assertEquals(0, stats.get("failure texts differing as I4 allows"), stats.toString());
+        assertEquals(0, stats.get("failure text exceptions"), stats.toString());
         assertTrue(stats.get("first failure reached UNDECLARED_DENSE_TAG") > 0, "no undeclared dense tag was judged: " + stats);
         assertTrue(stats.get("reference ACCEPT") > 500 && stats.get("reference REJECT") > 500, stats.toString());
         assertTrue(stats.get("reference UNSPECIFIED") > 0, "no duplicate-tag value without an answer was drawn");
@@ -146,7 +146,7 @@ class BoundaryOracleTest {
         stats.print("randomTypesThroughTheJavaRoute", replay);
         assertTrue(stats.get(D3_EMITTED) >= JAVA_D3_PROGRAMS, stats.toString());
         assertTrue(stats.get("cases run at the level whole") > 200, stats.toString());
-        assertEquals(0, stats.get("failure texts differing as I4 allows"), stats.toString());
+        assertEquals(0, stats.get("failure text exceptions"), stats.toString());
         assertTrue(stats.get("first failure reached UNDECLARED_DENSE_TAG") > 0, "no undeclared dense tag was judged: " + stats);
         assertEquals(0, stats.get("sources the compiler rejects (other)"), stats.toString());
         assertTrue(stats.get("reference ACCEPT") > 300 && stats.get("reference REJECT") > 300, stats.toString());
@@ -268,7 +268,7 @@ class BoundaryOracleTest {
             if (reference.verdict() == Verdict.UNSPECIFIED)
                 stats.add("reference UNSPECIFIED, today's checker " + (old.kind() == Kind.ACCEPT ? "accepts" : "rejects"));
             if (d3) stats.add("cases run against D3's candidate");
-            if (judgement.usedCaseException()) stats.add("failure texts differing as I4 allows");
+            if (judgement.usedCaseException()) stats.add("failure text exceptions");
             if (reference.verdict() == Verdict.REJECT) stats.add("first failure reached " + reference.first());
             if (old.kind() == Kind.FAIL) stats.add(old.text().equals(ERROR_TEXT) ? "rejections by error" : "rejections by a failing builtin");
         }
@@ -406,7 +406,7 @@ class BoundaryOracleTest {
                 stats.add("cases " + route);
                 stats.add(d.accepted() ? "accepted" : "rejected");
                 if (reference.first() == BoundaryReference.Failure.UNDECLARED_DENSE_TAG) stats.add("first failure reached UNDECLARED_DENSE_TAG");
-                if (judgement.usedCaseException()) stats.add("failure texts differing as I4 allows");
+                if (judgement.usedCaseException()) stats.add("failure text exceptions");
             }
         }
         stats.print("operandLimitsAndTagsAtEveryPosition", replay);
@@ -485,11 +485,11 @@ class BoundaryOracleTest {
                 stats.add("cases " + route + " against D3's candidate");
                 stats.add(d.accepted() ? "accepted" : "rejected");
                 if (reference.first() == BoundaryReference.Failure.UNDECLARED_DENSE_TAG) stats.add("first failure reached UNDECLARED_DENSE_TAG");
-                if (judgement.usedCaseException()) stats.add("failure texts differing as I4 allows");
+                if (judgement.usedCaseException()) stats.add("failure text exceptions");
             }
         }
         stats.print("operandLimitsAndTagsWhereTheCandidateIsEmitted", replay);
-        assertEquals(0, stats.get("failure texts differing as I4 allows"), stats.toString());
+        assertEquals(0, stats.get("failure text exceptions"), stats.toString());
         assertTrue(stats.get("first failure reached UNDECLARED_DENSE_TAG") > 0, "no undeclared dense tag was judged: " + stats);
     }
 
@@ -502,7 +502,7 @@ class BoundaryOracleTest {
                         BoundaryRoutes.javaRoute(BoundarySchemas.javaSource(schema, className), BoundaryRoutes.boundaryFunctionsOnly())};
     }
 
-    // ---- I4: the exception is judged by the first failure the checkers reach (review P2-6) ----
+    // ---- I4: classify the first failure and require identical failure text (review P2-6) ----
 
     private static final PirType.NamedTypeRef ACTION_REF = new PirType.NamedTypeRef("Action", "Action", PirType.NamedKind.SUM);
     private static final PirType.RecordType PROBE = new PirType.RecordType("Probe", List.of(
@@ -516,14 +516,9 @@ class BoundaryOracleTest {
         return constr(tag, fields);
     }
 
-    /** What I4 says of a difference of failure texts: allowed, or not. */
-    private enum Texts { MAY_DIFFER, MUST_BE_EQUAL }
-
     /**
-     * Directed pairs in which an undeclared tag of a Bool, Optional or dense sum is in the data, and is or is not the first
-     * failure the checkers reach. The expected first failure is written out, and each program is D3's candidate. Then, for
-     * each pair, the judgement of a made-up difference (today's {@code error} against a {@code Case} out of range): allowed
-     * exactly where the undeclared tag is reached first, whatever D3 does today.
+     * Classify the first failure and reject any change in its text, even a case failure
+     * naming the exact unknown tag. Keep the test name stable for the ledger replay.
      */
     @Test
     void theI4ExceptionIsJudgedByTheFirstFailureReached() {
@@ -539,55 +534,55 @@ class BoundaryOracleTest {
             fields.add(zero);
             return constr(0, fields);
         });
-        record Pair(String what, Route route, PirType datumType, PirType redeemerType, PlutusData datum, PlutusData redeemer, Texts texts) { }
+        record Pair(String what, Route route, PirType datumType, PirType redeemerType, PlutusData datum, PlutusData redeemer, BoundaryReference.Failure first) { }
         var pairs = new ArrayList<Pair>();
         // (a) A field is read before the count of its constructor's fields is known.
         for (Route route : Route.values()) {
             // A Java validator's Optional datum parameter is not a root type; there the Optional is the redeemer.
             boolean java = route == Route.JAVA;
-            record Root(String what, PlutusData value, Texts texts) { }
+            record Root(String what, PlutusData value, BoundaryReference.Failure first) { }
             for (var root : List.of(
-                    new Root("Some(a Bool with an undeclared tag, and a field too many)", constr(0, List.of(oddBool, zero)), Texts.MAY_DIFFER),
-                    new Root("Some(a Bool with an undeclared tag)", constr(0, List.of(oddBool)), Texts.MAY_DIFFER),
-                    new Root("Some(true, and a field too many)", constr(0, List.of(yes, zero)), Texts.MUST_BE_EQUAL),
-                    new Root("Some(a Bool with a field, and a field too many)", constr(0, List.of(constr(1, List.of(zero)), zero)), Texts.MUST_BE_EQUAL),
-                    new Root("Some(an integer for the Bool, and a Bool with an undeclared tag too many)", constr(0, List.of(zero, oddBool)), Texts.MUST_BE_EQUAL),
-                    new Root("None with a field, a Bool with an undeclared tag", constr(1, List.of(oddBool)), Texts.MUST_BE_EQUAL),
-                    new Root("an Optional with an undeclared tag and a field", constr(2, List.of(zero)), Texts.MAY_DIFFER)))
-                pairs.add(java ? new Pair(root.what(), route, BYTES, maybe, one, root.value(), root.texts())
-                        : new Pair(root.what(), route, maybe, BYTES, root.value(), one, root.texts()));
+                    new Root("Some(a Bool with an undeclared tag, and a field too many)", constr(0, List.of(oddBool, zero)), BoundaryReference.Failure.UNDECLARED_DENSE_TAG),
+                    new Root("Some(a Bool with an undeclared tag)", constr(0, List.of(oddBool)), BoundaryReference.Failure.UNDECLARED_DENSE_TAG),
+                    new Root("Some(true, and a field too many)", constr(0, List.of(yes, zero)), BoundaryReference.Failure.OTHER),
+                    new Root("Some(a Bool with a field, and a field too many)", constr(0, List.of(constr(1, List.of(zero)), zero)), BoundaryReference.Failure.OTHER),
+                    new Root("Some(an integer for the Bool, and a Bool with an undeclared tag too many)", constr(0, List.of(zero, oddBool)), BoundaryReference.Failure.OTHER),
+                    new Root("None with a field, a Bool with an undeclared tag", constr(1, List.of(oddBool)), BoundaryReference.Failure.OTHER),
+                    new Root("an Optional with an undeclared tag and a field", constr(2, List.of(zero)), BoundaryReference.Failure.UNDECLARED_DENSE_TAG)))
+                pairs.add(java ? new Pair(root.what(), route, BYTES, maybe, one, root.value(), root.first())
+                        : new Pair(root.what(), route, maybe, BYTES, root.value(), one, root.first()));
         }
         pairs.add(new Pair("a record: a Bool with an undeclared tag, and a field too many", Route.JAVA, PROBE, INT,
-                probe(0, none, oddBool, zero), zero, Texts.MAY_DIFFER));
+                probe(0, none, oddBool, zero), zero, BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("a record: Some(a Bool with an undeclared tag, and a field too many)", Route.JAVA, PROBE, INT,
-                probe(0, constr(0, List.of(oddBool, zero)), yes), zero, Texts.MAY_DIFFER));
+                probe(0, constr(0, List.of(oddBool, zero)), yes), zero, BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("a record with a wrong tag and a Bool with an undeclared tag", Route.JAVA, PROBE, INT,
-                probe(1, none, oddBool), zero, Texts.MUST_BE_EQUAL));
+                probe(1, none, oddBool), zero, BoundaryReference.Failure.OTHER));
         pairs.add(new Pair("a record: an integer for the Optional, then a Bool with an undeclared tag", Route.JAVA, PROBE, INT,
-                probe(0, zero, oddBool), zero, Texts.MUST_BE_EQUAL));
+                probe(0, zero, oddBool), zero, BoundaryReference.Failure.OTHER));
         // (b) Two roots: a root that rejects otherwise, checked before the root with the undeclared tag, decides.
         pairs.add(new Pair("generic: a Bool datum with a field, before an Optional redeemer with an undeclared tag", Route.GENERIC,
-                BOOL, deep, constr(0, List.of(zero)), constr(5, List.of()), Texts.MUST_BE_EQUAL));
+                BOOL, deep, constr(0, List.of(zero)), constr(5, List.of()), BoundaryReference.Failure.OTHER));
         pairs.add(new Pair("generic: a Bool datum with an undeclared tag, before a None redeemer with a field", Route.GENERIC,
-                BOOL, deep, constr(5, List.of()), constr(1, List.of(zero)), Texts.MAY_DIFFER));
+                BOOL, deep, constr(5, List.of()), constr(1, List.of(zero)), BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("generic: a Bool datum, and an Optional redeemer with an undeclared tag", Route.GENERIC,
-                BOOL, deep, yes, constr(5, List.of()), Texts.MAY_DIFFER));
+                BOOL, deep, yes, constr(5, List.of()), BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("generic: lists of Bool, a Bool with a field in the datum, an undeclared tag in the redeemer", Route.GENERIC,
                 flags, flags, new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(yes, constr(0, List.of(zero)))))),
-                new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(oddBool)))), Texts.MUST_BE_EQUAL));
+                new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(oddBool)))), BoundaryReference.Failure.OTHER));
         pairs.add(new Pair("generic: lists of Bool, an undeclared tag in the datum, a Bool with a field in the redeemer", Route.GENERIC,
                 flags, flags, new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(yes, oddBool)))),
-                new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(constr(0, List.of(zero)))))), Texts.MAY_DIFFER));
+                new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(constr(0, List.of(zero)))))), BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("generic: lists of Bool, a Bool with a field before one with an undeclared tag", Route.GENERIC,
                 flags, flags, new PlutusData.ListData(List.of(new PlutusData.ListData(List.of(constr(0, List.of(zero)))),
-                        new PlutusData.ListData(List.of(oddBool)))), new PlutusData.ListData(List.of()), Texts.MUST_BE_EQUAL));
+                        new PlutusData.ListData(List.of(oddBool)))), new PlutusData.ListData(List.of()), BoundaryReference.Failure.OTHER));
         // A Java validator reads a redeemer that is not a record before its record datum.
         pairs.add(new Pair("java: a variant redeemer with a field too many, before a record datum's Bool with an undeclared tag",
-                Route.JAVA, STATE, ACTION, openIsOdd, constr(1, List.of(zero)), Texts.MUST_BE_EQUAL));
+                Route.JAVA, STATE, ACTION, openIsOdd, constr(1, List.of(zero)), BoundaryReference.Failure.OTHER));
         pairs.add(new Pair("java: a sum redeemer with an undeclared tag, before a record datum with a field too many",
-                Route.JAVA, STATE, ACTION, longState, constr(3, List.of()), Texts.MAY_DIFFER));
+                Route.JAVA, STATE, ACTION, longState, constr(3, List.of()), BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
         pairs.add(new Pair("java: a record datum's Bool with an undeclared tag, the redeemer well formed",
-                Route.JAVA, STATE, ACTION, openIsOdd, constr(1, List.of()), Texts.MAY_DIFFER));
+                Route.JAVA, STATE, ACTION, openIsOdd, constr(1, List.of()), BoundaryReference.Failure.UNDECLARED_DENSE_TAG));
 
         var programs = new LinkedHashMap<String, Compiled[]>();
         Outcome error = new Outcome(Kind.FAIL, List.of(), ERROR_TEXT);
@@ -602,7 +597,7 @@ class BoundaryOracleTest {
             String name = pair.route() + ", " + pair.what();
             Decision reference = BoundaryRoutes.reference(pair.route(), schema, pair.datum(), pair.redeemer());
             assertEquals(Verdict.REJECT, reference.verdict(), name);
-            assertEquals(pair.texts() == Texts.MAY_DIFFER ? BoundaryReference.Failure.UNDECLARED_DENSE_TAG : BoundaryReference.Failure.OTHER,
+            assertEquals(pair.first(),
                     reference.first(), name + ": the first failure reached");
             // Even a case failure on exactly the undeclared tag would change the original failure.
             if (reference.tag() != null) {
@@ -621,13 +616,13 @@ class BoundaryOracleTest {
             assertTrue(judgement.ok(), name + ": " + judgement.problem());
             replay.judged(pair.what(), pair.route(), compiled[0].program(), compiled[1].program(), pair.datum(), pair.redeemer(), old, reference, judgement);
             stats.add("pairs " + pair.route());
-            stats.add(pair.texts() + (judgement.usedCaseException() ? ", and they differ" : ", and they are equal"));
+            stats.add(pair.first() + (judgement.usedCaseException() ? ", and they differ" : ", and they are equal"));
             stats.note(name, BoundaryRoutes.brief(old) + (old.equals(changed) ? " at both" : "; D3: " + BoundaryRoutes.brief(changed)));
         }
         stats.print("theI4ExceptionIsJudgedByTheFirstFailureReached", replay);
-        assertEquals(0, stats.get(Texts.MUST_BE_EQUAL + ", and they differ"), stats.toString());
-        assertEquals(0, stats.get(Texts.MAY_DIFFER + ", and they differ"), stats.toString());
-        assertTrue(stats.get(Texts.MAY_DIFFER + ", and they are equal") > 0, stats.toString());
+        assertEquals(0, stats.get(BoundaryReference.Failure.OTHER + ", and they differ"), stats.toString());
+        assertEquals(0, stats.get(BoundaryReference.Failure.UNDECLARED_DENSE_TAG + ", and they differ"), stats.toString());
+        assertTrue(stats.get(BoundaryReference.Failure.UNDECLARED_DENSE_TAG + ", and they are equal") > 0, stats.toString());
     }
 
     // ---- I8: where the checks run ----
@@ -745,7 +740,7 @@ class BoundaryOracleTest {
      * A generic datum with two alternatives of tag 0, {@code A(Bool)} and {@code B(Data)}, given {@code Constr 0 [Constr 9
      * []]}: today's dispatcher gets false from {@code A} and accepts through {@code B}. The undeclared tag met in
      * {@code A} ended nothing, and must not allow a difference of failure texts where the redeemer then fails an ordinary
-     * check. Where every alternative of the tag rejects, only an undeclared dense tag in each of them is I4's.
+     * check. Where every alternative of the tag rejects, only an undeclared dense tag in each of them counts as an undeclared tag.
      */
     @Test
     void aFailureAnotherAlternativeRecoversFromAllowsNoException() {
@@ -1214,7 +1209,7 @@ class BoundaryOracleTest {
     }
 
     /**
-     * I4's exception needs an empty log (Codex CX-R14). A Java validator's record root is checked after its static
+     * I4 also covers nonempty logs (Codex CX-R14). A Java validator's record root is checked after its static
      * initializers, and a generic validator's roots after its producer's definitions: where one of those has traced, an
      * undeclared tag of a Bool, an Optional or a dense sum fails exactly as today, by the wrapper's {@code error}, with
      * the trace in the log. D3's candidate is still the program: its functions select no tag by case there.
@@ -1336,12 +1331,12 @@ class BoundaryOracleTest {
                 String what = "generic, " + pair.what() + (changed == whole ? ", the level whole" : "");
                 var judgement = BoundaryRoutes.judge(old, BoundaryRoutes.run(changed.program(), pair.datum(), pair.redeemer()), reference);
                 assertTrue(judgement.ok(), what + ": " + judgement.problem());
-                if (judgement.usedCaseException()) stats.add("generic: failure texts differing as I4 allows");
+                if (judgement.usedCaseException()) stats.add("generic: failure text exceptions");
                 replay.judged(what, Route.GENERIC, safe.program(), changed.program(), pair.datum(), pair.redeemer(), old, reference, judgement);
                 stats.add("generic pairs");
             }
         }
-        assertEquals(0, stats.get("generic: failure texts differing as I4 allows"), stats.toString());
+        assertEquals(0, stats.get("generic: failure text exceptions"), stats.toString());
 
         // Java: a handler that reads the record datum's fields and the redeemer the checks have read.
         var schema = directed(ACTION);
@@ -1366,13 +1361,13 @@ class BoundaryOracleTest {
                 String what = "java, a handler that reads, " + pair.what() + (changed == javaWhole ? ", the level whole" : "");
                 var judgement = BoundaryRoutes.judge(old, BoundaryRoutes.run(changed.program(), pair.datum(), pair.redeemer()), reference);
                 assertTrue(judgement.ok(), what + ": " + judgement.problem());
-                if (judgement.usedCaseException()) stats.add("java: failure texts differing as I4 allows");
+                if (judgement.usedCaseException()) stats.add("java: failure text exceptions");
                 replay.judged(what, Route.JAVA, javaSafe.program(), changed.program(), pair.datum(), pair.redeemer(), old, reference, judgement);
                 stats.add("java pairs");
             }
         }
         stats.print("permutedTagsAFixpointAndHandlersThatReadTheirRoots", replay);
-        assertEquals(0, stats.get("java: failure texts differing as I4 allows"), stats.toString());
+        assertEquals(0, stats.get("java: failure text exceptions"), stats.toString());
     }
 
     /**

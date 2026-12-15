@@ -125,6 +125,24 @@ class ClosedConstantsTest {
     // --- SHARE ---
 
     @Test
+    void sharingPreservesTheTypeOfEqualPayloads() {
+        byte[] payload = new byte[40];
+        var fields = new ArrayList<Term>();
+        for (int i = 0; i < 4; i++) {
+            fields.add(constant(Constant.byteString(payload.clone())));
+            fields.add(constant(Constant.data(PlutusData.bytes(payload.clone()))));
+            fields.add(constant(Constant.string("\0".repeat(payload.length))));
+            fields.add(constant(new Constant.ListConst(DefaultUni.INTEGER, List.of())));
+            fields.add(constant(new Constant.ListConst(DefaultUni.DATA, List.of())));
+        }
+        var before = new Term.Constr(0, fields);
+        var after = run(before);
+        assertTrue(roots(after) >= 3);
+        assertTrue(UplcOptimizer.alphaEquals(before, undo(after)));
+        CompactOracles.assertSame(D9, before, after, () -> "equal payloads");
+    }
+
+    @Test
     void aRepeatedClosedValueIsBoundAtTheRoot() {
         var bytes = constant(Constant.byteString(new byte[40]));
         Term program = Term.lam("x", new Term.Constr(0, List.of(bytes, bytes, bytes)));

@@ -2,6 +2,7 @@ package org.julclang.compiler.uplc.compact;
 
 import org.julclang.core.DefaultFun;
 import org.julclang.core.Term;
+import org.julclang.vm.ExBudget;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -33,10 +34,19 @@ class LoopInputTest {
             assertEquals(old.cpuSteps() - 48_000, now.cpuSteps());
             assertEquals(old.memoryUnits() - 300, now.memoryUnits());
             changed(let(builder, let(value, call(Term.var(2), STEP, X))));
-            changed(let(call(DefaultFun.UnMapData, data(0)), call(builder, STEP, X)));
             changed(let(let(value, Term.error()), call(builder, STEP, X)));
             var capture = Term.lam("x", Term.lam("x", add(Term.var(4), X)));
             changed(let(integer(3), let(value, call(builder, capture, X))));
+        }
+    }
+
+    @Test
+    void failingArgumentPaysForClosureConstruction() {
+        for (var builder : List.of(DIRECT, Z)) {
+            var before = let(call(DefaultFun.UnMapData, data(0)), call(builder, STEP, X));
+            assertEquals(new ExBudget(104_723, 632), CompactOracles.budget(before));
+            var expected = builder == Z ? new ExBudget(248_723, 1_532) : new ExBudget(200_723, 1_232);
+            assertEquals(expected, CompactOracles.budget(changed(before)));
         }
     }
 

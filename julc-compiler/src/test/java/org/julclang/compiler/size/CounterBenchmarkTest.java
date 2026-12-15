@@ -419,7 +419,10 @@ class CounterBenchmarkTest {
     // --- Scripts ---
 
     static Script julc(String label, String source, CompilerOptions options) {
-        CompileResult result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source);
+        return julc(label, new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source));
+    }
+
+    static Script julc(String label, CompileResult result) {
         assertFalse(result.hasErrors(), label + ": " + result.diagnostics());
         var program = result.program();
         byte[] hash = HexFormat.of().parseHex(JulcScriptAdapter.scriptHash(program));

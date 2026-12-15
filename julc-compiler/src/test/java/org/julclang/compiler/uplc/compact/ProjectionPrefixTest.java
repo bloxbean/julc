@@ -83,6 +83,24 @@ class ProjectionPrefixTest {
     }
 
     @Test
+    void sharingTheWholeReadCanLoseAnInnerBinding() {
+        var tail = call(TAIL, X);
+        var read = call(HEAD, tail);
+        var original = Term.lam("xs", fields(read, read, read, tail));
+        var ordinary = Node.term(LeadingUnits.run(Node.of(original), false).program());
+        var prefix = rewrite(original);
+        var good = cons(data(2), cons(data(1), nil()));
+        for (var xs : List.of(good, nil(), cons(data(1), nil()))) {
+            CompactOracles.assertSameUpToRepetition(call(original, xs), call(ordinary, xs), () -> "ordinary");
+            CompactOracles.assertSameUpToRepetition(call(original, xs), call(prefix, xs), () -> "lost tail");
+        }
+        var before = CompactOracles.successBudget(call(ordinary, good));
+        var after = CompactOracles.successBudget(call(prefix, good));
+        assertTrue(after.cpuSteps() > before.cpuSteps() + 48_000, before + " -> " + after);
+        assertTrue(after.memoryUnits() > before.memoryUnits(), before + " -> " + after);
+    }
+
+    @Test
     void oneReachedSitePaysAtMostTheExistingThreeSteps() {
         var guard = call(DefaultFun.EqualsData, read(), data(1));
         var before = script(Term.case_(guard, read(), data(7)));

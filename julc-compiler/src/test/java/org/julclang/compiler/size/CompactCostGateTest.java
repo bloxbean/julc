@@ -1,9 +1,10 @@
 package org.julclang.compiler.size;
 
+import org.julclang.compiler.CompactReport;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
+import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
-import org.julclang.compiler.codegen.SharedBindings;
 import org.julclang.compiler.uplc.UplcOptimizer;
 import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.PlutusData;
@@ -17,6 +18,7 @@ import org.julclang.ledger.TxInInfo;
 import org.julclang.ledger.TxOut;
 import org.julclang.ledger.TxOutRef;
 import org.julclang.ledger.Value;
+import org.julclang.stdlib.StdlibRegistry;
 import org.julclang.testkit.ScriptContextTestBuilder;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.JulcVm;
@@ -36,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * ADR-079's cost gate on V8's scenarios beyond the counter: a hot loop, a large record check beside a loop, and a recursive
  * check beside a handler that checks nothing. Compare the full level and each named milestone to {@code PV11_SAFE}
- * with O16 and O17 on and off. Check costs on acceptance and outcomes, failure text and traces on every run.
+ * with O17 on and off. O16 is inert here. Milestones may cost more than their predecessors.
+ * Check costs on acceptance and outcomes, failure text and traces on every run.
  */
 class CompactCostGateTest {
 
@@ -61,14 +64,13 @@ class CompactCostGateTest {
         var milestones = List.of(List.of(INLINE), List.of(INLINE, SIMPLIFY),
                 List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES, CompactPhase.LEVEL_RULES);
         assertTrue(scenarios.stream().anyMatch(Scenario::accepts));
-        for (var off : List.<List<String>>of(List.of(), List.of(SharedBindings.RULE), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE),
-                List.of(SharedBindings.RULE, UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
+        for (var off : List.<List<String>>of(List.of(), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
             var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off, List.of()));
             for (var rules : milestones) {
                 assertTrue(CompactPhase.LEVEL_RULES.containsAll(rules), rules::toString);
-                var disabled = CompactPhase.LEVEL_RULES.stream().filter(rule -> !rules.contains(rule)).toList();
-                var compact = CounterBenchmarkTest.julc("PV11_COMPACT", source, options(OptimizationLevel.PV11_COMPACT, off, disabled));
+                var compact = milestone(source, rules, off);
                 System.out.printf("%nCostGate without %s, rules %s: %d -> %d FLAT bytes%n", off, rules, safe.flatSize(), compact.flatSize());
+                assertTrue(compact.flatSize() < safe.flatSize(), "no compact saving for " + rules + " without " + off);
                 for (var scenario : scenarios) {
                     String label = scenario.name() + " without " + off + ", rules " + rules;
                     var before = evaluate(vm, safe, scenario, label);
@@ -87,6 +89,77 @@ class CompactCostGateTest {
             }
         }
         assertTrue(dearer.isEmpty(), "dearer at the compact level:\n" + String.join("\n", dearer));
+    }
+
+    // Only the first multiplication is guaranteed to run. A binding may charge
+    // three extra CEK steps each time the short branch wins (ADR-079 I5).
+    @Test
+    void shortCircuitLoopBoundsTheMarginalCostOfSharing() {
+        String source = """
+                import java.math.BigInteger;
+                import org.julclang.core.PlutusData;
+                import org.julclang.core.types.JulcList;
+                import org.julclang.ledger.ScriptContext;
+                import org.julclang.stdlib.annotation.*;
+                @SpendingValidator
+                public class Hot {
+                    public record Datum(JulcList<BigInteger> xs) {}
+                    @Entrypoint
+                    public static boolean validate(Datum datum, PlutusData redeemer, ScriptContext ctx) {
+                        boolean ok = true;
+                        for (BigInteger x : datum.xs()) {
+                            boolean inside = x.multiply(x).compareTo(BigInteger.valueOf(100)) < 0
+                                    || x.multiply(x).equals(BigInteger.valueOf(100));
+                            ok = ok && inside;
+                        }
+                        return ok;
+                    }
+                }
+                """;
+        var vm = CompilerTestVm.pv11();
+        var safe = CounterBenchmarkTest.julc("safe", source, new CompilerOptions());
+        var before = milestone(source, List.of(INLINE, SIMPLIFY), List.of());
+        var after = milestone(source, List.of(INLINE, SIMPLIFY, LEADING), List.of());
+        assertTrue(after.flatSize() < before.flatSize(), "D7 must fire " + before.flatSize() + " -> " + after.flatSize());
+        for (int n : new int[]{0, 1, 10, 50}) {
+            for (int x : new int[]{2, 10, 11}) {
+                var items = new PlutusData[n];
+                Arrays.fill(items, PlutusData.integer(x));
+                var datum = action(0, PlutusData.list(items));
+                var ctx = ScriptContextTestBuilder.spending(REF, datum).redeemer(action(0)).buildPlutusData();
+                var label = "n=" + n + " x=" + x;
+                var scenario = new Scenario(label, n == 0 || x <= 10, ctx);
+                var original = evaluate(vm, safe, scenario, label);
+                var base = evaluate(vm, before, scenario, label);
+                var shared = evaluate(vm, after, scenario, label);
+                for (var run : List.of(original, base, shared)) {
+                    assertEquals(scenario.accepts(), run.accepted(), label + " " + run.error());
+                    assertEquals(original.error(), run.error(), label);
+                    assertEquals(original.traces(), run.traces(), label);
+                }
+                if (scenario.accepts()) {
+                    assertTrue(base.budget().cpuSteps() <= original.budget().cpuSteps(), label + " D5+D6 CPU");
+                    assertTrue(base.budget().memoryUnits() <= original.budget().memoryUnits(), label + " D5+D6 memory");
+                }
+                long cpu = shared.budget().cpuSteps() - base.budget().cpuSteps();
+                long mem = shared.budget().memoryUnits() - base.budget().memoryUnits();
+                System.out.printf("Hot %s CPU %+d memory %+d vs D5+D6%n", label, cpu, mem);
+                assertTrue(cpu <= 48_000L * n, label + " CPU " + cpu);
+                assertTrue(mem <= 300L * n, label + " memory " + mem);
+            }
+        }
+    }
+
+    private static CounterBenchmarkTest.Script milestone(String source, List<String> rules, List<String> off) {
+        var disabled = CompactPhase.LEVEL_RULES.stream().filter(rule -> !rules.contains(rule)).toList();
+        var options = options(OptimizationLevel.PV11_COMPACT, off, disabled);
+        var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source);
+        var script = CounterBenchmarkTest.julc(rules.toString(), result);
+        var report = result.compactReport();
+        assertEquals(CompactReport.Emitted.COMPACT, report.emitted(), rules::toString);
+        assertEquals(script.flatSize(), report.compact().flatBytes());
+        assertTrue(report.steps().stream().allMatch(step -> rules.contains(step.rule())));
+        return script;
     }
 
     private static CounterBenchmarkTest.Run evaluate(JulcVm vm, CounterBenchmarkTest.Script script,
