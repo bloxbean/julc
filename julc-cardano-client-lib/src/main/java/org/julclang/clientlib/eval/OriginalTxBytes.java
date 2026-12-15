@@ -14,8 +14,9 @@ import com.bloxbean.cardano.client.exception.CborDeserializationException;
 import com.bloxbean.cardano.client.transaction.raw.RawOutput;
 import com.bloxbean.cardano.client.transaction.raw.RawScript;
 import com.bloxbean.cardano.client.transaction.raw.RawTx;
+import com.bloxbean.cardano.client.transaction.raw.RawTxBody;
+import com.bloxbean.cardano.client.spec.Era;
 import com.bloxbean.cardano.client.transaction.spec.script.NativeScript;
-import com.bloxbean.cardano.client.transaction.util.TransactionUtil;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
@@ -55,7 +56,11 @@ final class OriginalTxBytes {
 
     OriginalTxBytes(byte[] txCbor) {
         this.tx = txCbor.clone();
-        this.body = TransactionUtil.extractTransactionBodyFromTx(tx);
+        this.body = RawTx.lenient(tx).body().bytes();
+    }
+
+    RawTxBody dijkstraBody() {
+        return RawTx.lenient(tx).body(Era.Dijkstra);
     }
 
     /** The transaction body exactly as encoded. */
@@ -119,14 +124,14 @@ final class OriginalTxBytes {
      *   </li>
      *   <li>a native script is a well-formed {@code Timelock} (CCL's {@code NativeScriptCodec}), with no tag and no
      *       indefinite byte string anywhere in it, which cborg's decoders refuse and that codec accepts, and no
-     *       constructor above 5 (Dijkstra's {@code RequireGuard}, which that codec reads in any era).</li>
+     *       constructor above 5 before Dijkstra. PV12 adds {@code RequireGuard} at 6.</li>
      * </ul>
      * The era's Plutus languages are checked by the caller, which knows the protocol version. Only this field of an
      * output is read.
      *
      * @throws IllegalStateException if the outputs cannot be read, or an output's reference script is not one of these
      */
-    List<RawScript> outputReferenceScripts() {
+    List<RawScript> outputReferenceScripts(int protocol) {
         List<CborSpan> outputs;
         try {
             outputs = RawTx.lenient(tx).bodyField(BODY_OUTPUTS).map(CborSpan::items).orElse(List.of());
@@ -136,7 +141,7 @@ final class OriginalTxBytes {
         var scripts = new ArrayList<RawScript>(outputs.size());
         for (int i = 0; i < outputs.size(); i++) {
             try {
-                scripts.add(referenceScript(outputs.get(i)));
+                scripts.add(referenceScript(outputs.get(i), protocol));
             } catch (RuntimeException | CborDeserializationException e) {
                 throw new IllegalStateException("Failed to deserialize the reference script of output " + i + ": "
                         + e.getMessage(), e);
@@ -145,8 +150,8 @@ final class OriginalTxBytes {
         return scripts;
     }
 
-    /** An output's reference script, checked as {@link #outputReferenceScripts()} describes, or null if it has none. */
-    private static RawScript referenceScript(CborSpan output) throws CborDeserializationException {
+    /** An output's reference script, checked as {@link #outputReferenceScripts(int)} describes, or null if it has none. */
+    private static RawScript referenceScript(CborSpan output, int protocol) throws CborDeserializationException {
         Optional<RawScript> read = RawOutput.lenient(output).scriptRef();
         if (read.isEmpty()) {
             return null;
@@ -183,10 +188,10 @@ final class OriginalTxBytes {
             if (item.majorType() == MAJOR_ARRAY) {
                 List<CborSpan> items = item.items();
                 // In a Timelock only a script's record starts with an integer, its constructor. CCL's codec reads
-                // Dijkstra's [6, credential] in any era; no era JuLC evaluates decodes it (Allegra decRaw: Invalid)
+                // Dijkstra's [6, credential] in any era. Only PV12 accepts it.
                 // (a constructor of 2^63 or more fails asLong, and the script is refused all the same)
                 if (!items.isEmpty() && items.getFirst().majorType() == MAJOR_UNSIGNED
-                        && items.getFirst().asLong() >= REQUIRE_GUARD) {
+                        && items.getFirst().asLong() > (protocol >= 12 ? REQUIRE_GUARD : REQUIRE_GUARD - 1)) {
                     throw new IllegalArgumentException("a native script has constructor " + items.getFirst().asLong()
                             + ", which no era before Dijkstra decodes");
                 }
