@@ -11,6 +11,7 @@ import org.julclang.core.flat.UplcFlatEncoder;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,7 +34,7 @@ public final class CompactPhase {
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
     /** Additional versioned rules. None runs without explicit selection (ADR-082). */
-    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE);
+    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE);
 
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
@@ -82,16 +83,19 @@ public final class CompactPhase {
         var report = compare(safe, compact, rewritten.steps(), context);
         // Always compare the complete candidate with ordinary compact on this side of the fork.
         // A lower intermediate node count alone says nothing about the final FLAT size.
-        if (context.compactExperiments().contains(DirectRecursion.RULE) && context.ruleEnabled(DirectRecursion.RULE)) {
-            var trial = experiment(safe.term(), rules);
-            if (trial != null) {
-                var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
-                var measured = compare(safe, candidate, trial.steps(), context);
-                if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
-                        || measured.compact().flatBytes() < report.compact().flatBytes())) {
-                    compact = candidate;
-                    report = measured;
-                }
+        var selected = new HashSet<>(rules);
+        for (var id : EXPERIMENTS) {
+            if (!context.compactExperiments().contains(id) || !context.ruleEnabled(id)) continue;
+            if (id.equals(LeadingUnits.PREFIX_RULE) && !rules.contains(LeadingUnits.RULE)) continue;
+            selected.add(id);
+            var trial = rewrite(safe.term(), selected, Observer.NONE);
+            if (trial.steps().stream().noneMatch(step -> step.rule().equals(id))) continue;
+            var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
+            var measured = compare(safe, candidate, trial.steps(), context);
+            if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
+                    || measured.compact().flatBytes() < report.compact().flatBytes())) {
+                compact = candidate;
+                report = measured;
             }
         }
         context.recordCompactReport(report);
@@ -128,18 +132,12 @@ public final class CompactPhase {
 
     /** {@code term}, which must be closed, after {@code rules}. */
     static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
-        return finish(term, Node.of(term), rules, new ArrayList<>(), observer);
-    }
-
-    private static Rewritten experiment(Term term, Set<String> rules) {
         var steps = new ArrayList<Step>();
-        Node input = Node.of(term);
-        var trial = walked(DirectRecursion.RULE, "FIX", input, DirectRecursion.run(input), steps, Observer.NONE);
-        return steps.isEmpty() ? null : finish(term, trial, rules, steps, Observer.NONE);
-    }
-
-    private static Rewritten finish(Term term, Node input, Set<String> rules, List<Step> steps, Observer observer) {
-        Node program = rounds(input, rules, steps, observer);
+        Node program = Node.of(term);
+        if (rules.contains(DirectRecursion.RULE)) {
+            program = walked(DirectRecursion.RULE, "FIX", program, DirectRecursion.run(program), steps, observer);
+        }
+        program = rounds(program, rules, steps, observer);
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
         if (rules.contains(ClosedConstants.RULE)) {
             // Once and last: nothing after it undoes what it shares.
@@ -155,7 +153,9 @@ public final class CompactPhase {
      */
     private static Node leadingUnits(Node program, Set<String> rules, List<Step> steps, Observer observer) {
         int before = steps.size();
-        var shared = walked(LeadingUnits.RULE, "SCOPES", program, LeadingUnits.run(program), steps, observer);
+        boolean prefixes = rules.contains(LeadingUnits.PREFIX_RULE);
+        var rule = prefixes ? LeadingUnits.PREFIX_RULE : LeadingUnits.RULE;
+        var shared = walked(rule, "SCOPES", program, LeadingUnits.run(program, prefixes), steps, observer);
         if (steps.size() == before) return program;
         shared = rounds(shared, rules, steps, observer);
         if (steps.getLast().flatBytes() < size(Node.term(program))) return shared;

@@ -59,6 +59,31 @@ unmatched combinators and unguarded self application are excluded. No
 assumption of data well-formedness, Boolean accumulator or list shape is
 needed. Keep the null-list guard and byte operations.
 
+### 2. Prefer whole field reads (pv11.projection-prefix.v1)
+
+D7 normally visits the arguments of a repeated projection first. Binding
+an inner call can leave only a three-step alias application, too small
+for D7 to share. Try a separate D7 traversal that first considers the
+entire saturated projection (head, tail, either pair field, unpacking
+a constructor, list, map, bytes or integer). If that fails, descend as
+usual. Keep D7's identity, force count, scope, alias, cost and work checks.
+Disabling D7 also disables this alternative. O15 in PIR is unchanged.
+
+At the point of the additional binding attempt the unit leads its scope.
+D7's unit grammar excludes logging, lambdas and control flow throughout
+the arguments. The binding executes the original unit intact, preserving
+its internal evaluation order, including the first failure. Only successful
+evaluations reach the other reads. No totality assumption or movement
+across a guard is needed. On a path with no repeat the D7 bound remains
+three extra machine steps per executed binding. A shorter script alone
+does not guarantee cheaper execution on all inputs.
+
+Try selected experiments cumulatively in the order above, retaining the
+smallest eligible result after each trial. An equal size keeps the earlier
+result. The alternate traversal reports all its sites under its own ID.
+Test by expanding the bindings, replaying effects and costs, and checking
+short records, shadowing, traces and disabled or unprofitable rules.
+
 ## Alternatives, risks and affected stages
 
 A source rewrite of the standard library would change ordinary builds.
