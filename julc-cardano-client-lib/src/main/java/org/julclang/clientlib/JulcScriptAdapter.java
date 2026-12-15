@@ -1,6 +1,7 @@
 package org.julclang.clientlib;
 
 import com.bloxbean.cardano.client.plutus.spec.PlutusV3Script;
+import com.bloxbean.cardano.client.plutus.spec.PlutusV4Script;
 import org.julclang.core.Program;
 import org.julclang.core.flat.FlatDecodingException;
 import org.julclang.core.flat.FlatReader;
@@ -47,6 +48,15 @@ public final class JulcScriptAdapter {
      * bytestring containing the raw FLAT bytes.
      */
     public static PlutusV3Script fromProgram(Program program) {
+        return PlutusV3Script.builder().cborHex(doubleCbor(program)).build();
+    }
+
+    /** Wrap an explicitly selected V4 script. A UPLC version alone does not determine the ledger language. */
+    public static PlutusV4Script toPlutusV4Script(Program program) {
+        return PlutusV4Script.builder().cborHex(doubleCbor(program)).build();
+    }
+
+    private static String doubleCbor(Program program) {
         // 1. FLAT-encode the program
         byte[] flatBytes = UplcFlatEncoder.encodeProgram(program);
 
@@ -58,10 +68,7 @@ public final class JulcScriptAdapter {
         //    a ByteString whose payload is the inner CBOR bytes
         byte[] outerCbor = cborWrapBytes(innerCbor);
 
-        // 4. Create PlutusV3Script from the double-CBOR-wrapped bytes
-        return PlutusV3Script.builder()
-                .cborHex(bytesToHex(outerCbor))
-                .build();
+        return bytesToHex(outerCbor);
     }
 
     /**

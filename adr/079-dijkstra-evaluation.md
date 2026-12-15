@@ -42,3 +42,32 @@ coefficient or claim parity from a successful parse.
 The compiler and tools only need exhaustive enum handling for an evaluation target.
 The release node pin, independent estimator coverage and applicability of the development
 vectors to the final hard fork remain open. This ADR makes no release parity claim.
+
+## Estimation contract
+
+For PV12 use the ordered protocol parameter vectors keyed by PlutusV1 through
+PlutusV4. The evaluator requires a vector for each language it runs. A change of
+protocol version discards the previous provider. Script suppliers must return
+the requested hash, advertised by a regular or reference input in the same body.
+
+Use `JulcScriptAdapter.toPlutusV4Script(program)` to choose a V4 witness explicitly.
+Use `JulcTransactionEvaluator.evaluateDijkstra(bytes, inputs)` for a complete batch.
+Supply the UTxO view before the batch. The returned `BodyEstimate` carries the
+hash of the original body, a zero-based child index (empty for the parent), and
+the CCL result with purpose, index and ExUnits. Children precede the parent.
+The ordinary `evaluateTx` API supports standalone V4 and rejects key 23 before
+checking the parent's redeemers. Estimation uses the transaction maximum.
+Callers still need ledger validation, including declared budgets.
+
+Tested with CCL 0.8.0-pre8 and a local build of bloxbean/cardano-client-lib#774
+at 2ac804b1. To repeat against that local build, publish the CCL modules first.
+
+```sh
+./gradlew -PcardanoClientLibVersion=0.8.0-pre9-dijkstra-writer-SNAPSHOT \
+  :julc-cardano-client-lib:test :julc-vm:test :julc-vm-java:test
+```
+
+The guard layout checks in LedgerParityTest use hand-constructed expected data.
+The constant-unit budget checks use a synthetic all-ones vector. Both are regression
+checks. Independent node-generated V4 arguments and per-body ExUnits remain a
+release requirement under #389.
