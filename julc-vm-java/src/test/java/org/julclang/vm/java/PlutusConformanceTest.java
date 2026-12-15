@@ -54,6 +54,29 @@ class PlutusConformanceTest {
     );
 
     @TestFactory
+    Stream<DynamicTest> dijkstraBatch7() throws IOException, URISyntaxException {
+        var root = Paths.get(Objects.requireNonNull(getClass().getResource("/conformance-pv12")).toURI());
+        var files = findInputFiles(root);
+        requireCount(91, files.size(), "PV12 batch 7 cases");
+        int numeric = 0;
+        for (var input : files) {
+            if (BUDGET_PATTERN.matcher(Files.readString(batch7Budget(input))).find()) numeric++;
+        }
+        requireCount(73, numeric, "PV12 batch 7 numeric budgets");
+        return Arrays.stream(PlutusLanguage.values()).flatMap(language -> {
+            var target = LedgerEvaluationTarget.pv12(language);
+            var profile = ProtocolFeatureRegistry.resolve(target);
+            requireCount(106, profile.availableBuiltins().size(), "PV12 builtins");
+            return files.stream().map(input -> DynamicTest.dynamicTest(language + "/" + input.getFileName(),
+                    () -> runConformanceTest(input, Path.of(input + ".expected"), batch7Budget(input), target)));
+        });
+    }
+
+    private static Path batch7Budget(Path input) {
+        return input.resolveSibling(input.getFileName().toString().replace(".uplc", ".budget.expected"));
+    }
+
+    @TestFactory
     Stream<DynamicTest> plutusConformanceTests() throws IOException, URISyntaxException {
         var conformanceDir = Paths.get(
                 Objects.requireNonNull(getClass().getResource("/conformance")).toURI());

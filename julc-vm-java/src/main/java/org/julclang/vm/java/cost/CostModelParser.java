@@ -1,6 +1,9 @@
 package org.julclang.vm.java.cost;
 
 import org.julclang.core.DefaultFun;
+import org.julclang.vm.CostModelSchema;
+import org.julclang.vm.LedgerEvaluationTarget;
+import org.julclang.vm.ProtocolFeatureRegistry;
 import org.julclang.vm.PlutusLanguage;
 
 import java.util.Arrays;
@@ -17,7 +20,7 @@ import static org.julclang.vm.java.cost.CostFunction.*;
  * <p>
  * Each flat array follows the canonical ordering of its ledger language's
  * {@code PlutusLedgerApi.V<n>.ParamName} enumeration. Supported schemas extend
- * through PV11; their ordering was verified against Plutus 1.63.0.0 at commit
+ * through PV11. PV12 appends the batch 7 names in ADR-079. The historical ordering was verified against Plutus 1.63.0.0 at commit
  * {@code f92b7d7d82622a26caf456a6be33859f697e2cfc}, as shipped by
  * cardano-node 11.0.1.
  *
@@ -155,6 +158,7 @@ public final class CostModelParser {
      *   <li>V1 PV5–PV10: 166 params; PV11: 332 params</li>
      *   <li>V2 PV7–PV9: 175 params; PV10: 185 params; PV11: 332 params</li>
      *   <li>V3 PV9: 251 params; PV10: 297 params; PV11: 350 params</li>
+     *   <li>PV12 has 351 parameters for V1/V2 and 369 for V3/V4.</li>
      * </ul>
      *
      * @param values               the flat cost model array from protocol parameters
@@ -172,7 +176,7 @@ public final class CostModelParser {
         return switch (language) {
             case PLUTUS_V1 -> parseV1(values, protocolMajorVersion);
             case PLUTUS_V2 -> parseV2(values, protocolMajorVersion);
-            case PLUTUS_V3 -> parse(values, protocolMajorVersion);
+            case PLUTUS_V3, PLUTUS_V4 -> parseModern(values, language, protocolMajorVersion);
         };
     }
 
@@ -182,7 +186,12 @@ public final class CostModelParser {
      */
     public static int expectedParameterCount(
             PlutusLanguage language, int protocolMajorVersion) {
+        if (protocolMajorVersion == 12) {
+            return ProtocolFeatureRegistry.resolve(LedgerEvaluationTarget.pv12(language))
+                    .costModelSchema().parameterCount();
+        }
         return switch (language) {
+            case PLUTUS_V4 -> throw unsupportedSchema(language, protocolMajorVersion);
             case PLUTUS_V1 -> {
                 if (protocolMajorVersion >= 5 && protocolMajorVersion <= 10) {
                     yield V1_PARAM_COUNT;
@@ -224,6 +233,7 @@ public final class CostModelParser {
         return switch (language) {
             case PLUTUS_V1, PLUTUS_V2 -> V1_PV11_PARAM_COUNT;
             case PLUTUS_V3 -> PV11_PARAM_COUNT;
+            case PLUTUS_V4 -> CostModelSchema.PLUTUS_V4_PV12.parameterCount();
         };
     }
 
@@ -248,6 +258,7 @@ public final class CostModelParser {
         parseConversions(values, cursor, costs);
         parseBitwise(values, cursor, costs);
         parseBatch6(values, cursor, costs);
+        if (protocolMajorVersion == 12) parseBatch7(values, cursor, costs);
 
         assertConsumed(cursor, values.length, PlutusLanguage.PLUTUS_V1, protocolMajorVersion);
         return parsed(machine, constrCpu, constrMem, caseCpu, caseMem,
@@ -274,6 +285,7 @@ public final class CostModelParser {
         parseBlsAndCrypto(values, cursor, costs);
         parseBitwise(values, cursor, costs);
         parseBatch6(values, cursor, costs);
+        if (protocolMajorVersion == 12) parseBatch7(values, cursor, costs);
 
         assertConsumed(cursor, values.length, PlutusLanguage.PLUTUS_V2, protocolMajorVersion);
         return parsed(machine, constrCpu, constrMem, caseCpu, caseMem,
@@ -300,8 +312,8 @@ public final class CostModelParser {
     /**
      * Parse a PlutusV3 flat cost model parameter array with protocol major version.
      * <p>
-     * Supports the active PV9 (251), PV10 (297), and PV11 (350) serialization
-     * lengths while tagging every input against the complete 350-name enum.
+     * Supports the active PV9 (251), PV10 (297), PV11 (350), and PV12 (369) serialization
+     * lengths using the target revision’s complete parameter enum.
      *
      * @param values               the flat cost model array from protocol parameters
      * @param protocolMajorVersion the protocol major version
@@ -309,8 +321,12 @@ public final class CostModelParser {
      * @throws IllegalArgumentException if the target is unsupported
      */
     public static ParsedCostModel parse(long[] values, int protocolMajorVersion) {
+        return parseModern(values, PlutusLanguage.PLUTUS_V3, protocolMajorVersion);
+    }
+
+    private static ParsedCostModel parseModern(long[] values, PlutusLanguage language, int protocolMajorVersion) {
         var schema = normalizeSchema(
-                values, PlutusLanguage.PLUTUS_V3, protocolMajorVersion);
+                values, language, protocolMajorVersion);
         values = schema.values();
 
         // Seed JuLC-only/non-ledger entries. Every Plutus 1.63 ParamName entry
@@ -578,7 +594,8 @@ public final class CostModelParser {
             // 346-349: ScaleValue — LinearInY(cpu) + LinearInY(mem)
             costs.put(DefaultFun.ScaleValue, pair(readLinearInY(values, c), readLinearInY(values, c)));
 
-            assertConsumed(c, values.length, PlutusLanguage.PLUTUS_V3,
+            if (protocolMajorVersion == 12) parseBatch7(values, c, costs);
+            assertConsumed(c, values.length, language,
                     protocolMajorVersion);
         }
 
@@ -916,6 +933,23 @@ public final class CostModelParser {
                 pair(readLinearInX(values, c), readConst(values, c)));
     }
 
+    // V1–V4 ParamName order differs from FLAT tag order (AssetCount precedes Policies).
+    private static void parseBatch7(long[] v, int[] c, Map<DefaultFun, BuiltinCostModel.CostPair> costs) {
+        costs.put(DefaultFun.MultiIndexArray, pair(readQuadraticInY(v, c), readLinearInY(v, c)));
+        costs.put(DefaultFun.AssetCount, pair(readConst(v, c), readConst(v, c)));
+        costs.put(DefaultFun.Policies, pair(readLinearInX(v, c), readLinearInX(v, c)));
+        costs.put(DefaultFun.KeepPolicies, pair(readMultipliedSizes(v, c), readMultipliedSizes(v, c)));
+        costs.put(DefaultFun.DropPolicies, pair(readMultipliedSizes(v, c), readMultipliedSizes(v, c)));
+    }
+
+    private static void writeBatch7(long[] v, int[] c, BuiltinCostModel model) {
+        writeParams(v, c, model.get(DefaultFun.MultiIndexArray));
+        writeParams(v, c, model.get(DefaultFun.AssetCount));
+        writeParams(v, c, model.get(DefaultFun.Policies));
+        writeParams(v, c, model.get(DefaultFun.KeepPolicies));
+        writeParams(v, c, model.get(DefaultFun.DropPolicies));
+    }
+
     /** PV11 Batch 6 parameters (53 entries). */
     private static void parseBatch6(
             long[] values,
@@ -1010,8 +1044,8 @@ public final class CostModelParser {
             long[] values, PlutusLanguage language, int protocolMajorVersion) {
         Objects.requireNonNull(values, "Cost model parameters must not be null");
         // Validate that the requested language/protocol target itself is known.
-        expectedParameterCount(language, protocolMajorVersion);
-        int expected = paramNameCount(language);
+        int active = expectedParameterCount(language, protocolMajorVersion);
+        int expected = protocolMajorVersion == 12 ? active : paramNameCount(language);
         if (values.length > expected) {
             int actual = values.length;
             return new NormalizedSchema(
@@ -1049,7 +1083,7 @@ public final class CostModelParser {
         return new IllegalArgumentException(
                 "Unsupported cost-model schema for " + language + " at protocol version "
                         + protocolMajorVersion
-                        + "; parser supports schemas through PV11");
+                        + "; parser supports schemas through PV12");
     }
 
     // ========== V1/V2 authoritative ParamName writers ==========
@@ -1064,7 +1098,8 @@ public final class CostModelParser {
             BuiltinCostModel bcm,
             PlutusLanguage language,
             int protocolMajorVersion) {
-        if (language == PlutusLanguage.PLUTUS_V3) {
+        if (language == PlutusLanguage.PLUTUS_V3 || language == PlutusLanguage.PLUTUS_V4) {
+            expectedParameterCount(language, protocolMajorVersion);
             return toFlatArray(mc, bcm, protocolMajorVersion);
         }
 
@@ -1074,7 +1109,7 @@ public final class CostModelParser {
 
         if (language == PlutusLanguage.PLUTUS_V1) {
             writeV1LegacyTail(values, c, bcm);
-            if (protocolMajorVersion == 11) {
+            if (protocolMajorVersion >= 11) {
                 writeSerialiseAndSecp(values, c, bcm);
                 writeConstrAndCase(values, c, mc);
                 writeBlsAndCrypto(values, c, bcm);
@@ -1087,7 +1122,7 @@ public final class CostModelParser {
             if (protocolMajorVersion >= 10) {
                 writeConversions(values, c, bcm);
             }
-            if (protocolMajorVersion == 11) {
+            if (protocolMajorVersion >= 11) {
                 writeConstrAndCase(values, c, mc);
                 writeBlsAndCrypto(values, c, bcm);
                 writeBitwise(values, c, bcm);
@@ -1095,6 +1130,7 @@ public final class CostModelParser {
             }
         }
 
+        if (protocolMajorVersion == 12) writeBatch7(values, c, bcm);
         assertConsumed(c, values.length, language, protocolMajorVersion);
         return values;
     }
@@ -1329,7 +1365,7 @@ public final class CostModelParser {
      * for the specified protocol version.
      *
      * @param protocolMajorVersion the protocol major version (9, 10, or 11)
-     * @return the flat array (251 elements for PV9, 297 for PV10, 350 for PV11)
+     * @return the flat array (251 elements for PV9, 297 for PV10, 350 for PV11, 369 for PV12)
      */
     public static long[] defaultToFlatArray(int protocolMajorVersion) {
         MachineCosts mc = DefaultCostModel.defaultMachineCosts();
@@ -1353,7 +1389,7 @@ public final class CostModelParser {
      * Build a flat cost model parameter array from the given cost model.
      *
      * @param protocolMajorVersion the protocol major version
-     * @return the flat array (251 elements for PV9, 297 for PV10, 350 for PV11)
+     * @return the flat array (251 elements for PV9, 297 for PV10, 350 for PV11, 369 for PV12)
      */
     public static long[] toFlatArray(MachineCosts mc, BuiltinCostModel bcm, int protocolMajorVersion) {
         int paramCount = expectedParameterCount(
@@ -1479,24 +1515,8 @@ public final class CostModelParser {
                             + " pre-PV11 parameters; expected " + prePv11Count);
         }
 
-        // === PV11 builtins (indices 297–349) ===
-        if (protocolMajorVersion == 11) {
-            writeParams(values, c, bcm.get(DefaultFun.ExpModInteger));
-            writeParams(values, c, bcm.get(DefaultFun.DropList));
-            writeParams(values, c, bcm.get(DefaultFun.LengthOfArray));
-            writeParams(values, c, bcm.get(DefaultFun.ListToArray));
-            writeParams(values, c, bcm.get(DefaultFun.IndexArray));
-            writeParams(values, c, bcm.get(DefaultFun.Bls12_381_G1_multiScalarMul));
-            writeParams(values, c, bcm.get(DefaultFun.Bls12_381_G2_multiScalarMul));
-            writeParams(values, c, bcm.get(DefaultFun.InsertCoin));
-            writeParams(values, c, bcm.get(DefaultFun.LookupCoin));
-            writeParams(values, c, bcm.get(DefaultFun.UnionValue));
-            writeParams(values, c, bcm.get(DefaultFun.ValueContains));
-            writeParams(values, c, bcm.get(DefaultFun.ValueData));
-            writeParams(values, c, bcm.get(DefaultFun.UnValueData));
-            writeParams(values, c, bcm.get(DefaultFun.ScaleValue));
-
-        }
+        if (protocolMajorVersion >= 11) writeBatch6(values, c, bcm);
+        if (protocolMajorVersion == 12) writeBatch7(values, c, bcm);
 
         assertConsumed(c, values.length, PlutusLanguage.PLUTUS_V3,
                 protocolMajorVersion);

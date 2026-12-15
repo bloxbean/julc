@@ -56,15 +56,15 @@ class V1V2CostModelParserTest {
         assertThrows(IllegalArgumentException.class, () ->
                 CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V1, 4));
         assertThrows(IllegalArgumentException.class, () ->
-                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V1, 12));
+                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V1, 13));
         assertThrows(IllegalArgumentException.class, () ->
                 CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V2, 6));
         assertThrows(IllegalArgumentException.class, () ->
-                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V2, 12));
+                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V2, 13));
         assertThrows(IllegalArgumentException.class, () ->
                 CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V3, 8));
         assertThrows(IllegalArgumentException.class, () ->
-                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V3, 12));
+                CostModelParser.expectedParameterCount(PlutusLanguage.PLUTUS_V3, 13));
     }
 
     @Test

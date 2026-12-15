@@ -235,8 +235,12 @@ public final class BuiltinSemantics {
         partial(DefaultFun.UnValueData, 0, 1);
         partial(DefaultFun.ScaleValue, 0, 2);
 
-        // === Future/unreleased (CIP-156), retained for experimental VM use ===
+        // === PV12 batch 7 ===
         partial(DefaultFun.MultiIndexArray, 1, 2);
+        partial(DefaultFun.Policies, 0, 1);
+        partial(DefaultFun.AssetCount, 0, 1);
+        partial(DefaultFun.KeepPolicies, 0, 2);
+        partial(DefaultFun.DropPolicies, 0, 2);
     }
 
     /**

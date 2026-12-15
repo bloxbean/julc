@@ -2,6 +2,8 @@ package org.julclang.vm.java;
 
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
+import org.julclang.core.DefaultUni;
+import org.julclang.core.PlutusData;
 import org.julclang.core.Term;
 import org.julclang.core.source.SourceMap;
 import org.julclang.vm.LedgerEvaluationTarget;
@@ -43,6 +45,7 @@ public final class CekMachine {
     private final List<String> traces = new ArrayList<>();
     private final CostTracker costTracker;
     private final ProtocolFeatureProfile profile;
+    private final boolean caseOnData;
     private final BuiltinTable.VersionedBuiltinTable builtinTable;
     private final SourceMap sourceMap;
     private final ExecutionTraceCollector executionTraceCollector;
@@ -96,6 +99,12 @@ public final class CekMachine {
     /** Create a machine for one immutable protocol feature profile. */
     public CekMachine(CostTracker costTracker, ProtocolFeatureProfile profile,
                       SourceMap sourceMap, boolean executionTraceEnabled, boolean builtinTraceEnabled) {
+        this(costTracker, profile, UplcVersion.V1_1_0, sourceMap, executionTraceEnabled, builtinTraceEnabled);
+    }
+
+    CekMachine(CostTracker costTracker, ProtocolFeatureProfile profile, UplcVersion version,
+               SourceMap sourceMap, boolean executionTraceEnabled, boolean builtinTraceEnabled) {
+        this.caseOnData = profile.isUplcVersionAvailable(UplcVersion.V1_2_0) && version.equals(UplcVersion.V1_2_0);
         this.costTracker = costTracker;
         this.profile = profile;
         this.builtinTable = BuiltinTable.forProfile(profile);
@@ -550,9 +559,18 @@ public final class CekMachine {
      * @param sourceTerm the term currently attributed for failures; at return phase this is
      *                   the scrutinee term, matching the constructor-tag path above
      */
-    private static CaseDecomposition decomposeConstantForCase(Constant c, int branchCount,
+    private CaseDecomposition decomposeConstantForCase(Constant c, int branchCount,
             Term sourceTerm) {
         return switch (c) {
+            case Constant.DataConst dc when caseOnData -> {
+                if (!(dc.value() instanceof PlutusData.ConstrData data))
+                    throw new CekEvaluationException("Case on Data requires a constructor", sourceTerm);
+                var tag = data.constructorTag();
+                if (tag.signum() < 0 || tag.compareTo(BigInteger.valueOf(branchCount)) >= 0)
+                    throw new CekEvaluationException("Case: Data tag out of range: " + tag, sourceTerm);
+                var fields = data.fields().stream().map(Constant::data).toList();
+                yield new CaseDecomposition(tag.intValueExact(), List.of(BuiltinHelper.mkList(DefaultUni.DATA, fields)));
+            }
             case Constant.BoolConst bc -> {
                 validateMaxBranches("Bool", branchCount, 2);
                 yield new CaseDecomposition(bc.value() ? 1 : 0, List.of());

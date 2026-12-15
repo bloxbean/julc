@@ -20,6 +20,10 @@ public record LedgerEvaluationTarget(
         return new LedgerEvaluationTarget(language, ProtocolVersion.PV11);
     }
 
+    public static LedgerEvaluationTarget pv12(PlutusLanguage language) {
+        return new LedgerEvaluationTarget(language, ProtocolVersion.PV12);
+    }
+
     /**
      * Whether two targets select the same Plutus evaluator behavior.
      * cardano-node supplies only the major protocol version to Plutus; the

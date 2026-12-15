@@ -26,6 +26,7 @@ public class JavaVmProvider implements JulcVmProvider {
     private volatile ConfiguredCostModel customV1CostModel;
     private volatile ConfiguredCostModel customV2CostModel;
     private volatile ConfiguredCostModel customV3CostModel;
+    private volatile ConfiguredCostModel customV4CostModel;
 
     @Override
     public void setCostModelParams(long[] costModelValues, PlutusLanguage language,
@@ -41,6 +42,7 @@ public class JavaVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> this.customV1CostModel = configured;
             case PLUTUS_V2 -> this.customV2CostModel = configured;
             case PLUTUS_V3 -> this.customV3CostModel = configured;
+            case PLUTUS_V4 -> this.customV4CostModel = configured;
         }
     }
 
@@ -114,7 +116,7 @@ public class JavaVmProvider implements JulcVmProvider {
             mc = DefaultCostModel.defaultMachineCosts(profile);
             bcm = DefaultCostModel.defaultBuiltinCostModel(profile);
         }
-        return PreparedProgram.ready(program.term(), profile, mc, bcm);
+        return PreparedProgram.ready(program, profile, mc, bcm);
     }
 
     private EvalResult evaluateInternal(Program program, LedgerEvaluationTarget target,
@@ -158,6 +160,7 @@ public class JavaVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> customV1CostModel;
             case PLUTUS_V2 -> customV2CostModel;
             case PLUTUS_V3 -> customV3CostModel;
+            case PLUTUS_V4 -> customV4CostModel;
         };
     }
 

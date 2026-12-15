@@ -199,6 +199,7 @@ public final class ScriptDecoder {
             case PLUTUS_V1 -> 1;
             case PLUTUS_V2 -> 2;
             case PLUTUS_V3 -> 3;
+            case PLUTUS_V4 -> 4;
         };
         var digest = new Blake2bDigest(224);
         digest.update(tag);

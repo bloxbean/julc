@@ -324,6 +324,13 @@ public final class BuiltinCostModel {
             case DropList -> {
                 if (index == 0 && integerArg(args, 0) instanceof BigInteger n) return literalValue(n);
             }
+            case Policies -> {
+                if (index == 0 && valueArg(args, 0) instanceof Constant.ValueConst vc) return vc.entries().size();
+            }
+            case KeepPolicies, DropPolicies -> {
+                if (index == 1 && valueArg(args, 1) instanceof Constant.ValueConst vc)
+                    return Math.max(1, Integer.SIZE - Integer.numberOfLeadingZeros(vc.entries().size()));
+            }
             case InsertCoin -> {
                 if (index == 3 && valueArg(args, 3) instanceof Constant.ValueConst vc) return valueMaxDepth(vc);
             }
