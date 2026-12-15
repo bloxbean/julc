@@ -34,7 +34,8 @@ public final class CompactPhase {
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
     /** Additional versioned rules. None runs without explicit selection (ADR-082). */
-    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE);
+    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE,
+            SingleUseInline.LOOP_INPUT_RULE);
 
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
@@ -87,6 +88,7 @@ public final class CompactPhase {
         for (var id : EXPERIMENTS) {
             if (!context.compactExperiments().contains(id) || !context.ruleEnabled(id)) continue;
             if (id.equals(LeadingUnits.PREFIX_RULE) && !rules.contains(LeadingUnits.RULE)) continue;
+            if (id.equals(SingleUseInline.LOOP_INPUT_RULE) && !rules.contains(SingleUseInline.RULE)) continue;
             selected.add(id);
             var trial = rewrite(safe.term(), selected, Observer.NONE);
             if (trial.steps().stream().noneMatch(step -> step.rule().equals(id))) continue;
@@ -138,6 +140,10 @@ public final class CompactPhase {
             program = walked(DirectRecursion.RULE, "FIX", program, DirectRecursion.run(program), steps, observer);
         }
         program = rounds(program, rules, steps, observer);
+        if (rules.contains(SingleUseInline.LOOP_INPUT_RULE)) {
+            program = walked(SingleUseInline.LOOP_INPUT_RULE, "INPUT", program, SingleUseInline.loopInputs(program),
+                    steps, observer);
+        }
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
         if (rules.contains(ClosedConstants.RULE)) {
             // Once and last: nothing after it undoes what it shares.

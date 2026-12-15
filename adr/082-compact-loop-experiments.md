@@ -84,6 +84,34 @@ result. The alternate traversal reports all its sites under its own ID.
 Test by expanding the bindings, replaying effects and costs, and checking
 short records, shadowing, traces and disabled or unprofitable rules.
 
+### 3. Strict loop input (pv11.loop-input.v1)
+
+For a nested token lookup the compiler often emits
+`let xs = unMapData value in ((Z step) xs)`. D5 does not infer that
+constructing a loop closure is trivial. After ordinary inlining, replace
+`let x = V in ((builder step) x)` by `((builder step) V)` when x is
+read exactly once and that read is the displayed argument. Permit only
+literal Z or λf. f f, or a variable directly let-bound to either. The
+step must be a literal λself. λa. body. Disabling D5 suppresses this trial.
+This rule also works without the direct recursion experiment.
+
+By the unfolding argument above, either application constructs a lambda
+in a fixed finite number of machine steps, without entering the body.
+No other function or intervening operation is allowed. The old argument
+is evaluated exactly once before the first iteration. No argument can
+be captured, including by a loop that closes over an outer binding. A
+successful argument saves an application, a lambda and a variable. A
+failing argument can pay for building the closure first, as with D5b.
+Simultaneous replacements only move strict arguments, and an inner match
+inside a step body cannot change its two initial lambdas.
+
+Preserve first-match behavior, duplicate entries, the null-list guard,
+head and tail calls, byte operations, key comparisons and value decodes.
+Replacing head and tail calls by a list case would need a new exception
+to ADR-079 I3 and is excluded. Test malformed maps, missing keys, early
+and late matches, failing inputs, captured variables, aliases, effects
+and the cost of long traversals.
+
 ## Alternatives, risks and affected stages
 
 A source rewrite of the standard library would change ordinary builds.

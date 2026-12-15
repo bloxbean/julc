@@ -30,6 +30,8 @@ final class SingleUseInline {
     /** ADR-079's identity of the rule. */
     static final String RULE = "pv11.o20.single-use-inline";
 
+    static final String LOOP_INPUT_RULE = "pv11.loop-input.v1";
+
     /** The walks, in the order they run. */
     enum Walk {
         /**
@@ -57,6 +59,39 @@ final class SingleUseInline {
         var choice = choose(walk, program);
         if (choice.sites().isEmpty()) return new CompactPhase.Walked(program, List.of());
         return new CompactPhase.Walked(replace(program, choice.bindings(), new IdentityHashMap<>()).run(), choice.sites());
+    }
+
+    /**
+     * ADR-082. A map lookup often binds the unwrapped list just to pass it to a loop.
+     * Move that strict argument past construction of a known closure, never past a loop iteration.
+     */
+    static CompactPhase.Walked loopInputs(Node program) {
+        var uses = uses(program);
+        var builders = Collections.newSetFromMap(new IdentityHashMap<Node.Binder, Boolean>());
+        var chosen = Collections.newSetFromMap(new IdentityHashMap<Node.Apply, Boolean>());
+        var sites = new ArrayList<Integer>();
+        var pending = new ArrayDeque<Node>();
+        pending.push(program);
+        int number = 0;
+        while (!pending.isEmpty()) {
+            var node = pending.pop();
+            if (node instanceof Node.Apply apply && apply.let() != null) {
+                var binder = apply.let().binder();
+                if (DirectRecursion.isLoopBuilder(apply.argument())) builders.add(binder);
+                if (uses.getOrDefault(binder, 0) == 1
+                        && apply.let().body() instanceof Node.Apply(
+                                Node.Apply(var builder, Node.Lam(_, Node.Lam _)), Node.Var(var input))
+                        && input == binder && (DirectRecursion.isLoopBuilder(builder)
+                                || builder instanceof Node.Var(var ref) && builders.contains(ref))) {
+                    chosen.add(apply);
+                    sites.add(number);
+                }
+            }
+            pushChildren(pending, node);
+            number++;
+        }
+        if (sites.isEmpty()) return new CompactPhase.Walked(program, List.of());
+        return new CompactPhase.Walked(replace(program, chosen, new IdentityHashMap<>()).run(), sites);
     }
 
     /** The bindings a walk replaces, and their numbers in pre-order. */

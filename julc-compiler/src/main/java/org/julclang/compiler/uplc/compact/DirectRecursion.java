@@ -72,6 +72,13 @@ final class DirectRecursion {
         return new CompactPhase.Walked(replace(root, selected, self).run(), sites);
     }
 
+    /** Applying either combinator to a step that immediately returns a lambda cannot run its body. */
+    static boolean isLoopBuilder(Node node) {
+        if (!(node instanceof Node.Lam lambda)) return false;
+        return isZ(lambda) || lambda.body() instanceof Node.Apply(Node.Var(var f), Node.Var(var g))
+                && f == lambda.binder() && g == f;
+    }
+
     /** Both arms must read the same f and each must use its own x and v at the exact positions shown. */
     private static boolean isZ(Node.Lam lambda) {
         return lambda.body() instanceof Node.Apply(var left, var right)
