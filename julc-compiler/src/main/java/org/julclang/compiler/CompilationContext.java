@@ -60,6 +60,7 @@ public final class CompilationContext {
     private final OptimizationLevel optimizationLevel;
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
+    private final Set<String> compactExperiments;
     private final Consumer<String> logger;
     private CompactReport compactReport;
     private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
@@ -84,6 +85,7 @@ public final class CompilationContext {
             OptimizationLevel optimizationLevel,
             OptimizationCostProfile optimizationCostProfile,
             Set<String> disabledOptimizationRules,
+            Set<String> compactExperiments,
             Consumer<String> logger) {
         this.resolvedTarget = Objects.requireNonNull(resolvedTarget, "resolvedTarget");
         this.verbose = verbose;
@@ -92,6 +94,7 @@ public final class CompilationContext {
                 optimizationLevel, "optimizationLevel");
         this.optimizationCostProfile = optimizationCostProfile;
         this.disabledOptimizationRules = Set.copyOf(disabledOptimizationRules);
+        this.compactExperiments = Set.copyOf(compactExperiments);
         this.logger = Objects.requireNonNull(logger, "logger");
         this.heldLog = null;
     }
@@ -104,6 +107,7 @@ public final class CompilationContext {
         this.optimizationLevel = parent.optimizationLevel;
         this.optimizationCostProfile = parent.optimizationCostProfile;
         this.disabledOptimizationRules = parent.disabledOptimizationRules;
+        this.compactExperiments = parent.compactExperiments;
         this.heldLog = new ArrayList<>();
         this.logger = heldLog::add;
         this.compactReport = parent.compactReport;
@@ -192,11 +196,23 @@ public final class CompilationContext {
             throw CompilerTargetDiagnostics.optimizationCostProfileTargetMismatch(
                     costProfile, resolvedTarget.target());
         }
+        for (var id : effectiveOptions.getCompactExperiments()) {
+            if (!optimizationLevel.pv11CompactRulesEnabled()) {
+                throw new IllegalArgumentException("Compact experiment " + id + " requires PV11_COMPACT");
+            }
+            if (!CompactPhase.EXPERIMENTS.contains(id)) {
+                throw CompilerTargetDiagnostics.unknownOptimizationRule(id, CompactPhase.EXPERIMENTS);
+            }
+        }
         for (var ruleId : effectiveOptions.getDisabledOptimizationRules()) {
-            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && CompactPhase.LEVEL_RULES.contains(ruleId);
+            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && (CompactPhase.LEVEL_RULES.contains(ruleId)
+                    || CompactPhase.EXPERIMENTS.contains(ruleId));
             if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId) && !compactRule) {
                 var known = new ArrayList<>(switchableOptimizationRules());
-                if (optimizationLevel.pv11CompactRulesEnabled()) known.addAll(CompactPhase.LEVEL_RULES);
+                if (optimizationLevel.pv11CompactRulesEnabled()) {
+                    known.addAll(CompactPhase.LEVEL_RULES);
+                    known.addAll(CompactPhase.EXPERIMENTS);
+                }
                 throw CompilerTargetDiagnostics.unknownOptimizationRule(ruleId, known);
             }
         }
@@ -207,6 +223,7 @@ public final class CompilationContext {
                 optimizationLevel,
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
+                effectiveOptions.getCompactExperiments(),
                 effectiveOptions.getLogger());
     }
 
@@ -287,6 +304,11 @@ public final class CompilationContext {
 
     public OptimizationCostProfile optimizationCostProfile() {
         return optimizationCostProfile;
+    }
+
+    /** Requested compact experiments, before applying the disabled-rule set. */
+    public Set<String> compactExperiments() {
+        return compactExperiments;
     }
 
     /** The optimization rules this compilation disabled (an immutable snapshot). */
