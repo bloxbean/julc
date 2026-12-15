@@ -37,6 +37,16 @@ public final class CompactPhase {
     public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE,
             SingleUseInline.LOOP_INPUT_RULE);
 
+    // ADR-082. Keep the original cumulative trials first on ties. Bound the work explicitly.
+    private static final List<Set<String>> TRIALS = List.of(
+            Set.of(DirectRecursion.RULE),
+            Set.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE),
+            Set.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE, SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(LeadingUnits.PREFIX_RULE),
+            Set.of(SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(DirectRecursion.RULE, SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(LeadingUnits.PREFIX_RULE, SingleUseInline.LOOP_INPUT_RULE));
+
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
 
@@ -84,14 +94,11 @@ public final class CompactPhase {
         var report = compare(safe, compact, rewritten.steps(), context);
         // Always compare the complete candidate with ordinary compact on this side of the fork.
         // A lower intermediate node count alone says nothing about the final FLAT size.
-        var selected = new HashSet<>(rules);
-        for (var id : EXPERIMENTS) {
-            if (!context.compactExperiments().contains(id) || !context.ruleEnabled(id)) continue;
-            if (id.equals(LeadingUnits.PREFIX_RULE) && !rules.contains(LeadingUnits.RULE)) continue;
-            if (id.equals(SingleUseInline.LOOP_INPUT_RULE) && !rules.contains(SingleUseInline.RULE)) continue;
-            selected.add(id);
+        for (var subset : trials(context)) {
+            var selected = new HashSet<>(rules);
+            selected.addAll(subset);
             var trial = rewrite(safe.term(), selected, Observer.NONE);
-            if (trial.steps().stream().noneMatch(step -> step.rule().equals(id))) continue;
+            if (trial.steps().stream().noneMatch(step -> subset.contains(step.rule()))) continue;
             var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
             var measured = compare(safe, candidate, trial.steps(), context);
             if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
@@ -102,6 +109,15 @@ public final class CompactPhase {
         }
         context.recordCompactReport(report);
         return report.emitted() == Emitted.COMPACT ? compact : safe;
+    }
+
+    private static List<Set<String>> trials(CompilationContext context) {
+        if (context.compactExperiments().isEmpty()) return List.of();
+        var enabled = new HashSet<>(context.compactExperiments());
+        enabled.removeAll(context.disabledOptimizationRules());
+        if (!context.ruleEnabled(LeadingUnits.RULE)) enabled.remove(LeadingUnits.PREFIX_RULE);
+        if (!context.ruleEnabled(SingleUseInline.RULE)) enabled.remove(SingleUseInline.LOOP_INPUT_RULE);
+        return TRIALS.stream().filter(enabled::containsAll).toList();
     }
 
     /** Whether {@code program} is one the ledger's deserializer is known to accept (ADR-079's eligible program). */

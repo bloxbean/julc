@@ -78,9 +78,7 @@ across a guard is needed. On a path with no repeat the D7 bound remains
 three extra machine steps per executed binding. A shorter script alone
 does not guarantee cheaper execution on all inputs.
 
-Try selected experiments cumulatively in the order above, retaining the
-smallest eligible result after each trial. An equal size keeps the earlier
-result. The alternate traversal reports all its sites under its own ID.
+The alternate traversal reports all its sites under its own ID.
 Test by expanding the bindings, replaying effects and costs, and checking
 short records, shadowing, traces and disabled or unprofitable rules.
 
@@ -111,6 +109,26 @@ Replacing head and tail calls by a list case would need a new exception
 to ADR-079 I3 and is excluded. Test malformed maps, missing keys, early
 and late matches, failing inputs, captured variables, aliases, effects
 and the cost of long traversals.
+
+### 4. Selection when several experiments are enabled
+
+A cumulative trial can miss a smaller output. For example the fixed point
+rewrite can increase the number of self reads enough to offset a gain
+from projection sharing. Try each of the seven nonempty configurations
+fully enabled by the caller. The order is fixed, independent of the order
+of option calls. Keep the ordinary result on ties, then prefer the earlier
+trial. The winning steps alone appear in the report. No new rewrite or
+extra frontend call is involved. Scripts that had selected several rules
+may change hashes again.
+
+Use a fixed table so the maximum is explicit. Generating a power set
+as new rules are added would make future compile time unbounded in the
+number of rules. With all three enabled there can be eight compact runs
+per side of the boundary fork. This compile-time tradeoff is only for
+opt-in experiments. Verify selection against independently compiled
+subsets, including disables, order independence and a tie. Check that
+default scripts retain their bytes. Smaller FLAT size remains the only
+selection metric. A rarely taken path can still become more expensive.
 
 ## Alternatives, risks and affected stages
 
