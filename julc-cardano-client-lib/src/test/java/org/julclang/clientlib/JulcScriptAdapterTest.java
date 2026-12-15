@@ -187,6 +187,9 @@ class JulcScriptAdapterTest {
 
     @Test
     void decodeChecksTheBuiltinBeforeEvaluationChecksTheProgramVersion() {
+        var pv10 = LedgerEvaluationTarget.pv10(PlutusLanguage.PLUTUS_V3);
+        var legacy = JulcScriptAdapter.fromProgram(Program.plutusV3(Term.builtin(DefaultFun.ListToArray)));
+        assertDoesNotThrow(() -> JulcScriptAdapter.toProgram(legacy.getCborHex(), pv10));
         String next = JulcScriptAdapter.fromProgram(Program.plutusV4(Term.builtin(DefaultFun.AssetCount))).getCborHex();
         String old = JulcScriptAdapter.fromProgram(Program.plutusV4(Term.const_(Constant.unit()))).getCborHex();
         var pv11 = LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V3);

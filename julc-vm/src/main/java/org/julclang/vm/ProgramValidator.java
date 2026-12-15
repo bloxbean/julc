@@ -1,5 +1,6 @@
 package org.julclang.vm;
 
+import org.julclang.core.DefaultFun;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
 
@@ -13,7 +14,7 @@ public final class ProgramValidator {
 
     public static void validate(Program program, ProtocolFeatureProfile profile) {
         profile.validateProgramVersion(program);
-        checkTerms(program, profile, profile.target().protocolVersion().major() >= 12);
+        checkTerms(program, profile, true);
     }
 
     /** Serialized-script checks. Availability of the program version and scope are evaluation checks. */
@@ -21,7 +22,12 @@ public final class ProgramValidator {
         checkTerms(program, profile, false);
     }
 
-    private static void checkTerms(Program program, ProtocolFeatureProfile profile, boolean fullScope) {
+    private static void checkTerms(Program program, ProtocolFeatureProfile profile, boolean evaluating) {
+        boolean dijkstra = profile.target().protocolVersion().major() >= 12;
+        boolean fullScope = evaluating && dijkstra;
+        // Legacy callers check availability separately from structural decoding. Preserve that
+        // contract for the existing vocabulary, but never decode new batch 7 tags before PV12.
+        boolean legacyDecode = !evaluating && !dijkstra;
         var programVersion = UplcVersion.from(program);
         record Scoped(Term term, int depth) {}
         var pending = new ArrayDeque<Scoped>();
@@ -39,7 +45,8 @@ public final class ProgramValidator {
                 case Term.Const _, Term.Error _ -> {
                 }
                 case Term.Builtin builtin -> {
-                    if (!profile.isBuiltinAvailable(builtin.fun())) {
+                    if ((!legacyDecode || builtin.fun().flatCode() >= DefaultFun.MultiIndexArray.flatCode())
+                            && !profile.isBuiltinAvailable(builtin.fun())) {
                         throw new UnsupportedLedgerTargetException(
                                 "Builtin " + builtin.fun() + " is not available for "
                                         + profile.target());
@@ -53,11 +60,11 @@ public final class ProgramValidator {
                 case Term.Force force -> pending.push(new Scoped(force.term(), depth));
                 case Term.Delay delay -> pending.push(new Scoped(delay.term(), depth));
                 case Term.Constr constr -> {
-                    requireConstrAndCase(programVersion);
+                    if (!legacyDecode) requireConstrAndCase(programVersion);
                     for (var field : constr.fields()) pending.push(new Scoped(field, depth));
                 }
                 case Term.Case caseTerm -> {
-                    requireConstrAndCase(programVersion);
+                    if (!legacyDecode) requireConstrAndCase(programVersion);
                     for (var branch : caseTerm.branches()) pending.push(new Scoped(branch, depth));
                     pending.push(new Scoped(caseTerm.scrutinee(), depth));
                 }
