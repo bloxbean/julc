@@ -12,7 +12,7 @@ The JuLC standard library provides 14 on-chain libraries in the `org.julclang.st
 |---------|-------------|---------|
 | **ContextsLib** | `org.julclang.stdlib.lib.ContextsLib` | Script context, TxInfo field access, signatory checks, datum lookup |
 | **ListsLib** | `org.julclang.stdlib.lib.ListsLib` | List construction, traversal, search, and higher-order functions |
-| **CompactLookupLib** | `org.julclang.stdlib.lib.CompactLookupLib` | Shared lookups for smaller scripts |
+| **CompactLookupLib** | `org.julclang.stdlib.lib.CompactLookupLib` | Experimental shared lookups |
 | **ValuesLib** | `org.julclang.stdlib.lib.ValuesLib` | Multi-asset Value comparison, arithmetic, and extraction |
 | **MapLib** | `org.julclang.stdlib.lib.MapLib` | Association list (map) lookup, insert, delete, keys/values |
 | **OutputLib** | `org.julclang.stdlib.lib.OutputLib` | Output filtering by address/token, lovelace summation, datum extraction |
@@ -81,12 +81,26 @@ The JuLC standard library provides 14 on-chain libraries in the `org.julclang.st
 
 ### CompactLookupLib
 
+**Experimental (ADR-080).** Prefer typed `Value.assetOf` unless measurements
+justify sharing. Given a policy as `byte[]`, obtain the inner map with
+`var tokens = ValuesLib._tokensOf(Builtins.unMapData(value), Builtins.bData(policy));`
+using the low-level stdlib helper. Check presence separately when required.
+A malformed suffix can still fail after a quantity mismatch. Very large lists
+can exhaust the JVM stack off-chain.
+
 | Method | Description |
 |--------|-------------|
 | `assetOf(value, policy, token)` | Search by two `PlutusData.BytesData` keys, returning zero for a missing key |
 | `lovelaceOf(value)` | Read ADA using the same search with two empty keys |
 | `allTokenAmountsEqual(tokens, expected)` | Check every quantity, even after a mismatch. Empty maps pass |
 | `findInput(tx, ref)` | Return the last matching spending input as an Optional. Check script purpose separately |
+
+Reviewer measurements on the Java VM illustrate the trade-off. At 502 policies
+and PV11_SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
+`ValuesLib.lovelaceOf` and `Value.assetOf`, respectively. With 300 inputs,
+`findInput(tx, ref).isPresent()` cost 6.9% more CPU at PV11_SAFE and 3.5%
+more at PV11_COMPACT than an inline scan. Measure the whole validator with
+representative input sizes.
 
 ### ValuesLib
 

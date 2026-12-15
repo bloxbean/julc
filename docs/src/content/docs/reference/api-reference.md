@@ -545,6 +545,13 @@ loop for a fold.
 
 ### CompactLookupLib
 
+**Experimental (ADR-080).** Prefer typed `Value.assetOf` unless measurements
+justify sharing. Given a policy as `byte[]`, obtain the inner map with
+`var tokens = ValuesLib._tokensOf(Builtins.unMapData(value), Builtins.bData(policy));`
+using the low-level stdlib helper. Check presence separately when required.
+A malformed suffix can still fail after a quantity mismatch. Very large lists
+can exhaust the JVM stack off-chain.
+
 | Method | Args | Description |
 |--------|------|-------------|
 | `assetOf(value, policy, token)` | Value, BytesData, BytesData | First matching amount or zero, with pre-encoded keys |

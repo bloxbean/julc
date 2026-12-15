@@ -12,7 +12,7 @@ import java.math.BigInteger;
 import java.util.Optional;
 
 /**
- * Shared lookups for validators that read several keys. Measure the entire script
+ * <strong>Experimental (ADR-080).</strong> Shared lookups for validators that read several keys. Measure the entire script
  * and its execution costs before choosing these helpers.
  */
 @OnchainLibrary

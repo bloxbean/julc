@@ -60,8 +60,11 @@ The last column uses the aligned Aiken program of 1,795 bytes throughout.
 | Check quantities recursively | 2,258 | 1,918 | +6.85% |
 | Share the input search | 2,118 | 1,839 | +2.45% |
 
-The size test requires at most 105% of the pinned Aiken length, or 1,884
-bytes. The 36 common cases include early and late matches. Four extra JuLC
+Default checks use a JuLC ceiling of 1,839 raw FLAT bytes. For a justified
+change, replay all backends and document the semantics, old and new sizes
+and accepted budgets before updating this ceiling. Run
+`./gradlew :julc-compiler:referenceBenchmark` separately for the pinned
+external decisions, hash and 105% check. The 36 common cases include early and late matches. Four extra JuLC
 cases cover duplicate input references and malformed inputs after a match.
 The Java and Truffle budgets must agree. On accepting paths the compact
 candidate must stay within **both** the fixed safe reference and the

@@ -39,14 +39,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class MatchedCounterTest {
     private static final String ROOT = "/size/matched/";
     private static Script control;
-    private static Script aiken;
     private static Script safe;
     private static Script compact;
 
     @BeforeAll
     static void compile() throws IOException {
         control = read("control", HexFormat.of().parseHex(resource(ROOT + "control.flat.hex").strip()));
-        aiken = read("aiken", HexFormat.of().parseHex(resource(ROOT + "aiken.flat.hex").strip()));
         var original = julc("original", resource(ROOT + "MatchedCounter.java.txt"), new CompilerOptions());
         assertArrayEquals(control.hash(), original.hash(), "original safe script drifted");
         String source = resource(ROOT + "CompactCounter.java.txt");
@@ -69,13 +67,19 @@ class MatchedCounterTest {
 
     @Test
     void compareRawFlat() {
-        assertEquals("8d6fd3eb8d492c1df57273997ec11ac6c06bf4b9289d509f825710c3", HexFormat.of().formatHex(aiken.hash()));
         assertEquals("b3869376caca83d14661317b38baf15c3964bd941663a5750664ccf1", HexFormat.of().formatHex(control.hash()));
-        assertEquals(1795, aiken.flatSize());
-        System.out.printf("MatchedCounter FLAT: Aiken %d, original safe %d, candidate safe %d, compact %d%n",
-                aiken.flatSize(), control.flatSize(), safe.flatSize(), compact.flatSize());
         assertTrue(compact.flatSize() <= safe.flatSize());
-        assertTrue(100L * compact.flatSize() <= 105L * aiken.flatSize(), "compact bytes: " + compact.flatSize());
+        assertTrue(compact.flatSize() <= 1839, "compact bytes " + compact.flatSize());
+    }
+
+    @Test
+    @Tag("reference-benchmark")
+    void pinnedReference() throws IOException {
+        var aiken = read("aiken", HexFormat.of().parseHex(resource(ROOT + "aiken.flat.hex").strip()));
+        assertEquals("8d6fd3eb8d492c1df57273997ec11ac6c06bf4b9289d509f825710c3", HexFormat.of().formatHex(aiken.hash()));
+        assertEquals(1795, aiken.flatSize());
+        assertTrue(100L * compact.flatSize() <= 105L * aiken.flatSize(), "compact bytes " + compact.flatSize());
+        compareBackends(aiken);
     }
 
     /** Even uncalled methods in a library can change NONE and source-map scripts. Pin the parent. */
@@ -90,24 +94,29 @@ class MatchedCounterTest {
 
     @Test
     void outcomesAndCosts() {
-        compare("Java");
+        compare("Java", null);
     }
 
     @Test
     @Tag("pair-case-backends")
     void independentBackends() {
-        var java = compare("Java");
-        var truffle = compare("Truffle");
+        compareBackends(null);
+    }
+
+    private static void compareBackends(Script reference) {
+        var java = compare("Java", reference);
+        var truffle = compare("Truffle", reference);
         java.forEach((key, run) -> assertEquals(run.budget(), truffle.get(key).budget(), key));
-        compare("Scalus");
+        compare("Scalus", reference);
     }
 
     private record Case(boolean accepts, PlutusData context) {}
 
-    private static Map<String, Run> compare(String backend) {
+    private static Map<String, Run> compare(String backend, Script aiken) {
         JulcVm vm = CompilerTestVm.pv11(backend);
         var results = new LinkedHashMap<String, Run>();
-        for (var script : List.of(control, aiken, safe, compact)) {
+        var scripts = aiken == null ? List.of(control, safe, compact) : List.of(control, aiken, safe, compact);
+        for (var script : scripts) {
             var cases = cases(script);
             assertEquals(36, cases.size());
             // Aiken may stop at the first match. These synthetic inputs test JuLC's full scan.
