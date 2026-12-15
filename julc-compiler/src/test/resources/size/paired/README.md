@@ -9,6 +9,7 @@ Run from the repository root with JDK 25.
 ```sh
 ./gradlew :julc-compiler:test --tests '*PairedValidatorTest' \
   :julc-compiler:pairCaseTest --tests '*PairedValidatorTest'
+./gradlew :julc-compiler:referenceBenchmark
 python3 julc-compiler/src/test/resources/size/paired/verify.py
 ```
 
@@ -18,7 +19,27 @@ hex files contain raw FLAT after removing the blueprint CBOR byte-string wrapper
 The Java test applies identical parameters and uses the PV11 cost profile. The
 ordinary test and the alternate backend task are both dependencies of check.
 
-The 131 input cases cover mint amount and token name, recipient totals, all signer
+Default tests check JuLC outcomes, failure behavior, budgets and local applied
+byte ceilings. Only referenceBenchmark loads the external programs for these
+pairs, checks their decisions and applies the relative size target. When a
+correctness fix requires more bytes, replay all three backends and review the
+source change, old and new sizes, negative cases and accepting budgets before
+updating a ceiling.
+
+Five controls now dispatch explicitly on purpose. Their applied JuLC ceilings
+increased for this source change. Earlier measurements of the controls cannot
+be attributed to a compiler improvement.
+
+| Workload | Before | With dispatcher |
+| --- | ---: | ---: |
+| Mint | 302 | 320 |
+| Transfer | 331 | 350 |
+| Multisig | 287 | 305 |
+| Vesting | 275 | 294 |
+| Escrow | 319 | 337 |
+
+Tests include wrong-purpose contexts with otherwise sufficient inputs,
+malformed signers and extra escrow fields. The original 131 input cases cover mint amount and token name, recipient totals, all signer
 subsets, deadlines, escrow actions, voter types and purposes, recursive trees to
 depth eight with malformed shapes, and two reserve predicates. The original
 swap and liquidity sources exceed the 105% target and have explicit byte ceilings.
@@ -56,7 +77,10 @@ valid own token and no invalid own entries. The seed input is still required.
 Using a single first-policy lookup would lose duplicate entries in host data.
 The comparison includes duplicate keys, empty maps and a foreign policy.
 This is a source-level option for ledger-shaped data. It makes no general claim
-about decoder failure order on malformed nested maps.
+about decoder failure order on malformed nested maps. With a non-byte policy
+key mapping to an empty token map alongside a valid entry, neither JuLC port
+examines the malformed key and both accept. The upstream script rejects.
+This shape is outside ledger inputs.
 
 The base spending script accepts an already validated Credential parameter
 as the upstream script does. Only canonical parameters are in scope. Do not

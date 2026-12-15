@@ -106,7 +106,7 @@ class PairedValidatorTest {
             String label = name + " " + scenario;
             var baseline = run(vm, safe, context, expected, label + " safe");
             var actual = run(vm, compact, context, expected, label + " compact");
-            run(vm, aiken, context, expected, label + " Aiken");
+            if (aiken != null) run(vm, aiken, context, expected, label + " Aiken");
             assertEquals(baseline.traces(), actual.traces(), label);
             // Scalus embeds the program text in diagnostics.
             if (compareErrors) assertEquals(baseline.error(), actual.error(), label);
@@ -123,21 +123,34 @@ class PairedValidatorTest {
         String source = resource(ROOT + name + ".java.txt");
         var safe = compile(source, OptimizationLevel.PV11_SAFE, params);
         var compact = UplcFlatEncoder.encodeProgram(compile(source, OptimizationLevel.PV11_COMPACT, params));
-        String referenceName = name.replace("BenchShared", "Bench")
-                .replace("PortScanIssuance", "PortIssuanceCborHexMint");
-        var reference = read(HexFormat.of().parseHex(resource(ROOT + referenceName + ".flat.hex").strip())).applyParams(params);
-        int bytes = UplcFlatEncoder.encodeProgram(reference).length;
+        System.out.printf("%s applied FLAT JuLC %d%n", name, compact.length);
         assertTrue(compact.length <= ceiling, name + " applied bytes " + compact.length);
         assertTrue(compact.length <= UplcFlatEncoder.encodeProgram(safe).length, name);
-        if (!List.of("BenchSwap", "BenchLiquidity", "PortIssuanceCborHexMint").contains(name)) {
-            assertTrue(compact.length * 100 <= bytes * 105, name + " exceeds 105% of Aiken");
+        Program reference = null;
+        if (compareReference) {
+            String referenceName = name.replace("BenchShared", "Bench")
+                    .replace("PortScanIssuance", "PortIssuanceCborHexMint");
+            reference = read(HexFormat.of().parseHex(resource(ROOT + referenceName + ".flat.hex").strip())).applyParams(params);
+            int bytes = UplcFlatEncoder.encodeProgram(reference).length;
+            if (!List.of("BenchSwap", "BenchLiquidity", "PortIssuanceCborHexMint").contains(name)) {
+                assertTrue(compact.length * 100 <= bytes * 105, name + " exceeds 105% of reference");
+            }
         }
-        System.out.printf("%s applied FLAT JuLC %d Aiken %d%n", name, compact.length, bytes);
         return new Pairing(vm, name, safe, read(compact), reference, compareErrors);
     }
 
     private JulcVm vm;
     private boolean compareErrors;
+    private boolean compareReference;
+
+    @Test
+    @Tag("reference-benchmark")
+    void pinnedReferences() throws IOException {
+        compareReference = true;
+        exercise("Java");
+        exercise("Truffle");
+        exercise("Scalus");
+    }
 
     @Test
     void paired() throws IOException {
@@ -164,7 +177,7 @@ class PairedValidatorTest {
     }
 
     private void signatures() throws IOException {
-        var multisig = pair("BenchMultisig", 287, A, B, C);
+        var multisig = pair("BenchMultisig", 305, A, B, C);
         for (int mask = 0; mask < 8; mask++) {
             var keys = new ArrayList<PlutusData>();
             if ((mask & 1) != 0) keys.add(A);
@@ -172,8 +185,8 @@ class PairedValidatorTest {
             if ((mask & 4) != 0) keys.add(C);
             multisig.check("mask " + mask, keys.size() >= 2, spend(constr(0), -1, list(keys.toArray(PlutusData[]::new))));
         }
-        var vesting = pair("BenchVesting", 275, A, B, integer(100));
-        var escrow = pair("BenchEscrow", 319, A, B, integer(100));
+        var vesting = pair("BenchVesting", 294, A, B, integer(100));
+        var escrow = pair("BenchEscrow", 337, A, B, integer(100));
         for (int time : new int[]{-1, 99, 100, 101}) {
             for (var keys : List.of(list(), list(A), list(B), list(A, B))) {
                 String label = time + " " + keys;
@@ -184,6 +197,13 @@ class PairedValidatorTest {
                 escrow.check("refund " + label, time >= 100 && (both || keys.equals(list(A))), spend(constr(1), time, keys));
             }
         }
+        for (var script : List.of(multisig, vesting, escrow)) {
+            script.check("mint purpose", false, context(constr(0, POLICY), constr(0), INPUT, list(), map(), 102, list(A, B)));
+            script.check("invalid signer list", false, spend(constr(0), 102, integer(0)));
+            script.check("invalid signer", false, spend(constr(0), 102, list(integer(0), A, B)));
+        }
+        escrow.check("extra field", false, spend(constr(0, integer(0)), 102, list(A, B)));
+        escrow.check("non-constructor", false, spend(integer(0), 102, list(A, B)));
         escrow.check("unknown", false, spend(constr(9), 102, list(A, B)));
     }
 
@@ -202,7 +222,7 @@ class PairedValidatorTest {
     }
 
     private void tokens() throws IOException {
-        var mint = pair("BenchMint", 302, A, NAME);
+        var mint = pair("BenchMint", 320, A, NAME);
         for (int q : new int[]{-1, 0, 1, 2}) {
             for (var keys : List.of(list(), list(A))) {
                 var value = q == 0 ? map() : map(asset(POLICY, NAME, q));
@@ -210,9 +230,15 @@ class PairedValidatorTest {
                         context(constr(0, POLICY), constr(0), null, list(), value, -1, keys));
             }
         }
+        mint.check("wrong purpose", false, context(constr(2, SCRIPT), constr(0), null, list(),
+                map(asset(POLICY, NAME, 1)), -1, list(A)));
+        mint.check("invalid signer list", false, context(constr(0, POLICY), constr(0), null, list(),
+                map(asset(POLICY, NAME, 1)), -1, integer(0)));
         mint.check("wrong name", false, context(constr(0, POLICY), constr(0), null, list(),
                 map(asset(POLICY, OTHER, 1)), -1, list(A)));
-        var transfer = pair("BenchTransfer", 331, A, POLICY, NAME, integer(10));
+        var transfer = pair("BenchTransfer", 350, A, POLICY, NAME, integer(10));
+        transfer.check("mint purpose", false, context(constr(0, POLICY), constr(0), INPUT,
+                list(output(constr(0, A), 4_000_000, 10, NAME)), map(), -1, list()));
         for (var amounts : List.of(new int[]{10}, new int[]{9}, new int[]{11}, new int[]{2, 8},
                 new int[]{3, 6}, new int[0], new int[30])) {
             if (amounts.length == 30) Arrays.fill(amounts, 1);
