@@ -109,10 +109,18 @@ sealed interface Node {
 
     private static Trampoline<Term> indexed(Node node, int depth, Map<Binder, Integer> levels) {
         return Trampoline.defer(() -> switch (node) {
-            case Var(var binder) -> Trampoline.done(new Term.Var(new NamedDeBruijn(binder.name, depth - levels.get(binder))));
+            case Var(var binder) -> {
+                var level = levels.get(binder);
+                if (level == null || level < 0) throw new IllegalStateException("out-of-scope variable " + binder.name);
+                yield Trampoline.done(new Term.Var(new NamedDeBruijn(binder.name, depth - level)));
+            }
             case Lam(var binder, var body) -> {
                 if (levels.put(binder, depth) != null) throw new IllegalStateException("a binder with two lambdas");
-                yield indexed(body, depth + 1, levels).map(inner -> Term.lam(binder.name, inner));
+                yield indexed(body, depth + 1, levels).map(inner -> {
+                    // Mark the declaration closed so a sibling cannot reuse it or read it.
+                    levels.put(binder, -1);
+                    return Term.lam(binder.name, inner);
+                });
             }
             case Apply(var function, var argument) -> indexed(function, depth, levels)
                     .then(f -> indexed(argument, depth, levels).map(a -> Term.apply(f, a)));

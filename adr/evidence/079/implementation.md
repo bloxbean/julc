@@ -158,3 +158,18 @@ validator and a generic guard that accepts precisely when the check returns fals
 
 The checker's selection still needs independent review. The V3 export is input to the separate
 Haskell replay task. Passing the Java tests alone does not establish identical ledger logs.
+
+## M4c and D9 review notes
+
+[sizes-m4c.tsv](sizes-m4c.tsv) records the 15 December baseline at b628a03d.
+Its compiler main sources match 694ff9bb (#377). It contains the same 133
+names and safe lengths as M4b. The compact total is 593,144 bytes, down
+3,255 from M4b. Of these programs, 113 shrank and 20 tied. Times are
+indicative only. This is a size measurement, without a per-input cost claim.
+
+D9 requires a byte saving when accepting each proposal. Later proposals
+can change index lengths and padding, leaving zero marginal bytes for an
+earlier binding. Its execution cost remains. Keep the decompiler and
+verifier corrections in #373 together with #368. Land the integer encoding
+fix in #365 before relying on repeated whole-program encoding for huge literals.
+See also the [operand source snapshot](operand-limits.md).

@@ -26,6 +26,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** ADR-079 D10: the rules together, in every combination, and what the phase may touch (V5). */
 class CompactPhaseTest {
 
+    @Test
+    void indexingRejectsEscapedUnknownAndRepeatedDeclarations() {
+        var x = new Node.Binder("x");
+        var y = new Node.Binder("x");
+        var identity = new Node.Lam(x, new Node.Var(x));
+        var escaped = new Node.Lam(y, new Node.Var(x));
+        assertThrows(IllegalStateException.class, () -> Node.term(new Node.Apply(identity, escaped)));
+        assertThrows(IllegalStateException.class, () -> Node.term(escaped));
+        assertThrows(IllegalStateException.class, () -> Node.term(new Node.Apply(identity, identity)));
+    }
+
     /** Every combination of rules, each of them alone and all of them included, keeps what a program does. */
     @Test
     void everyCombinationOfRulesKeepsWhatAProgramDoes() {
