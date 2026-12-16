@@ -243,6 +243,7 @@ final class Adr068Ledger {
         var options = new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(sourceMap)
                 .setLogger(message -> { });
         c.disabledRules.forEach(options::disableOptimizationRule);
+        if (level.pv11CompactRulesEnabled()) c.compactExperiments.forEach(options::enableCompactExperiment);
         if (c.costProfile != null) options.setOptimizationCostProfile(OptimizationCostProfiles.forId(c.costProfile.split(" ")[0]));
         return options;
     }
