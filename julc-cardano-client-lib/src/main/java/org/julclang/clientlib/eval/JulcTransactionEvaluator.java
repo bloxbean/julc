@@ -35,6 +35,7 @@ import org.julclang.vm.trace.FailureReportFormatter;
 
 import java.math.BigInteger;
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Local Plutus script cost evaluator using the JuLC CEK machine.
@@ -244,12 +245,65 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         }
     }
 
+    /** One argument vector for the ledger. The child index is empty for the parent. */
+    public record ScriptArguments(String txId, OptionalInt subTransactionIndex, RedeemerTag tag, long index,
+                                  String scriptHash, List<PlutusData> arguments) {
+        public ScriptArguments {
+            arguments = List.copyOf(arguments);
+        }
+    }
+
+    /**
+     * Build PV12 arguments in child-to-parent order without running any script or estimating units.
+     * Supply all inputs before the batch and the language of each resolved script keyed by lowercase hash.
+     * The ledger caller owns witness and pointer checks, script hashing, budgets and the final verdict.
+     * Missing inputs, languages and translation failures abort the whole request.
+     */
+    public static List<ScriptArguments> dijkstraArguments(byte[] cbor, Set<Utxo> inputs, SlotConfig slots,
+                                                          Map<String, PlutusLanguage> languages) {
+        var result = new ArrayList<ScriptArguments>();
+        walkBatch(cbor, inputs, null, slots, body -> {
+            for (var redeemer : body.tx().getWitnessSet().getRedeemers()) {
+                var entry = body.context().entry(redeemer);
+                var language = languages.get(entry.hash());
+                if (language == null) throw new IllegalArgumentException("Missing language for " + entry.hash());
+                if (language != PlutusLanguage.PLUTUS_V4) body.context().checkLegacy();
+                var args = arguments(language, body.context(), entry, entry.purpose(), body.context().info,
+                        entry.data(), 12);
+                result.add(new ScriptArguments(body.id(), body.index(), redeemer.getTag(),
+                        redeemer.getIndex().longValueExact(), entry.hash(), args));
+            }
+        });
+        return List.copyOf(result);
+    }
+
     private Result<List<BodyEstimate>> evaluateBatch(byte[] cbor, Set<Utxo> inputs, ProtocolParams params) {
+        var estimates = new ArrayList<BodyEstimate>();
+        var traces = new LinkedHashMap<String, List<ExecutionTraceEntry>>();
+        try {
+            walkBatch(cbor, inputs, utxoSupplier, slotConfig, body -> {
+                var result = evaluateBody(body.tx(), body.converter(), body.context().info, params, 12, body.context());
+                if (body.batch() && executionTraceEnabled) {
+                    lastTraces.forEach((key, value) -> traces.put(body.label() + " " + key, value));
+                    lastTraces = Map.copyOf(traces);
+                }
+                if (!result.isSuccessful()) throw new IllegalArgumentException(result.getResponse());
+                for (var estimate : result.getValue()) estimates.add(new BodyEstimate(body.id(), body.index(), estimate));
+            });
+            return Result.<List<BodyEstimate>>success("OK").withValue(List.copyOf(estimates));
+        } catch (IllegalArgumentException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    private record Body(String id, OptionalInt index, String label, boolean batch, Transaction tx,
+                        CclTxConverter converter, DijkstraContext context) {}
+
+    private static void walkBatch(byte[] cbor, Set<Utxo> inputs, UtxoSupplier supplier, SlotConfig slots,
+                                  Consumer<Body> visit) {
         RawTx parent = RawTx.of(cbor);
         var children = parent.body(Era.Dijkstra).subTransactions();
         var contexts = new ArrayList<DijkstraContext>();
-        var estimates = new ArrayList<BodyEstimate>();
-        var traces = new LinkedHashMap<String, List<ExecutionTraceEntry>>();
         var seen = new HashSet<String>();
         for (int i = 0; i <= children.size(); i++) {
             boolean top = i == children.size();
@@ -265,33 +319,26 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                 }
                 byte[] bytes = raw.span().bytes();
                 Transaction tx = Transaction.deserialize(bytes, Era.Dijkstra);
-                var converter = new CclTxConverter(tx, bytes, inputs, utxoSupplier, slotConfig, 12);
+                var converter = new CclTxConverter(tx, bytes, inputs, supplier, slots, 12);
                 var info = converter.buildTxInfo();
                 var context = new DijkstraContext(body, index, info, top ? contexts : List.of());
                 var redeemers = tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers();
                 if (redeemers != null && !redeemers.isEmpty()) {
                     for (var redeemer : redeemers) {
                         try {
-                            context.add(redeemer, converter, this::resolveScriptHash);
+                            context.add(redeemer, converter, JulcTransactionEvaluator::resolveScriptHash);
                         } catch (RuntimeException error) {
-                            return Result.error(label + " " + redeemer.getTag() + "[" + redeemer.getIndex()
-                                    + "]: " + error.getMessage());
+                            throw new IllegalArgumentException(redeemer.getTag() + "[" + redeemer.getIndex()
+                                    + "]: " + error.getMessage(), error);
                         }
                     }
-                    var result = evaluateBody(tx, converter, info, params, 12, context);
-                    if (!children.isEmpty() && executionTraceEnabled) {
-                        lastTraces.forEach((key, value) -> traces.put(label + " " + key, value));
-                        lastTraces = Map.copyOf(traces);
-                    }
-                    if (!result.isSuccessful()) return Result.error(label + ": " + result.getResponse());
-                    for (var estimate : result.getValue()) estimates.add(new BodyEstimate(id, index, estimate));
+                    visit.accept(new Body(id, index, label, !children.isEmpty(), tx, converter, context));
                 }
                 if (!top) contexts.add(context);
             } catch (Exception e) {
-                return Result.error(label + ": " + e.getMessage());
+                throw new IllegalArgumentException(label + ": " + e.getMessage(), e);
             }
         }
-        return Result.<List<BodyEstimate>>success("OK").withValue(List.copyOf(estimates));
     }
 
     private Result<List<EvaluationResult>> evaluateBody(Transaction tx, CclTxConverter converter, TxInfo txInfo,
@@ -339,32 +386,8 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                         }
                     }
 
-                    PlutusData redeemerData = converter.redeemerData(redeemer);
-                    List<PlutusData> args;
-                    if (resolved.language() == PlutusLanguage.PLUTUS_V4) {
-                        args = List.of(context.argument(entry));
-                    } else if (resolved.language() == PlutusLanguage.PLUTUS_V3) {
-                        // V3: single ScriptContext argument
-                        ScriptInfo scriptInfo = buildScriptInfo(purpose, txInfo);
-                        ScriptContext scriptContext = new ScriptContext(txInfo, redeemerData, scriptInfo);
-                        args = List.of(scriptContext.toPlutusData());
-                    } else {
-                        // V1/V2: [datum, redeemer, scriptContext] or [redeemer, scriptContext]; a transaction the
-                        // ledger cannot translate for the language fails with its BadTranslationException
-                        PlutusData scriptContextData =
-                                V1V2ScriptContextBuilder.build(resolved.language(), txInfo, purpose, pvMajor);
-                        if (purpose instanceof ScriptPurpose.Spending(var txOutRef)) {
-                            // Spending: datum is the first argument. The ledger rejects a V1/V2 spend without
-                            // one (UnspendableUTxONoDatumHash / MissingRequiredDatums) before running scripts.
-                            PlutusData datumData = spendingDatum(txOutRef, txInfo)
-                                    .orElseThrow(() -> new IllegalStateException("No datum for the "
-                                            + resolved.language() + " spend of " + txOutRef
-                                            + ": the output has no datum, or its datum hash has no witness datum"));
-                            args = List.of(datumData, redeemerData, scriptContextData);
-                        } else {
-                            args = List.of(redeemerData, scriptContextData);
-                        }
-                    }
+                    var args = arguments(resolved.language(), context, entry, purpose, txInfo,
+                            converter.redeemerData(redeemer), pvMajor);
 
                     // c. Build per-evaluation options
                     SourceMap activeSourceMap = scriptSourceMaps.get(scriptHash);
@@ -440,6 +463,37 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         }
     }
 
+    private static List<PlutusData> arguments(PlutusLanguage language, DijkstraContext context,
+                                               DijkstraContext.Entry entry, ScriptPurpose purpose, TxInfo txInfo,
+                                               PlutusData redeemerData, int pvMajor) {
+        List<PlutusData> args;
+        if (language == PlutusLanguage.PLUTUS_V4) {
+            args = List.of(context.argument(entry));
+        } else if (language == PlutusLanguage.PLUTUS_V3) {
+            // V3: single ScriptContext argument
+            ScriptInfo scriptInfo = buildScriptInfo(purpose, txInfo);
+            ScriptContext scriptContext = new ScriptContext(txInfo, redeemerData, scriptInfo);
+            args = List.of(scriptContext.toPlutusData());
+        } else {
+            // V1/V2: [datum, redeemer, scriptContext] or [redeemer, scriptContext]; a transaction the
+            // ledger cannot translate for the language fails with its BadTranslationException
+            PlutusData scriptContextData =
+                    V1V2ScriptContextBuilder.build(language, txInfo, purpose, pvMajor);
+            if (purpose instanceof ScriptPurpose.Spending(var txOutRef)) {
+                // Spending: datum is the first argument. The ledger rejects a V1/V2 spend without
+                // one (UnspendableUTxONoDatumHash / MissingRequiredDatums) before running scripts.
+                PlutusData datumData = spendingDatum(txOutRef, txInfo)
+                        .orElseThrow(() -> new IllegalStateException("No datum for the "
+                                + language + " spend of " + txOutRef
+                                + ": the output has no datum, or its datum hash has no witness datum"));
+                args = List.of(datumData, redeemerData, scriptContextData);
+            } else {
+                args = List.of(redeemerData, scriptContextData);
+            }
+        }
+        return args;
+    }
+
     private static void configureDijkstra(JulcVmProvider provider, ProtocolParams params,
                                           PlutusLanguage language, int minor) {
         String key = switch (language) {
@@ -487,7 +541,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     /** Resolved script: program + language version. */
     private record ResolvedScript(Program program, PlutusLanguage language) {}
 
-    private String resolveScriptHash(ScriptPurpose purpose, TxInfo info) {
+    private static String resolveScriptHash(ScriptPurpose purpose, TxInfo info) {
         return switch (purpose) {
             case ScriptPurpose.Spending(var ref) -> {
                 for (var input : info.inputs()) {
@@ -518,14 +572,14 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         };
     }
 
-    private String extractScriptHashFromCredential(Credential credential) {
+    private static String extractScriptHashFromCredential(Credential credential) {
         if (credential instanceof Credential.ScriptCredential sc) {
             return HexFormat.of().formatHex(sc.hash().hash());
         }
         throw new IllegalStateException("Credential is not a script credential: " + credential);
     }
 
-    private String extractScriptHashFromCert(TxCert cert) {
+    private static String extractScriptHashFromCert(TxCert cert) {
         return switch (cert) {
             case TxCert.RegStaking(var cred, var _) -> extractScriptHashFromCredential(cred);
             case TxCert.UnRegStaking(var cred, var _) -> extractScriptHashFromCredential(cred);
@@ -541,7 +595,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         };
     }
 
-    private String extractScriptHashFromVoter(Voter voter) {
+    private static String extractScriptHashFromVoter(Voter voter) {
         return switch (voter) {
             case Voter.CommitteeVoter(var cred) -> extractScriptHashFromCredential(cred);
             case Voter.DRepVoter(var cred) -> extractScriptHashFromCredential(cred);

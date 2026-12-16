@@ -71,3 +71,21 @@ The guard layout checks in LedgerParityTest use hand-constructed expected data.
 The constant-unit budget checks use a synthetic all-ones vector. Both are regression
 checks. Independent node-generated V4 arguments and per-body ExUnits remain a
 release requirement under #389.
+
+## Ledger argument preparation
+
+`JulcTransactionEvaluator.dijkstraArguments` in `julc-cardano-client-lib` accepts
+the original batch bytes, resolved inputs, slot configuration and a map from
+lowercase script hash to language. It shares the estimator’s member walk and
+V1–V4 argument encoders. It returns one vector per redeemer with the original
+body ID, optional child index, purpose, pointer index and hash. Incomplete
+translation fails the call before the consumer executes any script.
+
+This API lets a ledger reuse the encoders with its own batch-wide witness
+resolution. The ledger must independently verify every pointer and hash, select
+the matching protocol cost model and enforce the declared per-redeemer budget
+and result type. An estimate uses the transaction maximum and cannot establish
+that a declared budget suffices. No compiler stages or VM defaults change.
+Test all four minting argument shapes, repeated guard pointers in siblings,
+missing languages and guard datum failures. Independent differential vectors
+remain a release requirement.
