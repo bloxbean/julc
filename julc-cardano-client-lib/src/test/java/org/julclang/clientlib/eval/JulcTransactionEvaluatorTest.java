@@ -17,6 +17,7 @@ import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.JulcVm;
+import org.julclang.core.PlutusData.ListData;
 import org.julclang.vm.PlutusLanguage;
 import org.julclang.vm.java.cost.CostModelParser;
 import co.nstant.in.cbor.CborBuilder;
@@ -1353,6 +1354,50 @@ class JulcTransactionEvaluatorTest {
             assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
         }
         assertFalse(createEvaluator(null, 11).evaluateDijkstra(bytes, Set.of()).isSuccessful());
+    }
+
+    @Test
+    void pv12MintArgumentsFollowTheResolvedLanguage() {
+        String hash = "ab".repeat(28);
+        var bytes = HexFormat.of().parseHex("84a400800180020009a1581c" + hash + "a14001a105a18201008207820000f5f6");
+        for (var language : List.of(PlutusLanguage.PLUTUS_V1, PlutusLanguage.PLUTUS_V2,
+                PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var scripts = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of(hash, language));
+            assertEquals(1, scripts.size());
+            var script = scripts.getFirst();
+            assertEquals(hash, script.scriptHash());
+            assertTrue(script.subTransactionIndex().isEmpty());
+            assertEquals(RedeemerTag.Mint, script.tag());
+            assertEquals(language.requiresUnitResult() ? 1 : 2, script.arguments().size());
+            assertEquals(language == PlutusLanguage.PLUTUS_V4, script.arguments().getLast() instanceof ListData);
+        }
+    }
+
+    @Test
+    void dijkstraArgumentsPreserveMemberIdentityWithoutRunningTheVm() throws Exception {
+        var hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var bytes = batch("08");
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V4));
+        var estimates = createEvaluator(null, 12).evaluateDijkstra(bytes, Set.of()).getValue();
+        assertEquals(3, args.size());
+        for (int i = 0; i < 3; i++) {
+            var item = args.get(i);
+            assertEquals(estimates.get(i).txId(), item.txId());
+            assertEquals(estimates.get(i).subTransactionIndex(), item.subTransactionIndex());
+            assertEquals(RedeemerTag.Guarding, item.tag());
+            assertEquals(0, item.index());
+            assertEquals(hash, item.scriptHash());
+            assertEquals(1, item.arguments().size());
+            assertEquals(4, assertInstanceOf(ListData.class, item.arguments().getFirst()).items().size());
+        }
+        assertNotEquals(args.getFirst().arguments(), args.getLast().arguments());
+        var missing = assertThrows(IllegalArgumentException.class,
+                () -> JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of()));
+        assertTrue(missing.getMessage().contains("child[0]") && missing.getMessage().contains(hash));
+        var bad = assertThrows(IllegalArgumentException.class, () -> JulcTransactionEvaluator.dijkstraArguments(
+                batch("f6"), Set.of(), null, Map.of(hash, PlutusLanguage.PLUTUS_V4)));
+        assertTrue(bad.getMessage().contains("parent") && bad.getMessage().contains("Missing required guard datum"));
     }
 
     @Test
