@@ -2,7 +2,9 @@ package org.julclang.core;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -84,5 +86,51 @@ class BuiltinSemanticsTest {
                 BuiltinSemantics.ArgType.LIST, BuiltinSemantics.ArgType.LIST_PAIR_DATA));
         assertTrue(BuiltinSemantics.typeSatisfies(
                 BuiltinSemantics.ArgType.LIST, BuiltinSemantics.ArgType.LIST));
+    }
+
+    @Test
+    void constantsTypeByTheLimitsTheyFit() {
+        var typed = Map.of(
+                Constant.integer(Long.MAX_VALUE), BuiltinSemantics.ArgType.INT64,
+                Constant.integer(Long.MIN_VALUE), BuiltinSemantics.ArgType.INT64,
+                Constant.integer(power(63)), BuiltinSemantics.ArgType.BOUNDED_INTEGER,
+                Constant.integer(power(63).negate().subtract(BigInteger.ONE)), BuiltinSemantics.ArgType.BOUNDED_INTEGER,
+                Constant.integer(power(262_143).subtract(BigInteger.ONE)), BuiltinSemantics.ArgType.BOUNDED_INTEGER,
+                Constant.integer(power(262_143).negate()), BuiltinSemantics.ArgType.BOUNDED_INTEGER,
+                Constant.integer(power(262_143)), BuiltinSemantics.ArgType.INTEGER,
+                Constant.integer(power(262_143).negate().subtract(BigInteger.ONE)), BuiltinSemantics.ArgType.INTEGER,
+                Constant.byteString(new byte[65_536]), BuiltinSemantics.ArgType.BOUNDED_BYTESTRING,
+                Constant.byteString(new byte[65_537]), BuiltinSemantics.ArgType.BYTESTRING);
+        typed.forEach((constant, type) -> {
+            assertEquals(type, BuiltinSemantics.constantType(constant));
+            // A constant matches exactly the types its own type refines, but for CONSTR_TAG, which is never a constant's own.
+            for (var other : BuiltinSemantics.ArgType.values()) {
+                if (other == BuiltinSemantics.ArgType.CONSTR_TAG || other == BuiltinSemantics.ArgType.ANY) continue;
+                assertEquals(BuiltinSemantics.typeSatisfies(type, other), BuiltinSemantics.constantMatches(constant, other), other.name());
+            }
+        });
+    }
+
+    /** {@code typeSatisfies} is a partial order with ANY above all, and {@code commonType} the greater of two comparable types. */
+    @Test
+    void theTypesAreOrdered() {
+        for (var a : BuiltinSemantics.ArgType.values()) {
+            assertTrue(BuiltinSemantics.typeSatisfies(a, a));
+            assertNull(BuiltinSemantics.commonType(a, null));
+            assertNull(BuiltinSemantics.commonType(null, a));
+            for (var b : BuiltinSemantics.ArgType.values()) {
+                boolean below = BuiltinSemantics.typeSatisfies(a, b);
+                boolean above = BuiltinSemantics.typeSatisfies(b, a);
+                assertFalse(a != b && below && above, a + " and " + b);
+                assertEquals(below ? b : above ? a : null, BuiltinSemantics.commonType(a, b), a + " and " + b);
+                for (var c : BuiltinSemantics.ArgType.values()) {
+                    if (below && BuiltinSemantics.typeSatisfies(b, c)) assertTrue(BuiltinSemantics.typeSatisfies(a, c));
+                }
+            }
+        }
+    }
+
+    private static BigInteger power(int exponent) {
+        return BigInteger.ONE.shiftLeft(exponent);
     }
 }

@@ -321,6 +321,12 @@ class JulcAnnotationProcessorTest {
                     diagnostic.getMessage(null).contains("optimization: pv11-costed")));
         }
 
+        var compact = compileWithProcessorAndOptions(source, "OptimizationValidator",
+                List.of("-Ajulc.optimization=pv11-compact-preview1"));
+        assertTrue(compact.success(), compact.diagnostics().toString());
+        assertTrue(compact.diagnostics().stream().anyMatch(diagnostic ->
+                diagnostic.getMessage(null).contains("optimization: pv11-compact-preview1")));
+
         var unknown = compileWithProcessorAndOptions(source, "OptimizationValidator",
                 List.of("-Ajulc.optimization=pv11-costed", "-Ajulc.costProfile=latest"));
         assertFalse(unknown.success());

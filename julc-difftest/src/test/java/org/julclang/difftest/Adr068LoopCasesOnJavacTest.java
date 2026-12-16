@@ -50,7 +50,7 @@ class Adr068LoopCasesOnJavacTest {
                 if (problem != null) problems.add(config + ": " + problem);
             });
             if (!problems.isEmpty()) fail(String.join("\n", problems) + "\n\n" + report.describe());
-            assertEquals(4, report.results().size());
+            assertEquals(DiffConfig.allLevels().size(), report.results().size());
         }));
     }
 

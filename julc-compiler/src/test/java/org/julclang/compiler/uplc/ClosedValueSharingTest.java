@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Timeout;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -84,6 +85,90 @@ class ClosedValueSharingTest {
             if (result != term) assertTrue(after < before, "trial " + trial + ": " + before + " -> " + after);
         }
         assertTrue(shared > 30, "sharing fired on " + shared + " terms");
+    }
+
+    /**
+     * ADR-079 I5, for I6's fork: given a selection, O17 shares exactly what of it occurs, a value read once included, and no
+     * other value however often it is read; given its own selection on the same term, it gives the same program.
+     */
+    @Test
+    void aGivenSelectionIsSharedExactly() {
+        var headList = Term.force(Term.builtin(DefaultFun.HeadList));
+        var tailList = Term.force(Term.builtin(DefaultFun.TailList));
+        Term body = Term.apply(tailList, Term.var(1));
+        for (int i = 0; i < 24; i++) body = Term.apply(headList, body);
+        var term = Term.lam("xs", body);
+        var own = new ArrayList<String>();
+        var shared = ClosedValueSharing.share(term, own::addAll);
+        assertEquals(List.of("#headList"), own, "tailList, read once, is not worth sharing");
+
+        var given = new ArrayList<String>();
+        var present = new ArrayList<String>();
+        var withTail = ClosedValueSharing.shareGiven(term, List.of("#headList", "#tailList", "#z"), present::addAll, given::addAll);
+        assertEquals(List.of("#headList", "#tailList"), given, "what is given and occurs, read once or not");
+        assertEquals(given, present, "what the census found of what is given");
+        assertEquals(term, unbind(unbind(withTail)));
+
+        var none = new ArrayList<List<String>>();
+        assertEquals(term, ClosedValueSharing.shareGiven(term, List.of("#sndPair"), _ -> { }, none::add));
+        assertEquals(List.of(List.of()), none, "headList, read 24 times, is not given; nothing is reported shared");
+
+        var same = new ArrayList<String>();
+        assertEquals(shared, ClosedValueSharing.shareGiven(term, own, _ -> { }, same::addAll));
+        assertEquals(own, same);
+
+        var told = new ArrayList<List<String>>();
+        var open = Term.apply(Term.force(Term.builtin(DefaultFun.HeadList)), Term.var(1));
+        assertEquals(open, ClosedValueSharing.shareGiven(open, List.of("#headList"), told::add, told::add));
+        assertEquals(List.of(), told, "an open term: no census, nothing told");
+    }
+
+    /** {@code [(\s. body) value]} with {@code value} put back for {@code s}. */
+    private static Term unbind(Term term) {
+        var apply = (Term.Apply) term;
+        var lam = (Term.Lam) apply.function();
+        return substitute(lam.body(), 1, apply.argument());
+    }
+
+    private static Term substitute(Term term, int index, Term value) {
+        return switch (term) {
+            case Term.Var var -> var.name().index() == index ? value
+                    : var.name().index() > index ? Term.var(var.name().index() - 1) : var;
+            case Term.Lam lam -> Term.lam(lam.paramName(), substitute(lam.body(), index + 1, value));
+            case Term.Apply apply -> Term.apply(substitute(apply.function(), index, value), substitute(apply.argument(), index, value));
+            case Term.Force force -> Term.force(substitute(force.term(), index, value));
+            default -> term;
+        };
+    }
+
+    /** ADR-079 I5, for I6's fork: what is reported as shared is exactly what is bound, and nothing where nothing is kept. */
+    @Test
+    void whatIsReportedIsWhatIsShared() {
+        var random = new Random(79);
+        int reported = 0;
+        for (int trial = 0; trial < 2_000; trial++) {
+            var term = random(random, 10 + random.nextInt(120), 0);
+            var selected = new java.util.ArrayList<String>();
+            var calls = new int[1];
+            var result = ClosedValueSharing.share(term, names -> {
+                calls[0]++;
+                selected.addAll(names);
+            });
+            if (result == term) {
+                assertEquals(0, calls[0]);
+                continue;
+            }
+            reported++;
+            assertEquals(1, calls[0]);
+            var bound = new java.util.ArrayList<String>();
+            Term root = result;
+            while (root instanceof Term.Apply(Term.Lam(var name, var body), var value) && bound.size() < selected.size()) {
+                bound.add(name);
+                root = body;
+            }
+            assertEquals(selected, bound, term::toString);
+        }
+        assertTrue(reported > 20, reported + " reported");
     }
 
     @Test

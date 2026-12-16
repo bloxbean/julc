@@ -228,7 +228,7 @@ class Adr068ReadsHarnessTest {
     @MethodSource("declarations")
     void aDeclarationThatCompilesPastItsBodyIsRejected(String members) {
         var report = run(members, i(1));
-        assertEquals(4, report.results().size(), report::describe);
+        assertEquals(DiffConfig.allLevels().size(), report.results().size(), report::describe);
         report.results().forEach((config, result) -> {
             assertEquals(Verdict.Kind.REJECTED, result.verdict().kind(), report::describe);
             assertTrue(result.uplc().toString().contains("JULC0101"), report::describe);
@@ -259,7 +259,7 @@ class Adr068ReadsHarnessTest {
 
     /** Asserts every run of {@code frontend} evaluated and agrees with the JVM: a rejection does not pass this. */
     private static void assertAgrees(DiffRunner.Report report) {
-        assertEquals(4, report.results().size(), report::describe);
+        assertEquals(DiffConfig.allLevels().size(), report.results().size(), report::describe);
         report.results().forEach((config, result) -> assertEquals(Verdict.Kind.AGREE, result.verdict().kind(), report::describe));
     }
 
@@ -297,7 +297,7 @@ class Adr068ReadsHarnessTest {
     @MethodSource("generatedToPlutusData")
     void aGeneratedToPlutusDataIsRejectedAtTheRecord(String members) {
         var report = tagged(members, i(5));
-        assertEquals(4, report.results().size(), report::describe);
+        assertEquals(DiffConfig.allLevels().size(), report.results().size(), report::describe);
         assertRejects(report, "JULC0101");
     }
 
@@ -450,7 +450,7 @@ class Adr068ReadsHarnessTest {
     @MethodSource("membersTheReferenceDoesNotSee")
     void aMemberOfAReadTheReferenceDoesNotTypeIsUnresolved(String members, PlutusData argument) {
         var report = run(members, argument);
-        assertEquals(4, report.results().size(), report::describe);
+        assertEquals(DiffConfig.allLevels().size(), report.results().size(), report::describe);
         assertRejects(report, "JULC0055");
     }
 

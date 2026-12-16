@@ -47,6 +47,9 @@ public final class DiffRunner {
     /**
      * Validates the case's tag table, then runs it. Each UPLC result must have the representation of the entry
      * method's declared return type, which the JVM side reads from javac's class (ADR-066 D4).
+     *
+     * @throws LevelDifference if the script-size level does not do what the levels it is made from do, whatever the JVM
+     *                         does ({@link LevelAlignment})
      */
     public Report run(DiffCase diffCase) {
         var representation = jvm.resultRepresentation(diffCase);
@@ -58,7 +61,17 @@ public final class DiffRunner {
             results.put(config, new Result(jvmObservation, observation, Verdict.compare(jvmObservation, observation),
                     execution.measurement()));
         }
-        return new Report(diffCase, jvmObservation, results);
+        var report = new Report(diffCase, jvmObservation, results);
+        var differences = LevelAlignment.differences(results);
+        if (!differences.isEmpty()) throw new LevelDifference(String.join("\n", differences) + "\n" + report.describe());
+        return report;
+    }
+
+    /** A level that does not do what another must: a defect of the compiler, not a verdict on the case. */
+    public static final class LevelDifference extends AssertionError {
+        LevelDifference(String message) {
+            super(message);
+        }
     }
 
     /**

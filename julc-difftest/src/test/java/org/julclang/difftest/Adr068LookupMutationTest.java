@@ -1,6 +1,5 @@
 package org.julclang.difftest;
 
-import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.corpus.CorpusRecorder;
 import org.julclang.compiler.corpus.FileCorpusRecorder;
 import org.junit.jupiter.api.Test;
@@ -61,7 +60,7 @@ class Adr068LookupMutationTest {
         result.outcomes().forEach((level, o) -> assertTrue(o.accepted(), level + " " + o));
         assertEquals(1, result.instantiations().size(), result.instantiations().toString());
         var perLevel = result.instantiations().values().iterator().next();
-        assertEquals(List.of(OptimizationLevel.values()), List.copyOf(perLevel.keySet()));
+        assertEquals(Adr068Ledger.LEVELS, List.copyOf(perLevel.keySet()));
         perLevel.forEach((level, o) -> assertEquals("U:" + FileCorpusRecorder.LOOKUP_MUTATED, o.cell(), level.toString()));
         var rows = ledger.instantiationLines();
         assertEquals(2, rows.size(), rows.toString());

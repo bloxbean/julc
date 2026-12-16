@@ -1,0 +1,86 @@
+package probe.cost;
+
+import java.math.BigInteger;
+import java.util.Optional;
+import org.julclang.core.PlutusData;
+import org.julclang.core.types.JulcList;
+import org.julclang.ledger.Credential;
+import org.julclang.ledger.ScriptContext;
+import org.julclang.ledger.TxInfo;
+import org.julclang.ledger.TxOut;
+import org.julclang.stdlib.Builtins;
+import org.julclang.stdlib.annotation.Entrypoint;
+import org.julclang.stdlib.annotation.SpendingValidator;
+import org.julclang.stdlib.lib.ByteStringLib;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.lib.ValuesLib;
+
+/**
+ * ADR-079 V8's cost scenarios: a hot loop (each party against every output), a handler with a large record check beside
+ * one that loops, and a recursive check beside a handler that checks nothing of its own.
+ */
+@SpendingValidator
+public class CostGate {
+
+    public record Party(byte[] key, BigInteger share) {}
+
+    public record Terms(byte[] owner, BigInteger minimum, BigInteger deadline, byte[] tag,
+                        BigInteger a, BigInteger b, BigInteger c, BigInteger d) {}
+
+    public sealed interface Tree permits Leaf, Node {}
+    public record Leaf(BigInteger value) implements Tree {}
+    public record Node(Tree left, Tree right) implements Tree {}
+
+    public sealed interface Action permits Pay, Audit, Total, Nothing {}
+    public record Pay(JulcList<Party> parties) implements Action {}
+    public record Audit(Terms terms) implements Action {}
+    public record Total(Tree tree, BigInteger expected) implements Action {}
+    public record Nothing() implements Action {}
+
+    @Entrypoint
+    public static boolean spend(Terms datum, Action redeemer, ScriptContext ctx) {
+        TxInfo tx = ctx.txInfo();
+        return switch (redeemer) {
+            case Pay p -> paid(p.parties(), tx.outputs(), datum.minimum());
+            case Audit a -> audit(a.terms(), datum) && ContextsLib.signedBy(tx, datum.owner());
+            case Total t -> total(t.tree()).equals(t.expected()) && t.expected().compareTo(datum.minimum()) >= 0;
+            case Nothing n -> ContextsLib.signedBy(tx, datum.owner());
+        };
+    }
+
+    static boolean paid(JulcList<Party> parties, JulcList<TxOut> outputs, BigInteger minimum) {
+        boolean ok = true;
+        for (Party p : parties) {
+            BigInteger sum = BigInteger.ZERO;
+            for (TxOut o : outputs) {
+                if (paysKey(o, p.key())) {
+                    sum = sum.add(ValuesLib.lovelaceOf(o.value()));
+                }
+            }
+            if (sum.compareTo(p.share()) < 0 || sum.compareTo(minimum) < 0) {
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    static boolean audit(Terms t, Terms d) {
+        return ByteStringLib.equals(t.owner(), d.owner()) && t.minimum().equals(d.minimum())
+                && t.deadline().equals(d.deadline()) && ByteStringLib.equals(t.tag(), d.tag())
+                && t.a().add(t.b()).equals(d.a().add(d.b())) && t.c().multiply(t.d()).equals(d.c().multiply(d.d()));
+    }
+
+    static BigInteger total(Tree t) {
+        return switch (t) {
+            case Leaf l -> l.value();
+            case Node n -> total(n.left()).add(total(n.right()));
+        };
+    }
+
+    static boolean paysKey(TxOut o, byte[] pkh) {
+        return switch (o.address().credential()) {
+            case Credential.PubKeyCredential pk -> ByteStringLib.equals((byte[]) (Object) pk.hash(), pkh);
+            case Credential.ScriptCredential sc -> false;
+        };
+    }
+}

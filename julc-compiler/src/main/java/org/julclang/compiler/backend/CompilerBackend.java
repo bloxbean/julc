@@ -62,7 +62,7 @@ public final class CompilerBackend {
             result = fn.returnType();
         }
         var term = program.term();
-        var wrapper = new ValidatorWrapper(program.namedTypes());
+        var wrapper = new ValidatorWrapper(program.namedTypes(), context.boundaryForms());
         switch (program.entrypoint().purpose()) {
             case FUNCTION -> {}
             case SPEND -> {
@@ -83,6 +83,6 @@ public final class CompilerBackend {
                 term = wrapper.wrapMintingPolicy(term, params.get(0));
             }
         }
-        return PirBackend.lower(term, context, null, true);
+        return BoundaryFork.lower(term, context);
     }
 }

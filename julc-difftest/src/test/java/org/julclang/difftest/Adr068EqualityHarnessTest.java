@@ -146,7 +146,7 @@ class Adr068EqualityHarnessTest {
     void aComparisonJavaKeepsDistinctIsRefused(Refused row) {
         var report = run(row.members(), row.args());
         assertEquals(row.jvm(), assertInstanceOf(Observation.Value.class, report.jvm(), report::describe).data(), report::describe);
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
         report.results().forEach((config, result) -> {
             assertEquals(Verdict.Kind.REJECTED, result.verdict().kind(), report::describe);
             assertTrue(result.uplc().toString().contains(row.code()), () -> row.code() + " expected: " + report.describe());
@@ -205,7 +205,7 @@ class Adr068EqualityHarnessTest {
     void aComparisonOfOneTypeEvaluates(Kept row) {
         var report = run(row.members(), row.args());
         assertEquals(row.jvm(), assertInstanceOf(Observation.Value.class, report.jvm(), report::describe).data(), report::describe);
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
         report.results().forEach((config, result) -> {
             assertEquals(Verdict.Kind.AGREE, result.verdict().kind(), report::describe);
             assertInstanceOf(Observation.Value.class, result.uplc(), report::describe);

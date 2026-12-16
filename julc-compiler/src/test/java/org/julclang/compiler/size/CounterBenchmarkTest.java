@@ -143,7 +143,7 @@ class CounterBenchmarkTest {
         }
     }
 
-    private static final List<Scenario> SCENARIOS = List.of(
+    static final List<Scenario> SCENARIOS = List.of(
             new Scenario("mint Create", true, s -> create(s, s.naming(), true, 1)),
             new Scenario("mint Burn", true, CounterBenchmarkTest::burn),
             new Scenario("spend Increment by 5", true, s -> increment(s, 5, 8)),
@@ -163,7 +163,7 @@ class CounterBenchmarkTest {
     private static Script julcO16Off;
     private static Script julcO17Off;
     private static Script julcOff;
-    private static Script aiken;
+    static Script aiken;
     private static List<Script> julcVariants;
     private static int aikenCborSize;
     /** Each scenario's run on each script, by scenario name, then script label. */
@@ -418,7 +418,7 @@ class CounterBenchmarkTest {
 
     // --- Scripts ---
 
-    private static Script julc(String label, String source, CompilerOptions options) {
+    static Script julc(String label, String source, CompilerOptions options) {
         CompileResult result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source);
         assertFalse(result.hasErrors(), label + ": " + result.diagnostics());
         var program = result.program();
@@ -540,7 +540,7 @@ class CounterBenchmarkTest {
         return matcher.group(1);
     }
 
-    private static String resource(String path) throws IOException {
+    static String resource(String path) throws IOException {
         try (InputStream input = CounterBenchmarkTest.class.getResourceAsStream(path)) {
             assertNotNull(input, path);
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);

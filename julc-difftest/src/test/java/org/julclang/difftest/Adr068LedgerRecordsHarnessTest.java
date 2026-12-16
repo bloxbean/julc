@@ -158,7 +158,7 @@ class Adr068LedgerRecordsHarnessTest {
             var report = RUNNER.run(new DiffCase("ledger", program(sample(type, choice)), "Case", "m", List.of(new PlutusData.IntData(BigInteger.ZERO)),
                     TagTable.EMPTY, null));
             assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
-            assertEquals(4, report.results().size());
+            assertEquals(DiffConfig.allLevels().size(), report.results().size());
         })));
     }
 

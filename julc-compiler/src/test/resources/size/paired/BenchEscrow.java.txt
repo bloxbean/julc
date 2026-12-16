@@ -1,0 +1,32 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchEscrow {
+    @Param static byte[] buyer;
+    @Param static byte[] seller;
+    @Param static BigInteger deadline;
+    public sealed interface Action permits Release, Refund {}
+    public record Release() implements Action {}
+    public record Refund() implements Action {}
+
+    @Entrypoint
+    public static boolean validate(Action r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        boolean ready = switch(tx.validRange().from().boundType()) {
+            case IntervalBoundType.Finite f -> f.time().compareTo(deadline) >= 0;
+            default -> false;
+        };
+        boolean x = ContextsLib.signedBy(tx, buyer);
+        boolean y = ContextsLib.signedBy(tx, seller);
+        return switch(r) {
+            case Release release -> x && y;
+            case Refund refund -> ready && x;
+        };
+    }
+}

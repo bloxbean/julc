@@ -1,0 +1,19 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@VotingValidator
+public class BenchVoting {
+    @Param static byte[] owner;
+
+    @Entrypoint
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var v = (ScriptInfo.VotingScript)ctx.scriptInfo();
+        return v.voter() instanceof Voter.DRepVoter && ContextsLib.signedBy(tx, owner);
+    }
+}

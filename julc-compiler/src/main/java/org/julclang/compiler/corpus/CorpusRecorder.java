@@ -61,7 +61,7 @@ public interface CorpusRecorder {
             return new Options(context.target().profileId(),
                     profile == null ? null : profile.profileId() + " " + profile.parameterHash(),
                     context.isSourceMapEnabled(), List.copyOf(context.disabledOptimizationRules()),
-                    context.optimizationLevel());
+                    context.requestedOptimizationLevel());
         }
 
         /** The options as they are now (for the cases the ledger builds; a compilation records its context). */

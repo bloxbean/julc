@@ -62,6 +62,10 @@ class BuildCommandTest {
         assertEquals(expected, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-costed", "--cost-profile", "latest"));
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "pv11-compact-preview1"));
+        assertEquals(1, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "pv11-compact"));
     }
 
     @Test
@@ -262,6 +266,18 @@ class BuildCommandTest {
         assertFalse(Files.exists(plutusDir.resolve("AlwaysSucceeds.uplc")));
         assertFalse(Files.exists(plutusDir.resolve("AlwaysSucceeds.compiledCode.hex")));
         assertFalse(Files.exists(plutusDir.resolve("AlwaysSucceeds.script-hash")));
+    }
+
+    /** The .uplc file parses back to the script: its names are printable, though the compiler's own begin with '#'. */
+    @Test
+    void theUplcFileParsesBackToTheScript(@TempDir Path tempDir) throws Exception {
+        Path project = tempDir.resolve("parse-back");
+        ProjectScaffolder.scaffold(project, "parse-back");
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(project.toString()));
+        Path plutusDir = ProjectLayout.plutusDir(project);
+        var parsed = org.julclang.core.text.UplcParser.parseProgram(Files.readString(plutusDir.resolve("AlwaysSucceeds.uplc")));
+        assertEquals(Files.readString(plutusDir.resolve("AlwaysSucceeds.script-hash")).strip(),
+                org.julclang.clientlib.JulcScriptAdapter.scriptHash(parsed));
     }
 
     @Test

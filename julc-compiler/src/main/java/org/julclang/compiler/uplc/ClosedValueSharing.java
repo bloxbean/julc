@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -59,6 +60,11 @@ final class ClosedValueSharing {
 
     /** {@code term} with each repeated shareable value bound once around it; {@code term} itself if none pays. */
     static Term share(Term term) {
+        return share(term, _ -> { });
+    }
+
+    /** {@link #share(Term)}, telling {@code selected} the values it shared, by their binders' names, if it kept any. */
+    static Term share(Term term, java.util.function.Consumer<List<String>> selected) {
         var uses = new LinkedHashMap<Term, List<Integer>>();
         // A root binder would capture a free variable of an open term, so only a closed term is shared.
         if (!census(term, uses)) return term;
@@ -91,7 +97,45 @@ final class ClosedValueSharing {
         }
         // The estimate counts term bits but not the padding FLAT puts before a byte payload, so keep the result only
         // where its encoding is really smaller.
-        return encodedSize(body) < encodedSize(term) ? body : term;
+        if (encodedSize(body) >= encodedSize(term)) return term;
+        selected.accept(List.copyOf(names));
+        return body;
+    }
+
+    /**
+     * ADR-079 I5, for I6's fork: {@code term} with exactly the values {@code given} names shared that occur in it, each
+     * whatever its count, and no other; {@code present} is told which of them its census found, and {@code selected}
+     * which it shared, the same. The values and binders are {@link #share}'s, in its
+     * order, so a value shared in both programs is bound alike. An open term shares nothing.
+     */
+    static Term shareGiven(Term term, List<String> given, java.util.function.Consumer<List<String>> present,
+                           java.util.function.Consumer<List<String>> selected) {
+        var uses = new LinkedHashMap<Term, List<Integer>>();
+        // An open term is not shared, and present is not told: the fork then has no evidence and keeps the first.
+        if (!census(term, uses)) return term;
+        var chosen = new ArrayList<Candidate>();
+        for (var entry : uses.entrySet()) {
+            var candidate = candidate(entry.getKey());
+            if (candidate != null && given.contains(candidate.name()) && !entry.getValue().isEmpty()) chosen.add(candidate);
+        }
+        chosen.sort(Comparator.comparingInt(Candidate::order));
+        present.accept(chosen.stream().map(Candidate::name).toList());
+        if (chosen.isEmpty()) {
+            selected.accept(List.of());
+            return term;
+        }
+        var slotOf = new LinkedHashMap<Term, Integer>();
+        var names = new ArrayList<String>();
+        for (int i = 0; i < chosen.size(); i++) {
+            slotOf.put(chosen.get(i).value(), i);
+            names.add(chosen.get(i).name());
+        }
+        Term body = replace(term, 0, slotOf, names).run();
+        for (int i = chosen.size() - 1; i >= 0; i--) {
+            body = Term.apply(Term.lam(chosen.get(i).name(), body), chosen.get(i).value());
+        }
+        selected.accept(List.copyOf(names));
+        return body;
     }
 
     private static int encodedSize(Term term) {
@@ -200,7 +244,7 @@ final class ClosedValueSharing {
         var signature = BuiltinSemantics.find(fun);
         if (signature == null || signature.typeArity() != forces) return null;
         int bits = forces * TERM_TAG_BITS + TERM_TAG_BITS + BUILTIN_TAG_BITS;
-        return new Candidate(value, bits, "#" + fun.name().substring(0, 1).toLowerCase() + fun.name().substring(1),
+        return new Candidate(value, bits, "#" + fun.name().substring(0, 1).toLowerCase(Locale.ROOT) + fun.name().substring(1),
                 1 + fun.ordinal() * 4 + forces);
     }
 

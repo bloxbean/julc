@@ -1,0 +1,30 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.Builtins;
+import org.julclang.stdlib.lib.ValuesLib;
+import java.math.BigInteger;
+
+// Benchmark port for the pinned Aiken implementation. Do not deploy.
+@MintingValidator
+public class PortIssuanceCborHexMint {
+    @Param static TxOutRef seed;
+
+    @Entrypoint
+    public static boolean validate(PlutusData redeemer, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var ms = (ScriptInfo.MintingScript)ctx.scriptInfo();
+        PolicyId own = ms.policyId();
+        boolean consumed = tx.inputs().any(i -> Builtins.equalsData(i.outRef(), seed));
+        BigInteger count = BigInteger.ZERO;
+        boolean found = false;
+        for (var token : ValuesLib.flattenTyped(tx.mint())) {
+            if (Builtins.equalsByteString(token.policyId(), own.hash())) {
+                count = count.add(BigInteger.ONE);
+                found = Builtins.equalsByteString(token.tokenName(), "IssuanceCborHex".getBytes())
+                    && token.amount().equals(BigInteger.ONE);
+            }
+        }
+        return consumed && count.equals(BigInteger.ONE) && found;
+    }
+}

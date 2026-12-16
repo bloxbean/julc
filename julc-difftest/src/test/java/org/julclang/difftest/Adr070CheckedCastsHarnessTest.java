@@ -93,7 +93,7 @@ class Adr070CheckedCastsHarnessTest {
     void aDowncastAgrees(String shape, String members) {
         for (var s : EVERY_S) {
             var report = run(members, s);
-            assertEquals(4, report.results().size());
+            assertEquals(DiffConfig.allLevels().size(), report.results().size());
             assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
         }
     }

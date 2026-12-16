@@ -1,0 +1,28 @@
+// ADR-079's shadow campaign: every program that any module's tests evaluate is rewritten by the script-size rules and
+// evaluated again on the same arguments (CompactShadow).
+//   ./gradlew -I adr/evidence/079/shadow.init.gradle -Padr079.shadow=<absolute dir> test --continue --rerun-tasks
+// Afterwards <dir>/counts.tsv has a row for each test JVM, and no differences-*.txt may exist.
+allprojects {
+    afterEvaluate { project ->
+        def dir = project.providers.gradleProperty('adr079.shadow')
+        if (!dir.present) return
+        project.tasks.withType(Test).configureEach { task ->
+            def compiler = project.rootProject.findProject(':julc-compiler')
+            if (compiler == null || !(project.name in ['julc-compiler', 'julc-stdlib', 'julc-testkit', 'julc-testkit-jqwik', 'julc-difftest',
+                    'julc-examples', 'julc-decompiler', 'julc-cli', 'julc-annotation-processor', 'julc-cardano-client-lib', 'julc-benchmark',
+                    'julc-verification', 'julc-blueprint', 'julc-playground', 'julc-plugin-test'])) return
+            task.dependsOn ':julc-compiler:testClasses', ':julc-vm-java:jar'
+            task.classpath += compiler.sourceSets.test.output
+            // The classes of the Java VM, for CompactShadow, and not its service file: it must not become the VM of a test that
+            // has another one.
+            def vm = project.rootProject.project(':julc-vm-java').sourceSets.main
+            task.classpath += vm.output.classesDirs + (vm.runtimeClasspath - vm.output)
+            task.systemProperty 'julc.corpus.record', dir.get()
+            task.systemProperty 'julc.corpus.record.evaluations', 'org.julclang.compiler.uplc.compact.CompactShadow'
+            // Thousands of programs of 64 KB and more, at every level; CompactShadow would leave them all out.
+            task.filter.excludeTestsMatching '*BuiltinOperandLimits*'
+            task.filter.failOnNoMatchingTests = false
+            task.outputs.upToDateWhen { false }
+        }
+    }
+}

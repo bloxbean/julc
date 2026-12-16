@@ -1,0 +1,24 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchVesting {
+    @Param static byte[] owner;
+    @Param static byte[] beneficiary;
+    @Param static BigInteger deadline;
+
+    @Entrypoint
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        boolean ready = switch(tx.validRange().from().boundType()) {
+            case IntervalBoundType.Finite f -> f.time().compareTo(deadline) >= 0;
+            default -> false;
+        };
+        return ContextsLib.signedBy(tx, owner) || (ready && ContextsLib.signedBy(tx, beneficiary));
+    }
+}

@@ -45,7 +45,7 @@ class Adr068SavedCasesOnJavacTest {
         return cases.stream().map(saved -> DynamicTest.dynamicTest(name(saved), () -> {
             var report = RUNNER.run(saved.diffCase());
             assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
-            assertEquals(4, report.results().size());
+            assertEquals(DiffConfig.allLevels().size(), report.results().size());
         }));
     }
 

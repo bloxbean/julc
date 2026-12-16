@@ -282,7 +282,7 @@ class LoopBreakContinuationTest {
         for (var fixture : Map.of("disjoint", disjoint, "after", after).entrySet()) {
             String source = source(new String[]{"", fixture.getValue()}).replace(
                     "import org.julclang.core.types.JulcList;", "import org.julclang.core.types.JulcList;\nimport org.julclang.core.types.JulcArray;");
-            for (var level : OptimizationLevel.values()) {
+            for (var level : HistoricalLevels.LEVELS) {
                 var bytes = UplcFlatEncoder.encodeProgram(new JulcCompiler(StdlibRegistry.defaultRegistry(),
                         new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m").program());
                 var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 16);

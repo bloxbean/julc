@@ -45,7 +45,7 @@ class Adr068NarrowingHarnessTest {
     /** The javac frontend agrees with the JVM at every level, whatever the reference's erasure does. */
     private static void assertJavacAgrees(String members, PlutusData... args) {
         var report = run(LIBRARY, members, List.of(args));
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
         report.results().forEach((config, result) -> assertEquals(Verdict.Kind.AGREE, result.verdict().kind(), report::describe));
     }
 

@@ -6,6 +6,7 @@ import org.julclang.core.Constant.ValueConst.ValueEntry;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,6 +124,21 @@ class NativeValueSemanticsTest {
         assertEquals("ScaleValue: quantity out of Int128 range: " + MAX.multiply(BigInteger.TWO),
                 assertThrows(NativeValueSemantics.EvaluationFailure.class,
                         () -> NativeValueSemantics.scaleValue(BigInteger.TWO, single(A, A, MAX))).getMessage());
+    }
+
+    @Test
+    void valueDataTakesAtMostFortyThousandTokensOverAllPolicies() {
+        var tokens = new ArrayList<TokenEntry>();
+        for (int i = 0; i < 20_000; i++) {
+            tokens.add(new TokenEntry(new byte[]{(byte) (i >> 8), (byte) i}, BigInteger.ONE));
+        }
+        var most = new ValueConst(List.of(new ValueEntry(A, tokens),
+                new ValueEntry(B, tokens)));
+        assertEquals(most, NativeValueSemantics.unValueData(NativeValueSemantics.valueData(most)));
+        var more = NativeValueSemantics.insertCoin(B, new byte[]{(byte) 0xff, 0, 0}, BigInteger.ONE, most);
+        assertEquals("ValueData: maximum input size (40000) exceeded",
+                assertThrows(NativeValueSemantics.EvaluationFailure.class,
+                        () -> NativeValueSemantics.valueData(more)).getMessage());
     }
 
     @Test

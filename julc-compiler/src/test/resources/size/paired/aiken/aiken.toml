@@ -1,0 +1,9 @@
+name = "bench/paired"
+version = "0.0.1"
+compiler = "v1.1.23"
+plutus = "v3"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v3.1.0"
+source = "github"

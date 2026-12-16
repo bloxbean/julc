@@ -1,5 +1,6 @@
 package org.julclang.tools.uplc;
 
+import org.julclang.decompiler.input.UnsupportedScriptException;
 import org.julclang.core.Constant;
 import org.julclang.tools.uplc.EvaluationPreparation.Prepared;
 import org.julclang.tools.model.VmModels.Target;
@@ -98,7 +99,8 @@ public final class UplcToolsService {
             var decoded = ScriptDecoder.decode(req.script());
             var result = JulcDecompiler.decompile(decoded.program(), DecompileOptions.defaults());
             return ServiceResult.ok(new DecompileResponse(true, null, result.javaSource(), result.stats().summary()));
-        } catch (IllegalArgumentException | UplcParseException e) {
+        } catch (IllegalArgumentException | UplcParseException | UnsupportedScriptException e) {
+            // A script the decompiler declines says why, and that its disassembly is available.
             return ServiceResult.ok(new DecompileResponse(false, e.getMessage(), null, null));
         } catch (StackOverflowError e) {
             return ServiceResult.ok(new DecompileResponse(false,

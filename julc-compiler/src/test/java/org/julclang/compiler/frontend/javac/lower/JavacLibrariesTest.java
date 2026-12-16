@@ -2,6 +2,7 @@ package org.julclang.compiler.frontend.javac.lower;
 
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.core.Constant;
@@ -153,7 +154,7 @@ class JavacLibrariesTest {
                     }
                 }
                 """;
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             FrozenReference.assertSameBytes("the stdlib from the class path|method|" + level,
                     new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)).compileMethod(method, "f").program());
         }
@@ -455,7 +456,7 @@ class JavacLibrariesTest {
     @Test
     void aLibraryRootIsALibraryOnlyWhereTheReferenceResolvesIt() {
         var source = stdlibSource("ByteStringLib");
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             var javac = new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)
                     ).compileMethod(source, "length");
             FrozenReference.assertSameBytes("a library root|" + level, javac.program());
@@ -504,7 +505,7 @@ class JavacLibrariesTest {
                 + "public static BigInteger f(BigInteger x) { return x.add(K).add(O.z(x)); }\n");
         var o = library("O", "public static BigInteger f(BigInteger y) { return y.add(BigInteger.TEN); }\n"
                 + "public static BigInteger z(BigInteger y) { return y; }\n");
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             FrozenReference.assertSameBytes("a root's field calls a library|" + level, new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level))
                     .compileMethod(r, "f", List.of(r, o)).program());
         }
