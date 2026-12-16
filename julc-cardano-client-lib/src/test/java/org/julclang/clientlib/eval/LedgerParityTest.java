@@ -32,6 +32,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -333,6 +334,33 @@ class LedgerParityTest {
 
         TxInfo absent = converter(tx(3, INPUTS + NO_OUTPUTS + FEE, NO_WITNESSES), 10).buildTxInfo();
         assertInstanceOf(IntervalBoundType.NegInf.class, absent.validRange().from().boundType());
+    }
+
+    @Test
+    void pv12ConvertsUnsignedMaxSlotWithoutTruncatingMilliseconds() throws Exception {
+        var bytes = tx(4, INPUTS + NO_OUTPUTS + FEE + "031bffffffffffffffff", NO_WITNESSES);
+        var slots = new SlotConfig(5, 77, 1000);
+        var info = new CclTxConverter(Transaction.deserialize(bytes, Era.Dijkstra), bytes,
+                Set.of(inputUtxo(null)), null, slots, 12).buildTxInfo();
+        assertEquals(new IntervalBoundType.Finite(new BigInteger("18446744073709551610077")),
+                info.validRange().to().boundType());
+    }
+
+    @Test
+    void pv12ChecksOverlapOnlyWhenTranslatingV3OrV4() {
+        String hash = "ab".repeat(28);
+        var bytes = tx(5, INPUTS + NO_OUTPUTS + FEE + "09a1581c" + hash + "a14001" + "12" + INPUTS.substring(2),
+                "a105a18201008207820000");
+        var inputs = Set.of(inputUtxo(null));
+        assertEquals(1, JulcTransactionEvaluator.dijkstraArguments(bytes, inputs, null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V2)).size());
+        for (var language : List.of(PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> JulcTransactionEvaluator.dijkstraArguments(bytes, inputs, null, Map.of(hash, language)));
+            var translation = assertInstanceOf(BadTranslationException.class, error.getCause());
+            assertEquals(BadTranslationException.ContextError.ReferenceInputsNotDisjointFromInputs,
+                    translation.contextError());
+        }
     }
 
     // --- 10. V3 must return (); a V1/V2 spend needs a datum ---

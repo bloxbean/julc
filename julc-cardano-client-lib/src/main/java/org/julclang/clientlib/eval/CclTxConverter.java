@@ -406,7 +406,12 @@ final class CclTxConverter {
     }
 
     private BigInteger toTime(BigInteger slot) {
-        return slotConfig != null ? BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact())) : slot;
+        if (slotConfig == null) return slot;
+        if (protocolMajorVersion < 12) return BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact()));
+        // SlotNo spans Word64 and POSIXTime is an unbounded integer.
+        return slot.subtract(BigInteger.valueOf(slotConfig.zeroSlot()))
+                .multiply(BigInteger.valueOf(slotConfig.slotLengthMs()))
+                .add(BigInteger.valueOf(slotConfig.zeroSlotPosixMs()));
     }
 
     private JulcList<PubKeyHash> convertSignatories(List<byte[]> requiredSigners) {
