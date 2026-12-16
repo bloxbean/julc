@@ -1,0 +1,39 @@
+CX2 today   let v=unBData d in equalsByteString v v: FAILURE EqualsByteString: ByteString overflow
+CX2 D3 r1   let _=unBData d in True: SUCCESS Const[value=BoolConst[value=true]]
+CX2 control 65536 bytes: SUCCESS Const[value=BoolConst[value=true]]
+CX2b today  let v=unIData 2^262143 in equalsInteger v v: SUCCESS Const[value=BoolConst[value=true]]
+CX2b D3 r1  let _=unIData 2^262143 in True: SUCCESS Const[value=BoolConst[value=true]]
+CX3 today   unpack(pack s): decodeUtf8(unBData(bData(encodeUtf8 s)))=length: FAILURE DecodeUtf8: ByteString overflow
+CX3 raw     s: SUCCESS Const[value=IntegerConst[value=80000]]
+CX4 runtime lessThanInteger 2^262143 0: FAILURE LessThanInteger: Integer out of bounds
+CX4 program, compact r2: FAILURE LessThanInteger: Integer out of bounds
+CX4 existing constantFold gives: Const[value=BoolConst[value=false]]
+CX8 constrData -1 []: FAILURE ConstrData: integer does not fit in Word64
+CX8 constrData 2^64 []: FAILURE ConstrData: integer does not fit in Word64
+CX8 constrData 2^63 []: SUCCESS Const[value=DataConst[value=ConstrData[tag=9223372036854775808, fields
+CX11 today  : FAILURE Cannot force builtin HeadList — no forces remaining
+CX11 prototype D7: FAILURE Cannot force builtin HeadList — no forces remaining
+CX10/FB3 case (case True 0 2) [A,B]: FAILURE Case: tag 2 out of range for 2 branches
+FB1 mkCons of a raw list: FAILURE MkCons: element type Apply[f=ProtoList[], arg=Data[]] does not match list element type Data[]
+FB1 constr of a raw list: SUCCESS Constr[tag=0, fields=[Const[value=ListConst[elemType=Data[], values=[D
+CX3b mapData of an empty list(pair(int,int)): FAILURE MapData: list element is not a pair
+CX9 let x=error in constr[0,0,0,x]: ExBudget{cpu=32100, mem=300}  inlined: ExBudget{cpu=64100, mem=500}
+# round 2, and r1's defects on r1's prototype
+CX33 unoptimized: FAILURE SliceByteString: integer does not fit in signed 64-bit Int: 18446744073709551616 [] [31 B]
+CX33 existing optimizer: SUCCESS Const[value=UnitConst[]] ExBudget{cpu=16100, mem=200} [5 B]
+CX30 unoptimized: FAILURE Case: tag 4294967296 out of range for 2 branches [] [12 B]
+CX30 rules: FAILURE Case: tag 4294967296 out of range for 2 branches [] [12 B]
+CX31 unoptimized: FAILURE Error term encountered [] [120 B]
+CX31 rules: FAILURE Error term encountered [] [120 B]
+CX27 input: SUCCESS Constr[tag=0, fields=[Delay[term=Apply[function=Fo ExBudget{cpu=317995, mem=1232} [37 B]
+CX27 rules: SUCCESS Constr[tag=0, fields=[Delay[term=Const[value=Integ ExBudget{cpu=365995, mem=1532} [28 B]
+FB14 traces: [m] rules: [m]
+CX32 bad list under delay, rules: SUCCESS Delay[term=Apply[function=Apply[function=Builtin[f ExBudget{cpu=16100, mem=200} [12 B]
+CX4 unoptimized: FAILURE LessThanInteger: Integer out of bounds [] [37467 B]
+CX4 r1 (rules, then the existing optimizer): SUCCESS Const[value=UnitConst[]] ExBudget{cpu=48100, mem=400} [8 B]
+CX4 rules of this ADR: FAILURE LessThanInteger: Integer out of bounds [] [37462 B]
+CX11 unoptimized: FAILURE Cannot force builtin HeadList — no forces remaining [] [30 B]
+CX11 r1: SUCCESS Constr[tag=0, fields=[Const[value=DataConst[value= ExBudget{cpu=482855, mem=2196} [27 B]
+CX11 rules of this ADR: FAILURE Cannot force builtin HeadList — no forces remaining [] [30 B]
+AddInteger limit: FAILURE AddInteger: Integer out of bounds [] [37459 B]
+EqualsInteger no limit: SUCCESS Const[value=BoolConst[value=true]] ExBudget{cpu=2417443, mem=601} [74908 B]

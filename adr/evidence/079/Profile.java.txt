@@ -1,0 +1,54 @@
+package org.julclang.compiler.uplc;
+import org.julclang.core.*; import org.julclang.core.flat.*;
+import java.nio.file.*; import java.util.*; import java.util.regex.*; import java.util.stream.*;
+/** Byte attribution over the safe corpus. args: outDir */
+public class Profile {
+  static final Map<String,Double> K = new TreeMap<>(), KN = new TreeMap<>();
+  static void add(String k, double b) { K.merge(k, b, Double::sum); KN.merge(k, 1.0, Double::sum); }
+  static int bits(Term t) { // whole subtree bits, by encoding
+    var w = new FlatWriter(); new UplcFlatEncoder(w).writeTerm(t); return w.toByteArray().length * 8; }
+  static double own(Term t) { return switch (t) { case Term.Var v -> 4 + 8 * Math.max(1, (32 - Integer.numberOfLeadingZeros(v.name().index()) + 6) / 7); case Term.Builtin b -> 11; case Term.Error e -> 4;
+    case Term.Const c -> bits(c) ; case Term.Constr c -> 4 + 8 + c.fields().size() + 1; case Term.Case c -> 4 + c.branches().size() + 1; default -> 4; }; }
+  static double sub(Term t) { double s = own(t); for (Term c : kids(t)) s += sub(c); return s; }
+  static List<Term> kids(Term t) { return switch (t) { case Term.Lam l -> List.of(l.body()); case Term.Apply a -> List.of(a.function(), a.argument()); case Term.Force f -> List.of(f.term()); case Term.Delay d -> List.of(d.term());
+    case Term.Constr c -> c.fields(); case Term.Case c -> { var l = new ArrayList<Term>(); l.add(c.scrutinee()); l.addAll(c.branches()); yield l; } default -> List.of(); }; }
+  public static void main(String[] a) throws Exception {
+    double total = 0; Path out = Path.of(a[0]);
+    try (var fs = Files.list(out.resolve("safe"))) { for (Path f : fs.sorted().toList()) {
+      Term t = UplcFlatDecoder.decodeProgram(Files.readAllBytes(f)).term();
+      String txt = Files.readString(out.resolve(f.getFileName().toString().replace(".flat", ".safe.uplc")));
+      var names = new ArrayDeque<String>(); Matcher m = Pattern.compile("\\(lam (\\S+) ").matcher(txt); while (m.find()) names.add(m.group(1));
+      total += sub(t); walk(t, names); cat(named.pop(), "other", 0); cats(t);
+    } }
+    System.out.printf("TOTAL %.0f bytes%n", total / 8);
+    final double T = total; K.entrySet().stream().sorted((x, y) -> Double.compare(y.getValue(), x.getValue())).forEach(e -> System.out.printf("%-60s %9.0f B %5.1f%%  n=%.0f%n", e.getKey(), e.getValue() / 8, 100 * e.getValue() / T, KN.get(e.getKey())));
+  }
+  static final ArrayDeque<Object> named = new ArrayDeque<>();
+  static final IdentityHashMap<Term.Lam, String> N = new IdentityHashMap<>();
+  static void walk(Term t, ArrayDeque<String> names) { var st = new ArrayDeque<Term>(); st.push(t); while (!st.isEmpty()) { Term x = st.pop(); if (x instanceof Term.Lam l) N.put(l, names.poll()); var k = kids(x); for (int i = k.size() - 1; i >= 0; i--) st.push(k.get(i)); } if (!names.isEmpty()) throw new IllegalStateException("names " + names.size()); named.push(t); }
+  static void cat(Object t, String c, int d) {}
+  static boolean isB(Term t, DefaultFun f) { while (t instanceof Term.Force x) t = x.term(); return t instanceof Term.Builtin b && b.fun() == f; }
+  static void cats(Term root) {
+    var st = new ArrayDeque<Term>(); st.push(root);
+    while (!st.isEmpty()) { Term x = st.pop();
+      String kind = x.getClass().getSimpleName(); add("node." + kind + (x instanceof Term.Const c ? "." + c.value().getClass().getSimpleName() : ""), own(x));
+      if (x instanceof Term.Apply ap && ap.function() instanceof Term.Lam l) { String n = N.get(l);
+        add("let (apply+lam overhead)", 8);
+        if (n.startsWith("#__julc-boundary-check")) add("group.boundary-check value", sub(ap.argument()));
+        else if (n.contains("shape-check")) add("group.shape-check value", sub(ap.argument()));
+        else if (n.startsWith("org_julclang_stdlib")) add("group.stdlib fn values", sub(ap.argument()));
+        else if (n.startsWith("org_julclang_state_api")) add("group.joust api fn values", sub(ap.argument()));
+        else if (n.startsWith("#loop__")) add("group.loop fns", sub(ap.argument()));
+        if (n.startsWith("#__pfield") && UplcOptimizer.countUses(1, l.body()) == 0) add("dead.pattern field let", 8 + sub(ap.argument()));
+        if (n.equals("#__t")) add("tuple.unpack let", 8 + sub(ap.argument()));
+        int u = UplcOptimizer.countUses(1, l.body());
+        if (u == 1) add("single-use let of " + (UplcOptimizer.isValue(ap.argument()) ? ap.argument().getClass().getSimpleName() : "non-value"), 20);
+        if (u == 0) add("unused let " + (ap.argument() instanceof Term.Error ? "error" : UplcOptimizer.isPure(ap.argument()) ? "pure" : "impure"), 8); }
+      if (x instanceof Term.Force f && UplcOptimizer.builtinSpine(f.term()) instanceof UplcOptimizer.BuiltinSpine s && s.fun() == DefaultFun.IfThenElse) add("force/delay ifThenElse (vs Case: ~39 bits each)", 39);
+      if (x instanceof Term.Case c && c.branches().size() == 2 && c.branches().get(0) instanceof Term.Const p && c.branches().get(1) instanceof Term.Const q && p.value() instanceof Constant.BoolConst pb && q.value() instanceof Constant.BoolConst qb) add("case b " + (pb.value() ? "T" : "F") + " " + (qb.value() ? "T" : "F"), own(c) + 22);
+      if (x instanceof Term.Case c && c.scrutinee() instanceof Term.Case) add("case-of-case", own(c));
+      if (x instanceof Term.Case c && c.scrutinee() instanceof Term.Const) add("case of known const", sub(c));
+      if (x instanceof Term.Apply ap && ap.function() instanceof Term.Builtin b) add("builtin." + b.fun(), 15);
+      if (x instanceof Term.Apply ap && ap.function() instanceof Term.Builtin b && b.fun() == DefaultFun.MkNilData) add("mkNilData () whole", sub(x));
+      var k = kids(x); for (int i = k.size() - 1; i >= 0; i--) st.push(k.get(i)); } }
+}

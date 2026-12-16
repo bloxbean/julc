@@ -1,0 +1,134 @@
+# aiken uplc shrink v1.1.23+8949565 on JuLC safe output: name, bytes before, bytes after or the failure
+cip113.BlacklistSpend.flat 115 FAIL shrinker.rs:1320:34 not yet implemented 
+cip113.ExampleTransferLogic.flat 195 FAIL shrinker.rs:1320:34 not yet implemented 
+cip113.ProgrammableLogicBase.flat 227 FAIL shrinker.rs:1320:34 not yet implemented 
+counter.PlainCounter.flat 2749 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.AuctionValidator.flat 591 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.BlsAggregateVaultValidator.flat 333 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.BlsVaultValidator.flat 287 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfAnonymousDataValidator.flat 1542 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfAtomicTxValidator.flat 311 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfAuctionValidator.flat 2211 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfBetValidator.flat 1800 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfCrowdfundValidator.flat 1587 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfEscrowValidator.flat 1488 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfFactoryValidator.flat 1739 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfHtlcValidator.flat 537 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfIdentityValidator.flat 1375 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfLotteryValidator.flat 2671 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfPaymentSplitterValidator.flat 681 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfPriceBetValidator.flat 1737 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfProductValidator.flat 988 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfProxyValidator.flat 2672 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfScriptLogicV1.flat 1379 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfScriptLogicV2.flat 1412 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfSimpleTransferValidator.flat 245 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfSimpleWalletValidator.flat 1027 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfStorageValidator.flat 1203 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfTokenTransferValidator.flat 1309 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfVaultValidator.flat 1277 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfVestingValidator.flat 459 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CfWalletFundsValidator.flat 1144 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.Cip68Nft.flat 1525 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.CollateralLoan.flat 1478 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.EscrowValidator.flat 1010 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.GuardedMinting.flat 118 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.LinkedListValidator.flat 3452 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.MpfRegistryValidator.flat 2856 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.MultiSigMinting.flat 499 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.MultiSigTreasury.flat 386 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.OneShotMintPolicy.flat 634 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.OutputCheckValidator.flat 809 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.SwapOrder.flat 1445 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.TokenDistributionValidator.flat 907 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.UVerifyFeePot.flat 1635 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.UVerifyProxy.flat 2316 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.UVerifyV1.flat 6681 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.VestingValidator.flat 770 FAIL shrinker.rs:1320:34 not yet implemented 
+jex.WhitelistTreasuryValidator.flat 749 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Armory.flat 10341 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Bank.flat 6427 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Bounds.flat 8195 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Branches.flat 4990 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Coins.flat 12435 FAIL Default Function not found - 99
+joust.Council.flat 8184 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Counter2.flat 4316 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.CounterV1.flat 4322 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.CounterV2.flat 5309 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Crowdfund.flat 6284 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Desk.flat 10655 FAIL Default Function not found - 99
+joust.Dex.flat 10992 FAIL Default Function not found - 99
+joust.Escrow.flat 4609 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Ferry.flat 7213 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Guarded.flat 5185 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Guardrail.flat 5701 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Guards.flat 3320 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Guild.flat 9493 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Inbox.flat 12342 FAIL Default Function not found - 99
+joust.Jar.flat 7457 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Keys.flat 11349 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Kiosk.flat 4927 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Ledger.flat 12053 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Locker.flat 12453 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0[ (lam i_0[ (lam i_0[
+joust.MapInbox.flat 12302 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0(lam i_0[ (lam i_0[ (
+joust.MapVotes.flat 11828 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Market.flat 11965 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0[ (lam i_0[ (lam i_0[
+joust.Members.flat 8655 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Mix.flat 13143 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Mixed.flat 12623 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Oracle.flat 4395 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.OwnedIntents.flat 11137 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Pledges.flat 6559 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Points.flat 9808 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Pool.flat 7794 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Pot.flat 7501 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0[ (lam i_0[ (lam i_0[
+joust.Ratio.flat 2617 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Registry.flat 12355 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.RelayV1.flat 9659 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.RelayV2.flat 8709 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Safes.flat 12570 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0[ (lam i_0[ (lam i_0[
+joust.Shelf.flat 10581 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Shop.flat 5987 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.StakedCounterV1.flat 10177 FAIL Default Function not found - 98
+joust.StakedCounterV2.flat 11425 FAIL Default Function not found - 98
+joust.StakedDesk.flat 12895 FAIL Default Function not found - 98
+joust.StakedQueue.flat 12569 FAIL Default Function not found - 98
+joust.StakedVault.flat 10868 FAIL Default Function not found - 98
+joust.Stall.flat 7817 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0(lam i_0[ (lam i_0[ (
+joust.Stash.flat 3048 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(lam │ i_0(lam i_0[ (lam i_0[ (lam i_0[ (
+joust.StashReader.flat 3277 FAIL Default Function not found - 98
+joust.StdBytes.flat 6202 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.StdMath.flat 6495 FAIL Default Function not found - 87
+joust.Steward.flat 12216 FAIL Default Function not found - 98
+joust.Studio.flat 7431 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.TallyV1.flat 6632 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.TallyV2.flat 6451 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Tipper.flat 10380 FAIL Default Function not found - 99
+joust.Tips.flat 9454 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(lam │ i_0[ (lam i_0[ (lam i_0[ (lam i_0[
+joust.Token.flat 9795 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Treasury.flat 7779 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Twin.flat 5006 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.TwinReader.flat 4666 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Vault.flat 4933 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Vectors.flat 6185 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Vouch.flat 5437 FAIL shrinker.rs:1320:34 not yet implemented 
+joust.Wards.flat 11627 FAIL Default Function not found - 99
+joustex.AnonymousDataJsc.flat 4305 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.AtomicTxJsc.flat 8438 FAIL Default Function not found - 99
+joustex.AuctionJsc.flat 9009 FAIL Error: × [ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam │ i_0[ (lam i_0(lam i_0[ (lam i_0[ (lam i_0[
+joustex.BetJsc.flat 5522 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.CrowdfundingJsc.flat 6256 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.FactoryJsc.flat 5375 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.HtlcJsc.flat 4550 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.IdentityJsc.flat 5375 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.LotteryJsc.flat 7986 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.PaymentSplitterJsc.flat 5265 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.PriceFeedJsc.flat 4369 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.SimpleTransferJsc.flat 4288 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.SimpleWalletJsc.flat 5909 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.StorageJsc.flat 2499 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.TokenTransferJsc.flat 7544 FAIL Default Function not found - 99
+joustex.TradeEscrowJsc.flat 6283 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.UpgradeableProxyJsc.flat 6095 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.VestingJsc.flat 4312 FAIL shrinker.rs:1320:34 not yet implemented 
+joustex.WithdrawalVaultJsc.flat 5668 FAIL shrinker.rs:1320:34 not yet implemented 

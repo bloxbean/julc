@@ -1,0 +1,4 @@
+# :julc-difftest:test with D5 to D9, corrected: 2,270 completed, 1 failed, 5 skipped
+Adr068SwitchCorpusOnJavacTest > everyProgramKeepsItsFrozenAnswer() FAILED
+2270 tests completed, 1 failed, 5 skipped
+> Task :julc-difftest:test FAILED

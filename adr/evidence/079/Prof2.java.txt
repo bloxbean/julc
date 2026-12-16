@@ -1,0 +1,18 @@
+package org.julclang.compiler.uplc;
+import org.julclang.core.*; import org.julclang.core.flat.*; import java.nio.file.*; import java.util.*;
+public class Prof2 { public static void main(String[] a) throws Exception { var th = new Thread(null, () -> { try { go(a); } catch (Exception e) { e.printStackTrace(); } }, "m", 1L << 30); th.start(); th.join(); }
+ static Map<String,Double> K = new TreeMap<>(); static Map<String,Integer> C = new TreeMap<>(); static void add(String k, double v){K.merge(k,v,Double::sum);C.merge(k,1,Integer::sum);}
+ static void go(String[] a) throws Exception { double T=0; try (var fs = Files.list(Path.of(a[0]))) { for (Path f : fs.filter(x->x.toString().endsWith(".flat")).sorted().toList()) { Term t = UplcFlatDecoder.decodeProgram(Files.readAllBytes(f)).term(); T += Files.size(f);
+   walk(t); openLam(t); } }
+   final double tt=T; K.entrySet().stream().sorted((x,y)->Double.compare(y.getValue(),x.getValue())).limit(40).forEach(e->System.out.printf("%-50s %9.0f B %5.1f%% n=%d%n", e.getKey(), e.getValue()/8, 100*e.getValue()/8/tt, C.get(e.getKey()))); System.out.println("total "+T); }
+ static double own(Term t){ return t instanceof Term.Const c ? cb(c) : Profile.own(t);} static double cb(Term.Const c){ return Proto.bits(c)-0; }
+ static double sub(Term t){ double s=own(t); for(Term c:Profile.kids(t)) s+=sub(c); return s; }
+ static void walk(Term t){ add("node."+t.getClass().getSimpleName()+(t instanceof Term.Const c? "."+c.value().getClass().getSimpleName():""), own(t)); if (t instanceof Term.Apply ap && ap.function() instanceof Term.Lam l) { int u=UplcOptimizer.countUses(1,l.body()); add("let "+(u==0?"unused":u==1?"single-use":"multi")+" "+(UplcOptimizer.isValue(ap.argument())?"value":"nonvalue"), 8+(u==1?12:0)); }
+   if (t instanceof Term.Force f && UplcOptimizer.builtinSpine(f.term()) instanceof UplcOptimizer.BuiltinSpine s && s.fun()==DefaultFun.IfThenElse) add("forced ifThenElse",39);
+   if (t instanceof Term.Var v && v.name().index()>127) add("var index>127", 8);
+   for(Term c:Profile.kids(t)) walk(c); }
+ // open-lambda duplicates: alpha-equal lambdas reading the very same binders
+ static void openLam(Term t){ var n = Proto.named(t); var m = new HashMap<String,int[]>(); lams(n, m); double s=0; int k=0; for (var e : m.entrySet()) if (e.getValue()[0]>1) { double save=(e.getValue()[0]-1)*e.getValue()[1]-8-12*e.getValue()[0]; if (save>0) { s+=save; k++; } } add("dup lambdas same binders (upper bound)", s); }
+ static String lams(Proto.N n, Map<String,int[]> m){ if(n.k=='l'){ var key=ck(n,new HashMap<>()); int b=Proto.ubits(n); m.computeIfAbsent(key,x->new int[]{0,b})[0]++; if (m.get(key)[0]>1) return null; } for (var c : n.c) lams(c,m); return null; }
+ static String ck(Proto.N n, Map<Integer,Integer> loc){ return switch(n.k){ case 'v'->loc.containsKey(n.id)?"L"+loc.get(n.id):"F"+n.id; case 'l'->{ loc.put(n.id,loc.size()); yield "(l"+ck(n.c[0],loc)+")";} default->{ var sb=new StringBuilder("("+n.k+n.id+n.v); for(var c:n.c) sb.append(ck(c,loc)); yield sb.append(")").toString(); } }; }
+}
