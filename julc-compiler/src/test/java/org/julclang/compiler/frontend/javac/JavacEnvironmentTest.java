@@ -27,7 +27,7 @@ class JavacEnvironmentTest {
         return entry.replace('\\', '/').contains("/julc-stdlib/");
     }
 
-    /** F510: no stale rejection or acceptance survives the bundled set going from 0 to 16 sources. */
+    /** F510: no stale rejection or acceptance survives adding the bundled sources. */
     @Test
     void resultsAreScopedToTheEnvironmentThatProducedThem() throws Exception {
         var withoutStdlib = classPath().stream().filter(e -> !isStdlib(e)).toList();
@@ -42,7 +42,8 @@ class JavacEnvironmentTest {
         var lines = output.lines().filter(l -> l.startsWith("bundled=")).toList();
         assertEquals(List.of(
                 "bundled=0 usesStdlib=rejected JULC0085 compiler.err.doesnt.exist inStdlibPackage=accepted",
-                "bundled=16 usesStdlib=accepted inStdlibPackage=rejected JULC0081"), lines, output);
+                "bundled=" + JavacFrontendTest.BUNDLED_SOURCE_COUNT
+                        + " usesStdlib=accepted inStdlibPackage=rejected JULC0081"), lines, output);
     }
 
     /** Boundary: julc-stdlib with an empty manifest is a broken build. */

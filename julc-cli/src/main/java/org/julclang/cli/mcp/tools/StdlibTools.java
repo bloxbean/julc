@@ -37,7 +37,7 @@ public final class StdlibTools {
                 .title("List JuLC stdlib libraries")
                 .description("List all on-chain stdlib libraries (ContextsLib, ListsLib, ValuesLib, " +
                         "MapLib, OutputLib, MathLib, IntervalLib, CryptoLib, ByteStringLib, " +
-                        "BitwiseLib, AddressLib, BlsLib, NativeValueLib) with method counts. " +
+                        "BitwiseLib, AddressLib, BlsLib, NativeValueLib, CompactLookupLib) with method counts. " +
                         "Use julc_stdlib_method for specific signatures, or read the bulk " +
                         "julc://stdlib.json resource. For Javadoc-bearing rich docs, fetch " +
                         "https://julc.dev/ai/catalog.json.")

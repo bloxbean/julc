@@ -27,7 +27,7 @@ public final class StdlibCatalog {
     /** Stdlib library class names — these live in {@code org.julclang.stdlib.lib}. */
     private static final List<String> LIB_CLASSES = List.of(
             "AddressLib", "BitwiseLib", "BlsLib", "ByteStringLib",
-            "ContextsLib", "CryptoLib", "IntervalLib", "ListsLib",
+            "CompactLookupLib", "ContextsLib", "CryptoLib", "IntervalLib", "ListsLib",
             "MapLib", "MathLib", "NativeValueLib", "OutputLib", "ValuesLib"
     );
 

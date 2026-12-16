@@ -380,7 +380,7 @@ export async function generateLlmsFiles({ outDir, logger, catalog }) {
     'no uninitialized variables, no `return` inside `while` loops, no reflection, no I/O.');
   indexLines.push('- Stdlib lives in `org.julclang.stdlib.lib.*` and is imported per library: ' +
     '`ContextsLib`, `ListsLib`, `ValuesLib`, `MapLib`, `OutputLib`, `MathLib`, `IntervalLib`, `CryptoLib`, ' +
-    '`ByteStringLib`, `BitwiseLib`, `AddressLib`, `BlsLib`, `NativeValueLib`.');
+    '`ByteStringLib`, `BitwiseLib`, `AddressLib`, `BlsLib`, `NativeValueLib`, `CompactLookupLib`.');
   indexLines.push('');
   indexLines.push('## Start here for AI agents');
   indexLines.push('');

@@ -1,0 +1,11 @@
+--- original.ak
++++ counter.ak
+@@ -56,7 +56,7 @@
+   mint(redeemer: MintAction, policy: PolicyId, tx: Transaction) {
+     when redeemer is {
+       Create { seed, caller } -> {
+-        let name = blake2b_256(cbor.serialise(seed))
++        let name = blake2b_256(builtin.append_bytearray(seed.transaction_id, builtin.integer_to_bytearray(True, 2, seed.output_index)))
+         expect [Pair(minted, 1)] = dict.to_pairs(assets.tokens(tx.mint, policy))
+         expect [out] = list.filter(tx.outputs, fn(o) { holds(o, policy, name) })
+         expect InlineDatum(d) = out.datum
