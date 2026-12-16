@@ -344,6 +344,7 @@ class LedgerParityTest {
                 Set.of(inputUtxo(null)), null, slots, 12).buildTxInfo();
         assertEquals(new IntervalBoundType.Finite(new BigInteger("18446744073709551610077")),
                 info.validRange().to().boundType());
+        assertFalse(info.validRange().to().isInclusive(), "PV12 TTL-only upper bound is open");
     }
 
     @Test
