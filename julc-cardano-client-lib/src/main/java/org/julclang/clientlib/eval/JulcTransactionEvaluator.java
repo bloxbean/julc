@@ -470,6 +470,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         if (language == PlutusLanguage.PLUTUS_V4) {
             args = List.of(context.argument(entry));
         } else if (language == PlutusLanguage.PLUTUS_V3) {
+            if (context != null) context.checkDisjointInputs();
             // V3: single ScriptContext argument
             ScriptInfo scriptInfo = buildScriptInfo(purpose, txInfo);
             ScriptContext scriptContext = new ScriptContext(txInfo, redeemerData, scriptInfo);

@@ -51,11 +51,6 @@ final class DijkstraContext {
         this.index = index;
         this.info = info;
         this.children = List.copyOf(children);
-        var spent = new HashSet<TxOutRef>();
-        for (var input : info.inputs()) spent.add(input.outRef());
-        for (var ref : info.referenceInputs()) {
-            if (spent.contains(ref.outRef())) throw new IllegalArgumentException("Non-disjoint reference input");
-        }
         guards = body.guards().orElse(List.of()).stream().map(DijkstraContext::credential).toList();
         if (new HashSet<>(guards).size() != guards.size()) throw new IllegalArgumentException("Duplicate guard");
         for (var guard : body.requiredTopLevelGuards()) {
@@ -72,6 +67,15 @@ final class DijkstraContext {
     private static Credential credential(RawCredential credential) {
         return credential.isScript() ? new Credential.ScriptCredential(ScriptHash.of(credential.hash()))
                 : new Credential.PubKeyCredential(PubKeyHash.of(credential.hash()));
+    }
+
+    void checkDisjointInputs() {
+        var spent = new HashSet<TxOutRef>();
+        for (var input : info.inputs()) spent.add(input.outRef());
+        for (var ref : info.referenceInputs()) {
+            if (spent.contains(ref.outRef())) throw new BadTranslationException(
+                    BadTranslationException.ContextError.ReferenceInputsNotDisjointFromInputs, ref.outRef().toString());
+        }
     }
 
     void checkLegacy() {
@@ -122,6 +126,7 @@ final class DijkstraContext {
     }
 
     PlutusData txInfo() {
+        checkDisjointInputs();
         var redeemers = new MapData(entries.values().stream().map(e -> new Pair(e.key(), e.data())).toList());
         return list(info.id().toPlutusData(), index.isPresent() ? constr(0, integer(index.getAsInt())) : constr(1),
                 encodeList(info.inputs(), DijkstraContext::input), encodeList(info.referenceInputs(), DijkstraContext::input),
