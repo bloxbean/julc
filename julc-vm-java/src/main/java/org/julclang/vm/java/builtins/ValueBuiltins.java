@@ -65,7 +65,11 @@ public final class ValueBuiltins {
     /** ValueData: arity=1 → (value); the canonical Map[B, Map[B, I]] encoding. */
     public static CekValue valueData(List<CekValue> args) {
         var value = asValueConst(args.get(0), "ValueData");
-        return mkData(NativeValueSemantics.valueData(value));
+        try {
+            return mkData(NativeValueSemantics.valueData(value));
+        } catch (NativeValueSemantics.EvaluationFailure failure) {
+            throw new BuiltinException(failure.getMessage());
+        }
     }
 
     /** UnValueData: arity=1 → (data); strict validation, nothing is normalised. */

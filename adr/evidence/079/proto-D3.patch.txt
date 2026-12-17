@@ -1,0 +1,125 @@
+--- a/StrictBoundaryGenerator.java
++++ b/StrictBoundaryGenerator.java
+@@ -50,4 +50,5 @@
+     /** A Bool term that validates {@code data} as {@code type} through the shared dispatcher. */
+     public PirTerm checkShared(PirTerm data, PirType type) {
++        G = false;
+         return applyCheck(register(type), data);
+     }
+@@ -55,4 +56,5 @@
+     /** {@code body} under the shared dispatcher, or {@code body} itself if nothing was checked. */
+     public PirTerm bindShared(PirTerm body) {
++        G = false;
+         return typeIds.isEmpty() ? body : withDispatcher(body);
+     }
+@@ -72,5 +74,5 @@
+     public PirTerm check(PirTerm data, PirType rootType) {
+         typeIds.clear();
+-        int rootId = register(rootType);
++        G = false; int rootId = register(rootType);
+         return withDispatcher(applyCheck(rootId, data));
+     }
+@@ -84,5 +86,5 @@
+         typeIds.clear();
+         PirType type = resolveNamed(rootType);
+-        int rootId = register(type);
++        int rootId = register(type); G = ON && plain();
+         PirTerm rootCheck = switch (type) {
+             case PirType.IntegerType _ ->
+@@ -115,5 +117,5 @@
+         }
+         typeIds.clear();
+-        register(recordType);
++        register(recordType); G = ON && plain();
+         var tag = builtin1(DefaultFun.FstPair, pair);
+         PirTerm fieldsValid = builtin1(DefaultFun.NullList, remainingFields);
+@@ -126,4 +128,16 @@
+ 
+     private PirTerm withDispatcher(PirTerm rootCheck) {
++        if (G) {
++            PirTerm body = rootCheck;
++            var order = childFirst();
++            for (int i = order.size() - 1; i >= 0; i--) {
++                PirType t = order.get(i); int id = typeIds.get(t);
++                var d = new PirTerm.Var("#__bd-" + id, DATA);
++                var lam = new PirTerm.Lam("#__bd-" + id, DATA, checkNode(t, id, d));
++                body = reaches(t, t, new java.util.HashSet<>()) ? new PirTerm.LetRec(List.of(new PirTerm.Binding("#__chk-" + id, lam)), body)
++                        : new PirTerm.Let("#__chk-" + id, lam, body);
++            }
++            return body;
++        }
+ 
+         var idVar = new PirTerm.Var("#__boundary-type", INTEGER);
+@@ -213,4 +227,5 @@
+         var empty = builtin1(DefaultFun.NullList, fields);
+         var validTag = or(equalsInteger(tag, 0), equalsInteger(tag, 1));
++        if (G) return new PirTerm.Let(pairName, builtin1(DefaultFun.UnConstrData, data), new PirTerm.IntegerCase(tag, List.of(empty, empty)));
+         return new PirTerm.Let(pairName, builtin1(DefaultFun.UnConstrData, data),
+                 and(validTag, empty));
+@@ -222,4 +237,5 @@
+         var tag = builtin1(DefaultFun.FstPair, pair);
+         var fields = builtin1(DefaultFun.SndPair, pair);
++        if (G) return new PirTerm.Let(pairName, builtin1(DefaultFun.UnConstrData, data), new PirTerm.IntegerCase(tag, List.of(checkFields(fields, List.of(elementType), 0), checkFields(fields, List.of(), 0))));
+         var some = and(equalsInteger(tag, 0), checkFields(fields, List.of(elementType), 0));
+         var none = and(equalsInteger(tag, 1), checkFields(fields, List.of(), 0));
+@@ -228,4 +244,5 @@
+     }
+ 
++    private static boolean dense(PirType.SumType sum) { var ts = new java.util.TreeSet<Integer>(); for (var c : sum.constructors()) ts.add(c.tag()); return ts.size() >= 2 && ts.first() == 0 && ts.last() == ts.size() - 1 && ts.size() == sum.constructors().size(); }
+     private PirTerm checkSum(PirTerm data, PirType.SumType sum) {
+         var pairName = "#__sum-pair";
+@@ -235,4 +252,10 @@
+         PirTerm alternatives = bool(false);
+         var constructors = sum.constructors();
++        if (G && dense(sum)) {
++            var bs = new ArrayList<PirTerm>(); var byTag = new java.util.TreeMap<Integer, PirTerm>();
++            for (var c : constructors) byTag.put(c.tag(), checkFields(fields, c.fields().stream().map(PirType.Field::type).toList(), 0));
++            bs.addAll(byTag.values());
++            return new PirTerm.Let(pairName, builtin1(DefaultFun.UnConstrData, data), new PirTerm.IntegerCase(tag, bs));
++        }
+         for (int i = constructors.size() - 1; i >= 0; i--) {
+             var constructor = constructors.get(i);
+@@ -258,4 +281,11 @@
+             return builtin1(DefaultFun.NullList, fields);
+         }
++        if (G) {
++            String h = "#__field-" + index, tl = "#__fields-" + (index + 1);
++            var rest = checkFields(new PirTerm.Var(tl, new PirType.ListType(DATA)), expected, index + 1);
++            var body = and(applyCheck(register(expected.get(index)), new PirTerm.Var(h, DATA)), rest);
++            if (fields instanceof PirTerm.Var v) return new PirTerm.ListMatch(v, h, tl, builtin1(DefaultFun.HeadList, v), body);
++            return new PirTerm.Let("#__fl", fields, new PirTerm.ListMatch(new PirTerm.Var("#__fl", new PirType.ListType(DATA)), h, tl, builtin1(DefaultFun.HeadList, new PirTerm.Var("#__fl", new PirType.ListType(DATA))), body));
++        }
+         String headName = "#__field-" + index;
+         String tailName = "#__fields-" + (index + 1);
+@@ -320,4 +350,5 @@
+     private PirTerm forceInteger(PirTerm data) {
+         String name = "#__integer";
++        if (G) return new PirTerm.Let("#__i", builtin1(DefaultFun.UnIData, data), bool(true));
+         var value = new PirTerm.Var(name, INTEGER);
+         return new PirTerm.Let(name, builtin1(DefaultFun.UnIData, data),
+@@ -341,4 +372,6 @@
+ 
+     private PirTerm applyCheck(int typeId, PirTerm data) {
++        if (G) { for (var e : typeIds.entrySet()) if (e.getValue() == typeId && e.getKey() instanceof PirType.DataType) return bool(true);
++            return new PirTerm.App(new PirTerm.Var("#__chk-" + typeId, new PirType.FunType(DATA, BOOL)), data); }
+         var checkerType = new PirType.FunType(INTEGER,
+                 new PirType.FunType(DATA, BOOL));
+@@ -348,4 +381,18 @@
+     }
+ 
++    private boolean G = false; private static final boolean ON = Boolean.getBoolean("proto.G");
++    private boolean plain() { for (var t : typeIds.keySet()) if (t instanceof PirType.SumType s) { var seen = new java.util.HashSet<Integer>(); for (var c : s.constructors()) if (!seen.add(c.tag())) return false; } return !mutual(); }
++    private List<PirType> children(PirType t) { return switch (t) {
++        case PirType.RecordType r -> r.fields().stream().map(f -> resolveNamed(f.type())).toList();
++        case PirType.SumType s -> s.constructors().stream().flatMap(c -> c.fields().stream()).map(f -> resolveNamed(f.type())).toList();
++        case PirType.ListType l -> List.of(resolveNamed(l.elemType()));
++        case PirType.MapType m -> List.of(resolveNamed(m.keyType()), resolveNamed(m.valueType()));
++        case PirType.OptionalType o -> List.of(resolveNamed(o.elemType()));
++        default -> List.of(); }; }
++    private boolean reaches(PirType from, PirType to, java.util.Set<PirType> seen) { for (var c : children(from)) { if (c.equals(to)) return true; if (seen.add(c) && reaches(c, to, seen)) return true; } return false; }
++    private boolean mutual() { for (var a : typeIds.keySet()) for (var b : typeIds.keySet()) if (!a.equals(b) && reaches(a, b, new java.util.HashSet<>()) && reaches(b, a, new java.util.HashSet<>())) return true; return false; }
++    private List<PirType> childFirst() { var out = new ArrayList<PirType>(); for (var t : typeIds.keySet()) visit(t, out, new java.util.HashSet<>()); return out; }
++    private void visit(PirType t, List<PirType> out, java.util.Set<PirType> path) { if (out.contains(t) || !path.add(t)) return; for (var c : children(t)) visit(c, out, path); out.add(t); }
++
+     private static PirTerm and(PirTerm left, PirTerm right) {
+         return new PirTerm.IfThenElse(left, right, bool(false));

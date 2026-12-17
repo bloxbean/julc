@@ -391,6 +391,14 @@ or `Builtins.scalarsFromList(JulcList<BigInteger>)`/
 `g1PointsFromCompressed(JulcList<byte[]>)`. Declare BLS locals with the typed
 names or `var`; a `byte[]` local holding a point is `JULC0041`.
 
+### CompactLookupLib (experimental)
+
+Prefer typed `Value.assetOf` by default. Measure repeated lookups with
+`CompactLookupLib.assetOf(value, Builtins.bData(policy), Builtins.bData(name))`.
+`allTokenAmountsEqual` scans the entire inner map and passes on an empty map.
+Check presence separately. `findInput` returns the last match and needs a
+separate purpose check. Recursion can exhaust the JVM stack off-chain.
+
 ### NativeValueLib (PV11)
 Native Mary-era `Value` operations use opaque `JulcValue`. Convert explicitly
 with `fromData(PlutusData)` and `toData(JulcValue)`; native Value is not Data.

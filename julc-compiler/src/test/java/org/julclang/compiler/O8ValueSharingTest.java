@@ -74,8 +74,12 @@ class O8ValueSharingTest {
                     assertEquals(expectRule ? fixture.conversionsAfter() : fixture.conversionsBefore(),
                             countConversions(compiled.pirTerm()), label);
                     var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.PV11_SAFE : level, maps);
+                    // Its bytes are those of the program ADR-079's rules read; what they made of it is run below.
+                    var lowered = !level.pv11CompactRulesEnabled() ? program : new JulcCompiler(StdlibRegistry.defaultRegistry(),
+                            PairCaseLoweringTest.withoutAdr079(options(level, maps))).compileMethod(fixture.source(), fixture.method()).program();
+                    assertTrue(bytes.length <= UplcFlatEncoder.encodeProgram(lowered).length, label);
                     if (!expectRule) {
-                        LibraryOrderEquivalence.assertSameUpToLibraryOrder(old, program, label);
+                        LibraryOrderEquivalence.assertSameUpToLibraryOrder(old, lowered, label);
                     } else {
                         // FLAT size: sharing k sites adds one lambda and one application (4 bits each)
                         // plus k variable uses (about 12 bits each) and removes k-1 conversion
@@ -570,10 +574,12 @@ class O8ValueSharingTest {
     }
 
     static CompileResult compile(String source, String method, OptimizationLevel level, boolean maps) {
-        return new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(level).setSourceMapEnabled(maps)
-                .setOptimizationCostProfile(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1))
-                .compileMethod(source, method);
+        return new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, maps)).compileMethod(source, method);
+    }
+
+    private static CompilerOptions options(OptimizationLevel level, boolean maps) {
+        return new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(maps)
+                .setOptimizationCostProfile(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
     private static EvalResult evaluate(Program program, List<PlutusData> args, String provider) {

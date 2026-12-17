@@ -54,7 +54,7 @@ class PatternVariableFieldGuardTest {
     private static void javac(String members, Path dir) throws Exception {
         var file = dir.resolve("Probe.java");
         Files.writeString(file, source(members));
-        var classpath = JulcList.class.getProtectionDomain().getCodeSource().getLocation().getPath();
+        var classpath = Path.of(JulcList.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
         var errors = new ByteArrayOutputStream();
         int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors,
                 "-classpath", classpath, "-d", dir.toString(), file.toString());

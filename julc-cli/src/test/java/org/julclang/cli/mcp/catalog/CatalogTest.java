@@ -16,6 +16,7 @@ class CatalogTest {
         var names = libs.stream().map(m -> (String) m.get("name")).toList();
         assertTrue(names.contains("ListsLib"));
         assertTrue(names.contains("ValuesLib"));
+        assertTrue(names.contains("CompactLookupLib"));
         assertTrue(names.contains("ContextsLib"));
     }
 

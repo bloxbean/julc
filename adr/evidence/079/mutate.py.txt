@@ -1,0 +1,42 @@
+import subprocess,os,shutil
+base=open('fz/src/Strict.java').read(); fuzz=open('fz/src/Fuzz.java').read()
+J=os.environ['JAVA_HOME']+'/bin/'; cp=open('../julc.cp').read()
+M=[('D7: no scope guard','if (u != null && !reads(u, bound))','if (u != null)','H'),
+('D7: force count ignored','if (fo != BuiltinSemantics.find(fun).typeArity()) return null;','','H'),
+('D7: trace allowed in a unit','fun == DefaultFun.Trace) return null; if (hh','false) return null; if (hh','H'),
+('D7: a unit that does not lead','if (k != null && !k.equals("!")) { int o','if (k == null || k.equals("!")) k = firstAny(n); if (k != null) { int o','H'),
+('D7: binders by position, not declaration','if (n.k == \'v\') return "v" + n.id;','if (n.k == \'v\') return alias.containsKey(n.id) ? "v" + n.id : "v";','H'),
+('D7: constants by display text','String q = ((Constant) n.v).getClass().getSimpleName() + HexFormat.of().formatHex(enc((Constant) n.v)); return "c" + q.length() + ":" + q;','return "c" + n.v;','H'),
+('D6: no boolean proof in the fusion rows','s.k == \'C\' && s.c.length == 3 && bool(s.c[0])',"s.k == 'C' && s.c.length == 3",'D'),
+('D6: no boolean proof in c F T','!x && y && bool(s)','!x && y','D'),
+('D6: [f error] with f not trivial',"n.c[1].k == 'e' && trivial(n.c[0])","n.c[1].k == 'e'",'D'),
+('D6: an argument floated too',"    if (n.k == 'C' && n.c[0].k == 'e')","    if (n.k == 'a' && n.c[0].k != 'l' && let(n.c[1])) { changed = true; N l = n.c[1]; n.c[1] = l.c[0].c[0]; l.c[0].c[0] = n; return l; }\n    if (n.k == 'C' && n.c[0].k == 'e')",'D'),
+('D6: one-branch case fused',"if (n.k == 'C' && n.c.length == 3) { N s","if (n.k == 'C' && n.c.length == 2 && kb(n.c[0]) != null) { changed = true; return n.c[1]; } if (n.k == 'C' && n.c.length == 3) { N s",'D'),
+('D5b: x need not lead',"&& leads(n.c[0].c[0], n.c[0].id) == 1",'','AB'),
+('D5b: x may lead under a delay',"case 'l': case 'd': case 'c': case 'b': return 0;","case 'd': return leads(n.c[0], id); case 'l': case 'c': case 'b': return 0;",'AB'),
+('D5b: stale use counts','count(n, u); VARS = vars; n = passC(n, u); }','count(n, u); VARS = vars; n = passC(n, u); if (!vars && passes.contains("B")) ; else if (passes.contains("B")) n = passB(n, u); }','AB'),
+('not eligible: field limit','encodeProgram(Program.plutusV3(t)), LIMITS)','encodeProgram(Program.plutusV3(t)))','D'),
+('not eligible: Value literals','case Constant.ValueConst v -> v.equals(Constant.ValueConst.normalize(v.entries())) && v.entries().stream().allMatch(e -> e.policyId().length <= 32 && e.tokens().stream().allMatch(t -> t.tokenName().length <= 32 && t.quantity().bitLength() <= 127));','case Constant.ValueConst v -> true;','D'),
+('not eligible: ill-kinded types','case DefaultUni.ProtoList _, DefaultUni.ProtoPair _, DefaultUni.ProtoArray _, DefaultUni.Bls','case DefaultUni.ProtoList _, DefaultUni.ProtoPair _, DefaultUni.ProtoArray _ -> true; case DefaultUni.Bls','D'),
+('not eligible: BLS literals','|| !literals(t)','','D'),
+('not eligible: constants that do not round-trip','if (!eligible(t)) return t;','','H'),
+('D5: an unused computation is dropped','u.getOrDefault(n.c[0].id, 0) == 0 && partial(n.c[1])','u.getOrDefault(n.c[0].id, 0) == 0','AB'),
+('D5a: any value, any use','"ld".indexOf(n.c[1].k) >= 0 && u.getOrDefault(n.c[0].id, 0) == 1','u.getOrDefault(n.c[0].id, 0) == 1','AB'),
+('D5: a branch taken as unconditional',"default: { int r = leads(n.c[0], id); return r != 0 ? r : -1; } }","default: { for (N q : n.c) { int r = leads(q, id); if (r != 0) return r; } return -1; } }",'AB'),
+('D9: saturated application shared','if (t instanceof Term.Const || t instanceof Term.Lam','if (t instanceof Term.Apply && !(t instanceof Term.Apply(Term.Lam _, var _))) return true; if (t instanceof Term.Const || t instanceof Term.Lam','F'),
+('D9: over-forced builtin shared','s.forces() == BuiltinSemantics.find(s.fun()).typeArity(); }','true; }','F'),
+('D9: any tag folded','tag.signum() >= 0 && tag.bitLength() <= 31','true','F'),
+('D9: list elements not checked, and no eligibility','if (!eligible(t)) return t;','','F'),
+('D9: error shared as a value','t instanceof Term.Delay) return true; if','t instanceof Term.Delay || t instanceof Term.Case) return true; if','F'),
+('conversion: 32-bit tags','.tag(c.tag());','.tag((int) c.tag());','D')]
+import sys
+for name,a,b,p in [x for x in M if len(sys.argv)<2 or any(k in x[0] for k in sys.argv[1:])]:
+    assert base.count(a)>=1,(name,base.count(a))
+    s=base.replace(a,b)
+    if 'list elements' in name: s=s.replace('vs.stream().allMatch(v -> v instanceof Constant.DataConst)','true')
+    if 'firstAny' in b: s=s.replace('N u = lead(n, k);','N u = find(n, k);').replace('  static int hN = 0;',"  static String firstAny(N n) { String k = key(n); if (k != null && k.startsWith(\"[\")) return k; for (N c : n.c) { if (n.k == 'l') return null; String q = firstAny(c); if (q != null) return q; } return null; }\n  static int hN = 0;",1)
+    shutil.rmtree('mz',ignore_errors=True); os.makedirs('mz/src'); open('mz/src/Strict.java','w').write(s); open('mz/src/Fuzz.java','w').write(fuzz)
+    r=subprocess.run([J+'javac','-nowarn','-proc:none','-d','mz/classes','-cp',cp,'mz/src/Strict.java','mz/src/Fuzz.java'],capture_output=True,text=True)
+    if r.returncode: print(name,'DOES NOT COMPILE',r.stderr[:300]); continue
+    try: r=subprocess.run([J+'java','-Dproto.L=true','-cp','mz/classes:'+cp,'org.julclang.compiler.uplc.Fuzz','12000','7000000',p],capture_output=True,text=True,timeout=260); out=[l for l in r.stdout.splitlines() if l.startswith('programs')]; print(f'{name:52s} {out}',flush=True)
+    except subprocess.TimeoutExpired: print(name,'TIMEOUT (does not terminate)',flush=True)

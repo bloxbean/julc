@@ -26,7 +26,7 @@ class Adr068LoopRepresentationsPropertyTest {
     private static void assertAgrees(DiffCase diffCase) {
         var report = RUNNER.run(diffCase);
         assertTrue(report.all(Verdict.Kind.AGREE), () -> diffCase.source() + "\n" + report.describe());
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
     }
 
     @Provide

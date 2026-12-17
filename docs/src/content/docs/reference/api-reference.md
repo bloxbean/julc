@@ -543,6 +543,22 @@ Import from `org.julclang.stdlib.lib.*` in validators. See [Standard Library Gui
 javac rejects those calls (`JULC0085`). Use the `JulcList` instance methods, or an accumulator
 loop for a fold.
 
+### CompactLookupLib
+
+**Experimental (ADR-080).** Prefer typed `Value.assetOf` unless measurements
+justify sharing. Given a policy as `byte[]`, obtain the inner map with
+`var tokens = ValuesLib._tokensOf(Builtins.unMapData(value), Builtins.bData(policy));`
+using the low-level stdlib helper. Check presence separately when required.
+A malformed suffix can still fail after a quantity mismatch. Very large lists
+can exhaust the JVM stack off-chain.
+
+| Method | Args | Description |
+|--------|------|-------------|
+| `assetOf(value, policy, token)` | Value, BytesData, BytesData | First matching amount or zero, with pre-encoded keys |
+| `lovelaceOf(value)` | Value | ADA via the same recursive lookup |
+| `allTokenAmountsEqual(tokens, expected)` | MapData, BigInteger | Check every quantity, even after a mismatch. Empty maps pass |
+| `findInput(tx, ref)` | TxInfo, TxOutRef | Return the last matching spending input as an Optional. Check script purpose separately |
+
 ### ValuesLib
 
 | Method | Args | Description |

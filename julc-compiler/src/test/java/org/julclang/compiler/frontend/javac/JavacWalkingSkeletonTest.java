@@ -2,6 +2,7 @@ package org.julclang.compiler.frontend.javac;
 
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.frontend.javac.lower.FrozenReference;
@@ -38,7 +39,7 @@ class JavacWalkingSkeletonTest {
 
     @Test
     void returnTrueCompilesToTheReferencesBytesAtEveryLevel() {
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             FrozenReference.assertSameBytes("return true|" + level, compile(RETURN_TRUE, level).program());
         }
     }

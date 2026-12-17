@@ -1,0 +1,243 @@
+CaseSimplify.java: 23 tests
+CompactPhase.java: 59 tests
+ConstantShape.java: 18 tests
+Leading.java: 26 tests
+LeadingUnits.java: 31 tests
+LedgerEligibility.java: 24 tests
+SameTerm.java: 18 tests
+SingleUseInline.java: 26 tests
+Trivial.java: 26 tests
+D5a: value not a function                      killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,whatIsNotAFunctionOrThunkStaysInItsWalk
+D5a: read any number of times                  killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSameProgramGivesTheSameResult directed:aFunctionReadTwiceOrNotAtAllStays
+D5a: delays left out                           killed random:everyWalkDoesExactlyWhatTheDefinitionsSay directed:aFunctionOrThunkReadOnceIsInlinedAnywhere
+D5c: forced builtins too                       killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda
+D5c: any use count                             killed random:eachWalkAloneKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aConstantOrUnforcedBuiltinReadOnceIsInlinedAnywhere
+D5c: any value for a variable                  killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSameProgramGivesTheSameResult directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,countsAreTakenAfterTheWalkBefore
+D5b: any use count                             killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSameProgramGivesTheSameResult directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,countsAreTakenAfterTheWalkBefore,whatIsEvaluatedLaterOrPerhapsNeverStays
+D5b: needs not lead                            killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForceOfAnAliasIsNoAlias,aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,aliasesAreResolvedByDeclaration,whatIsEvaluatedLaterOrPerhapsNeverStays
+unused: any value                              killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aPartialApplicationIsNoAlias,anUnusedValueThatDoesAnythingStays
+unused: though read                            killed random:everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,anUnusedTrivialValueGoes
+walks over one set of counts                   killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller directed:aConstantOrUnforcedBuiltinReadOnceIsInlinedAnywhere,aForceOfAnAliasIsNoAlias,aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,aliasesAreResolvedByDeclaration,anUnusedTrivialValueGoes,countsAreTakenAfterTheWalkBefore,whatIsEvaluatedNextIsInlined
+a value rewritten after its body               killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSameProgramGivesTheSameResult directed:aVariableOfAVariableIsInlined,longProgramsNeedNoStackAndLinearTime
+sites: one left out                            killed random:everyWalkDoesExactlyWhatTheDefinitionsSay directed:-
+trivial: over-forced builtins                  killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aliasesAreResolvedByDeclaration,anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: forces of an alias lost               killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aliasesAreResolvedByDeclaration
+trivial: under-forced applications             killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: saturated applications                killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: any argument                          killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: any constr                            killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: error                                 killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: force of a partial application        ALIVE
+trivial: any force                             killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForceOfAnAliasIsNoAlias,aliasesAreResolvedByDeclaration,anUnusedValueThatDoesAnythingStays,whatIsEvaluatedLaterOrPerhapsNeverStays
+trivial: let                                   killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays
+trivial: case                                  killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:anUnusedValueThatDoesAnythingStays
+alias: anything forced is one                  killed random:- directed:aForceOfAnAliasIsNoAlias,aPartialApplicationIsNoAlias,aliasesAreResolvedByDeclaration
+leading: under a lambda                        killed random:aRunThatSucceedsCostsNoMore,eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: under a delay                         killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForcedBuiltinOrPartialApplicationIsNotMovedUnderALambda,whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: in a branch                           killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: argument of any function              killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:aForceOfAnAliasIsNoAlias,aliasesAreResolvedByDeclaration,whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: past any let                          killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: any field                             killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:whatIsEvaluatedLaterOrPerhapsNeverStays
+leading: field after a non-trivial one         killed random:eachWalkAloneKeepsWhatAProgramDoes,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay directed:whatIsEvaluatedLaterOrPerhapsNeverStays
+eligibility: not asked                         killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+eligibility: of the output not asked           killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSmallerEligibleProgramIsChosen
+choice: a tie is compact                       killed random:theChosenProgramIsTheSmaller directed:theSmallerEligibleProgramIsChosen
+rounds: none after the first                   killed random:aRunThatSucceedsCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyWalkDoesExactlyWhatTheDefinitionsSay,theChosenProgramIsTheSmaller directed:-
+eligibility: free variables                    killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,anOpenProgramIsNot,theSmallerEligibleProgramIsChosen
+eligibility: variable 0                        killed random:- directed:anOpenProgramIsNot
+eligibility: round trip                        killed random:- directed:aConstantThatChangesWhenItIsEncodedIsNot,aProgramTheLedgerRefusesIsNotTouched
+eligibility: decode limits                     killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,theConstructorFieldLimit,theTypeHeaderLimit
+eligibility: kinds of list parameters          killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aTypeWithoutLiteralsOrOfAnotherKindIsNot
+eligibility: the version first                 killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack
+eligibility: kinds of heads                    ALIVE
+eligibility: element types                     killed random:- directed:anElementOfAnotherTypeIsNot
+eligibility: the root type                     killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aTypeWithoutLiteralsOrOfAnotherKindIsNot
+eligibility: key length                        killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: key order                         killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: equal keys                        killed random:- directed:aValueThatPlutusDoesNotDecodeIsNot
+eligibility: signed key order                  killed random:- directed:aValueThatPlutusDoesNotDecodeIsNot,everyAllowedConstantIsEligible
+eligibility: empty entries                     killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: zero quantities                   killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: wide quantities                   killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: constants in a list               killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aValueThatPlutusDoesNotDecodeIsNot
+eligibility: constants in an array             killed random:- directed:aValueThatPlutusDoesNotDecodeIsNot
+eligibility: constants in a pair               killed random:- directed:aValueThatPlutusDoesNotDecodeIsNot
+eligibility: constants under a lambda          killed random:- directed:aRefusedPartAnywhereMakesTheProgramIneligible,anOpenProgramIsNot
+eligibility: constants in branches             killed random:- directed:aProgramTheLedgerRefusesIsNotTouched,aRefusedPartAnywhereMakesTheProgramIneligible,theSizeOfAConstantIsOfWhatItHolds
+eligibility: constants in fields               killed by time
+eligibility: the target                        killed random:- directed:aProgramTheLedgerRefusesIsNotTouched
+shape: not asked                               killed random:- directed:aSharedPartCountsForWhereItStandsDeepest,constantsNestedTooDeeplyAreReportedWithoutTheStack,deepProgramsAreDecidedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: what is encoded                         killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: what follows a free variable            killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack
+shape: heights                                 killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack
+shape: heights of what is known                killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: types                                   killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: types of elements                       killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: types that share their parts            killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack
+shape: sizes                                   killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: what is shared                          ALIVE
+shape: Data that is shared                     ALIVE
+shape: Data depth                              killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,deepProgramsAreDecidedWithoutTheStack
+shape: Data depth of what is known             killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: each constant alone                     killed by a crash, exit 1 Exception in thread "main" java.lang.OutOfMemoryError: Java heap space at java.base/java.util.Arrays.copyOf(Arrays.java:
+shape: types where they stand                  killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: read on                                 killed by time
+shape: second of a pair                        killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: type of a pair                          killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: height of a pair                        killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: elements                                killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: Data in a constant                      killed random:- directed:aSharedPartCountsForWhereItStandsDeepest,constantsNestedTooDeeplyAreReportedWithoutTheStack,deepProgramsAreDecidedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: fields of Data                          killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: items of Data                           killed random:- directed:constantsNestedTooDeeplyAreReportedWithoutTheStack,theSizeOfAConstantIsOfWhatItHolds
+shape: entries of Data                         killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: keys of Data                            killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: values of Data                          killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: height of fields                        killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: height of items                         killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: height of entries                       killed random:- directed:aSharedPartCountsForWhereItStandsDeepest
+shape: bytes of a tag                          killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: integers in Data                        killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: bytes in Data                           killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: Value policies                          killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: Value tables                            killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: Value tokens                            killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: Value quantities                        killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: integers                                killed by time
+shape: byte strings                            killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: strings                                 killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: G1                                      killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: G2                                      killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: ML                                      killed random:- directed:theSizeOfAConstantIsOfWhatItHolds
+shape: the same, names                         killed random:- directed:whatIsJustEligibleTakesLittleStack
+shape: the same, variables                     killed random:- directed:theRoundTripComparesEverything
+shape: the same, bodies                        killed random:- directed:theRoundTripComparesEverything
+shape: the same, functions                     killed random:- directed:theRoundTripComparesEverything
+shape: the same, arguments                     killed random:- directed:theRoundTripComparesEverything
+shape: the same, forces                        killed random:- directed:theRoundTripComparesEverything
+shape: the same, delays                        killed random:- directed:theRoundTripComparesEverything
+shape: the same, tags                          killed random:- directed:theRoundTripComparesEverything
+shape: the same, fields                        killed random:- directed:theRoundTripComparesEverything
+shape: the same, scrutinees                    killed random:- directed:theRoundTripComparesEverything
+shape: the same, branches                      killed random:- directed:theRoundTripComparesEverything
+shape: the same, constants                     killed random:- directed:aConstantThatChangesWhenItIsEncodedIsNot,theRoundTripComparesEverything
+shape: the same, list types                    killed random:- directed:theRoundTripComparesEverything
+shape: the same, array types                   killed random:- directed:theRoundTripComparesEverything
+shape: the same, list values                   killed random:- directed:theRoundTripComparesEverything
+shape: the same, array values                  killed random:- directed:theRoundTripComparesEverything
+shape: the same, firsts                        killed random:- directed:theRoundTripComparesEverything
+shape: the same, seconds                       killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data                          killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data tags                     killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data fields                   killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data items                    killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data entries                  killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data keys                     killed random:- directed:theRoundTripComparesEverything
+shape: the same, Data values                   killed random:- directed:theRoundTripComparesEverything
+shape: the same, type functions                killed random:- directed:theRoundTripComparesEverything
+shape: the same, type arguments                killed random:- directed:theRoundTripComparesEverything
+shape: the same, the rest                      killed random:- directed:aConstantThatChangesWhenItIsEncodedIsNot,theRoundTripComparesEverything
+shape: the same, lengths                       killed random:- directed:theRoundTripComparesEverything
+shape: the same, lengths the other way         killed random:- directed:theRoundTripComparesEverything
+D6: case True chooses the other                killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aLiteralBranchIsTakenOutOfTheCondition,aLiteralChoosesItsBranch
+D6: case c False True, unproven                killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aliasesProveWhatTheirBuiltinDoes
+D6: case c True False too                      killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: case of case, unproven                     killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: case of case, X = Y                        killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:-
+D6: case of case, branches swapped             killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aChoiceOfTwoLiteralsIsItsConditions
+D6: literal branch, the other chosen           killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:aLiteralBranchIsTakenOutOfTheCondition
+D6: mirror, the other chosen                   killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theSitesAreWhatChanged directed:aLiteralBranchIsTakenOutOfTheCondition
+D6: the other branch is the middle             killed random:oneWalkKeepsWhatAProgramDoes directed:aLiteralBranchIsTakenOutOfTheCondition
+D6: the middle is proven                       ALIVE
+D6: the middle is trivial                      ALIVE
+D6: literal branch, any copied                 killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:onlyAFailureOrALiteralIsCopied
+D6: mirror, any copied                         killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:onlyAFailureOrALiteralIsCopied
+D6: middle and literal exchanged               killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aLiteralBranchIsTakenOutOfTheCondition
+D6: middle forgotten                           killed random:everyCombinationOfRulesKeepsWhatAProgramDoes directed:aLiteralBranchIsTakenOutOfTheCondition
+D6: a list is proven                           killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: proven, forces                             killed random:- directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aliasesProveWhatTheirBuiltinDoes,onlyAFailureOrALiteralIsCopied
+D6: proven, arguments                          killed random:- directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: proven, any constant                       killed random:everyStepOfTheRoundsKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: proven, one branch                         killed random:- directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: proven, a variable                         killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself
+D6: proven, a failure                          killed random:- directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,onlyAFailureOrALiteralIsCopied
+D6: three branches                             killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aLiteralBranchIsTakenOutOfTheCondition,aLiteralChoosesItsBranch,onlyAFailureOrALiteralIsCopied
+D6: one branch                                 killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBindingMovesOutOfAScrutineeAndAFunction,aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aLiteralBranchIsTakenOutOfTheCondition,onlyAFailureOrALiteralIsCopied
+D6: alias of anything forced                   killed random:- directed:aFailureAfterAnEffectStays,aliasesProveWhatTheirBuiltinDoes
+D6: alias past its bindings                    killed random:- directed:aliasesProveWhatTheirBuiltinDoes
+D6: forces of an alias lost                    killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aFailureAfterAnEffectStays,aliasesProveWhatTheirBuiltinDoes,onlyAFailureOrALiteralIsCopied
+D6: force of a partial application             killed random:- directed:aFailureAfterAnEffectStays
+D6: force of error past bindings               killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:-
+D6: error after any function                   killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: error argument, bindings of the function lost killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:-
+D6: error scrutinee, bindings lost             killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:-
+D6: error behind bindings                      killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte directed:-
+D6: literal behind bindings                    killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theSitesAreWhatChanged directed:aLiteralBranchIsTakenOutOfTheCondition,onlyAFailureOrALiteralIsCopied
+D6: error in a let body                        killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: trivial, over-forced                       killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: trivial, under-forced application          killed random:- directed:aFailureAfterAnEffectStays
+D6: trivial, saturated                         killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: trivial, any argument                      killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: trivial, argument behind bindings          killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:-
+D6: trivial, any constr                        killed random:everyStepOfTheRoundsKeepsWhatAProgramDoes directed:aFailureAfterAnEffectStays
+D6: trivial, field behind bindings             killed random:- directed:aFailureAfterAnEffectStays
+D6: trivial, a case                            killed random:everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes directed:aChoiceOfTwoLiteralsIsItsConditions,aFailureAfterAnEffectStays,aLiteralBranchIsTakenOutOfTheCondition
+D6: order of bindings                          killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:aBindingMovesOutOfAScrutineeAndAFunction
+D6: bindings wrapped inside out                killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theSitesAreWhatChanged directed:aBindingMovesOutOfAScrutineeAndAFunction
+D6: copies a variable                          killed random:- directed:onlyAFailureOrALiteralIsCopied
+D6: copies a function                          killed random:aRunCostsNoMore,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,oneWalkKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theSitesAreWhatChanged directed:onlyAFailureOrALiteralIsCopied
+D6: a site left out                            killed random:- directed:aBindingMovesOutOfAScrutineeAndAFunction,aBooleanChosenBetweenItsValuesIsItself,aChoiceOfTwoLiteralsIsItsConditions,aForcedDelayIsItsTerm,aLiteralBranchIsTakenOutOfTheCondition,aLiteralChoosesItsBranch,whatCertainlyFailsFirstIsTheFailure
+D7: trace is a unit                            killed random:theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:whatIsNotAUnitStays
+D7: any forces                                 killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:whatIsNotAUnitStays
+D7: forces not in the class                    killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:whatIsNotAUnitStays
+D7: too few arguments                          killed random:undoingTheBindingsGivesTheProgram directed:whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+D7: too many arguments                         killed by a crash, exit 1 Exception in thread "main" java.lang.OutOfMemoryError: Java heap space at org.julclang.vm.java.cost.DefaultCostModel.pai
+D7: any argument                               killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:whatIsNotAUnitStays
+D7: class without the builtin                  killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:unitsThatDifferAreNotOne,whatFollowsABoundCallLeads
+D7: class without the arguments                killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aCallThatLeadsAndIsRepeatedIsBound,nestedCallsAreBoundInsideOut,theBoundOnWhatIsLookedAtIsFarAway,unitsThatDifferAreNotOne
+D7: class of unordered arguments               killed random:undoingTheBindingsGivesTheProgram directed:unitsThatDifferAreNotOne
+D7: constants by text                          killed random:- directed:unitsOfEqualConstantsAreOne
+D7: constants without their type               killed random:- directed:unitsThatDifferAreNotOne
+D7: constants by their size                    killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:unitsThatDifferAreNotOne
+D7: text of other bytes                        killed random:- directed:unitsThatDifferAreNotOne
+D7: variables by name                          killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:theBoundOnWhatIsLookedAtIsFarAway
+D7: alias of anything forced                   killed random:undoingTheBindingsGivesTheProgram directed:occurrencesAreCountedAsTheyAreWritten
+D7: forces of an alias lost                    killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:whatIsNotAUnitStays
+D7: force of a partial application             killed random:- directed:whatIsNotAUnitStays
+D7: closed regions lead                        killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aCallOfThreeStepsIsNotBound,occurrencesAreCountedAsTheyAreWritten,whatIsInsideABoundCallIsNotCounted
+D7: effects do not close                       killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aCallOfThreeStepsIsNotBound,occurrencesAreCountedAsTheyAreWritten,scopesAreBodiesThunksBranchesAndLets,whatIsInsideABoundCallIsNotCounted
+D7: an error is nothing                        killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D7: any force is trivial                       killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D7: over-forced is trivial                     killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D7: under-forced application is trivial        killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes directed:-
+D7: saturated application is trivial           killed random:everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:scopesAreBodiesThunksBranchesAndLets
+D7: application of anything trivial            ALIVE
+D7: any constr is trivial                      ALIVE
+D7: a let is trivial                           killed random:undoingTheBindingsGivesTheProgram directed:-
+D7: a let of anything leads                    killed random:aRunCostsAtMostWhatI5Allows,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aUnitThatReadsWhatTheScopeBindsIsBoundInside,scopesAreBodiesThunksBranchesAndLets
+D7: a body is in its region                    killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aBindingCostsThreeStepsWhereOnlyTheLeadingCallRuns,aBindingThatDoesNotPayIsNotMade,aCallOfThreeStepsIsNotBound,aCallThatLeadsAndIsRepeatedIsBound,aScriptThatWouldGrowIsLeftAsItIs,aliasesAreTheirBuiltins,anOccurrenceFarFromTheBindingCountsForWhatItTakesThere,nestedCallsAreBoundInsideOut,theBoundOnWhatIsLookedAtIsFarAway,whatFollowsABoundCallLeads,whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted,whatIsNotAUnitStays
+D7: a thunk is in its region                   killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:scopesAreBodiesThunksBranchesAndLets
+D7: a branch is in its region                  killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:longProgramsNeedNoStackAndLinearTime,scopesAreBodiesThunksBranchesAndLets
+D7: a scope that is left                       ALIVE
+D7: order of bindings                          killed random:- directed:theOrderOfBoundCallsIsKept
+D7: reads what the scope binds                 killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:aCallOfThreeStepsIsNotBound,theOrderOfBoundCallsIsKept
+D7: the innermost scope                        killed random:- directed:aCallThatLeadsAndIsRepeatedIsBound
+D7: one occurrence is enough                   ALIVE
+D7: bits of the leading occurrence             killed random:aRunCostsAtMostWhatI5Allows directed:aCallOfThreeStepsIsNotBound,aliasesAreTheirBuiltins,occurrencesAreCountedAsTheyAreWritten
+D7: variables cost a byte                      killed random:- directed:anOccurrenceFarFromTheBindingCountsForWhatItTakesThere
+D7: bits not asked                             killed random:- directed:aBindingThatDoesNotPayIsNotMade,anOccurrenceFarFromTheBindingCountsForWhatItTakesThere
+D7: a call of three steps is bound             killed random:aRunCostsAtMostWhatI5Allows directed:aCallOfThreeStepsIsNotBound
+D7: the leading call too takes four steps      killed random:- directed:aCallOfThreeStepsIsNotBound,aliasesAreTheirBuiltins
+D7: three steps are enough                     killed random:aRunCostsAtMostWhatI5Allows directed:aCallOfThreeStepsIsNotBound
+D7: only some occurrences count                killed random:- directed:anOccurrenceFarFromTheBindingCountsForWhatItTakesThere
+D7: what is looked at is not bounded           ALIVE
+D7: what is priced is not bounded              ALIVE
+D7: a price that was cut short counts          ALIVE
+D7: dropped occurrences are counted            killed random:undoingTheBindingsGivesTheProgram directed:whatIsInsideABoundCallIsNotCounted
+D7: units in dropped ones are counted          killed random:undoingTheBindingsGivesTheProgram directed:whatIsInsideABoundCallIsNotCounted
+D7: not bound in its scope                     killed random:- directed:whatFollowsABoundCallLeads,whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+D7: a bound unit is an effect                  killed random:- directed:whatFollowsABoundCallLeads,whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+D7: the region stays closed                    killed random:- directed:whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+D7: bindings inside out                        killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,theChosenProgramIsTheSmaller,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:longProgramsNeedNoStackAndLinearTime,nestedCallsAreBoundInsideOut,theOrderOfBoundCallsIsKept,whatFollowsABoundCallLeads,whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+D7: readable past its scope                    killed random:aRunCostsAtMostWhatI5Allows,everyCombinationOfRulesKeepsWhatAProgramDoes,everyStepOfTheRoundsKeepsWhatAProgramDoes,renamingEveryBinderChangesNoByte,theChosenProgramIsTheSmaller,theRuleKeepsWhatAProgramDoes,undoingTheBindingsGivesTheProgram directed:-
+D7: a site left out                            killed random:undoingTheBindingsGivesTheProgram directed:theBoundOnWhatIsLookedAtIsFarAway,whatFollowsABoundCallLeads,whatFollowsACallThatWasBoundWhole,whatIsInsideABoundCallIsNotCounted
+233 mutants, 13 alive

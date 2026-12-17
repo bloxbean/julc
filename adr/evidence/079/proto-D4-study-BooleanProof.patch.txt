@@ -1,0 +1,13 @@
+--- a/uplc/BooleanProof.java
++++ b/uplc/BooleanProof.java
+@@ -143,6 +143,10 @@
+             case PirTerm.Var(var name, _) -> Trampoline.done(scope.lookup(name));
+             case PirTerm.Lam(var param, _, var body) ->
+                     fact(body, scope.bind(param, UNKNOWN)).map(BooleanProof::abstracted);
++            case PirTerm.App(PirTerm.Var v, PirTerm.Lam l) when Boolean.getBoolean("proto.T") && v.name().startsWith("#__acc_tuple") -> {
++                PirTerm x = l; var sc = scope;
++                while (x instanceof PirTerm.Lam(var p, var ty, var bd)) { sc = sc.bind(p, ty instanceof org.julclang.compiler.pir.PirType.BoolType ? BOOLEAN : UNKNOWN); x = bd; }
++                yield fact(x, sc); }
+             case PirTerm.App(var function, _) -> fact(function, scope).map(BooleanProof::applied);
+             case PirTerm.Let(var name, var value, var body) ->
+                     fact(value, scope).then(held -> fact(body, scope.bind(name, held)));

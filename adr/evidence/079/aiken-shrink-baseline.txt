@@ -1,0 +1,134 @@
+# aiken uplc shrink v1.1.23+8949565 on JuLC baseline output: name, bytes before, bytes after or the failure
+cip113.BlacklistSpend.flat 127 125
+cip113.ExampleTransferLogic.flat 265 252
+cip113.ProgrammableLogicBase.flat 306 292
+counter.PlainCounter.flat 4765 3979
+jex.AuctionValidator.flat 815 748
+jex.BlsAggregateVaultValidator.flat 402 356
+jex.BlsVaultValidator.flat 347 305
+jex.CfAnonymousDataValidator.flat 2111 1745
+jex.CfAtomicTxValidator.flat 426 396
+jex.CfAuctionValidator.flat 4081 3364
+jex.CfBetValidator.flat 3076 2558
+jex.CfCrowdfundValidator.flat 2410 2084
+jex.CfEscrowValidator.flat 2242 1945
+jex.CfFactoryValidator.flat 2965 2407
+jex.CfHtlcValidator.flat 802 671
+jex.CfIdentityValidator.flat 2113 1861
+jex.CfLotteryValidator.flat 4435 3682
+jex.CfPaymentSplitterValidator.flat 1032 919
+jex.CfPriceBetValidator.flat 2659 2266
+jex.CfProductValidator.flat 1445 1183
+jex.CfProxyValidator.flat 5130 4169
+jex.CfScriptLogicV1.flat 1868 1481
+jex.CfScriptLogicV2.flat 1922 1561
+jex.CfSimpleTransferValidator.flat 312 282
+jex.CfSimpleWalletValidator.flat 1536 1277
+jex.CfStorageValidator.flat 1694 1426
+jex.CfTokenTransferValidator.flat 1755 1433
+jex.CfVaultValidator.flat 1860 1605
+jex.CfVestingValidator.flat 603 539
+jex.CfWalletFundsValidator.flat 1652 1371
+jex.Cip68Nft.flat 2632 2204
+jex.CollateralLoan.flat 2090 1818
+jex.EscrowValidator.flat 1396 1212
+jex.GuardedMinting.flat 131 123
+jex.LinkedListValidator.flat 4644 3730
+jex.MpfRegistryValidator.flat 3704 3850
+jex.MultiSigMinting.flat 728 688
+jex.MultiSigTreasury.flat 503 456
+jex.OneShotMintPolicy.flat 740 635
+jex.OutputCheckValidator.flat 1151 1004
+jex.SwapOrder.flat 1942 1663
+jex.TokenDistributionValidator.flat 1323 1186
+jex.UVerifyFeePot.flat 2439 2139
+jex.UVerifyProxy.flat 4130 3468
+jex.UVerifyV1.flat 9605 8232
+jex.VestingValidator.flat 1062 957
+jex.WhitelistTreasuryValidator.flat 1078 991
+joust.Armory.flat 14699 11023
+joust.Bank.flat 9914 8258
+joust.Bounds.flat 11426 8281
+joust.Branches.flat 7675 6231
+joust.Coins.flat 17456 FAIL Default Function not found - 98
+joust.Council.flat 12466 10439
+joust.Counter2.flat 7130 5844
+joust.CounterV1.flat 7306 6005
+joust.CounterV2.flat 8648 7157
+joust.Crowdfund.flat 9777 8210
+joust.Desk.flat 15484 FAIL Default Function not found - 98
+joust.Dex.flat 15725 FAIL Default Function not found - 98
+joust.Escrow.flat 7305 6100
+joust.Ferry.flat 11093 9289
+joust.Guarded.flat 8252 6854
+joust.Guardrail.flat 8243 6792
+joust.Guards.flat 5414 4423
+joust.Guild.flat 14039 11726
+joust.Inbox.flat 17138 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joust.Jar.flat 11682 9789
+joust.Keys.flat 16700 14104
+joust.Kiosk.flat 7944 6551
+joust.Ledger.flat 17095 13089
+joust.Locker.flat 17461 FAIL Default Function not found - 98
+joust.MapInbox.flat 17348 FAIL Error: × (lam i_0(lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [
+joust.MapVotes.flat 15311 9583
+joust.Market.flat 17370 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joust.Members.flat 12881 10718
+joust.Mix.flat 17830 14975
+joust.Mixed.flat 17212 14368
+joust.Oracle.flat 7233 5947
+joust.OwnedIntents.flat 15663 13045
+joust.Pledges.flat 10013 8294
+joust.Points.flat 13946 10421
+joust.Pool.flat 12184 10183
+joust.Pot.flat 11360 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joust.Ratio.flat 4414 3588
+joust.Registry.flat 17726 15041
+joust.RelayV1.flat 13551 11295
+joust.RelayV2.flat 13501 11278
+joust.Safes.flat 17567 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joust.Shelf.flat 14997 11202
+joust.Shop.flat 9442 7764
+joust.StakedCounterV1.flat 14310 FAIL Default Function not found - 98
+joust.StakedCounterV2.flat 15954 FAIL Error: × (lam i_0(lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [
+joust.StakedDesk.flat 17863 FAIL Default Function not found - 98
+joust.StakedQueue.flat 17698 FAIL Default Function not found - 98
+joust.StakedVault.flat 15515 FAIL Default Function not found - 98
+joust.Stall.flat 11807 FAIL Default Function not found - 98
+joust.Stash.flat 4990 FAIL Error: × (lam i_0(lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [
+joust.StashReader.flat 5341 FAIL Error: × (lam i_0(lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [
+joust.StdBytes.flat 8809 7125
+joust.StdMath.flat 9799 FAIL Default Function not found - 87
+joust.Steward.flat 17368 FAIL Error: × (lam i_0(lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [
+joust.Studio.flat 11237 9403
+joust.TallyV1.flat 10414 8624
+joust.TallyV2.flat 10228 8547
+joust.Tipper.flat 14973 FAIL Default Function not found - 98
+joust.Tips.flat 13911 FAIL Default Function not found - 98
+joust.Token.flat 13907 10391
+joust.Treasury.flat 11829 9913
+joust.Twin.flat 8073 6665
+joust.TwinReader.flat 7650 6264
+joust.Vault.flat 7942 6581
+joust.Vectors.flat 9400 7691
+joust.Vouch.flat 8664 7182
+joust.Wards.flat 16692 FAIL Default Function not found - 98
+joustex.AnonymousDataJsc.flat 6627 5506
+joustex.AtomicTxJsc.flat 12473 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joustex.AuctionJsc.flat 13122 FAIL Error: × (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0[ (lam i_0(force │ [ [ [ (force (builtin ifThenElse)) [ [ (buil
+joustex.BetJsc.flat 8674 7173
+joustex.CrowdfundingJsc.flat 9775 8164
+joustex.FactoryJsc.flat 8510 7074
+joustex.HtlcJsc.flat 7307 6068
+joustex.IdentityJsc.flat 8503 7055
+joustex.LotteryJsc.flat 11731 9773
+joustex.PaymentSplitterJsc.flat 8539 7190
+joustex.PriceFeedJsc.flat 7207 5910
+joustex.SimpleTransferJsc.flat 7112 5858
+joustex.SimpleWalletJsc.flat 9156 7581
+joustex.StorageJsc.flat 3458 2892
+joustex.TokenTransferJsc.flat 11282 FAIL Default Function not found - 98
+joustex.TradeEscrowJsc.flat 9649 8009
+joustex.UpgradeableProxyJsc.flat 9426 7769
+joustex.VestingJsc.flat 6999 5808
+joustex.WithdrawalVaultJsc.flat 8796 7243

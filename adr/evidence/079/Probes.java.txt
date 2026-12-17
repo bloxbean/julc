@@ -1,0 +1,39 @@
+package org.julclang.compiler.uplc;
+import org.julclang.core.*; import org.julclang.compiler.*; import org.julclang.vm.*; import org.julclang.core.flat.*; import java.math.BigInteger; import java.util.*;
+/** ADR-079 review counterexamples on the Java VM at PV11. */
+public class Probes {
+  static JulcVm vm = CompilerTestVm.pv11();
+  static Term b(DefaultFun f) { return Term.builtin(f); } static Term a(Term f, Term... xs) { for (Term x : xs) f = Term.apply(f, x); return f; }
+  static Term i(BigInteger n) { return Term.const_(Constant.integer(n)); } static Term i(long n) { return i(BigInteger.valueOf(n)); }
+  static String run(Term t) { var r = vm.evaluate(Program.plutusV3(t)); return switch (r) { case EvalResult.Success s -> { String v = String.valueOf(s.resultTerm()); yield "SUCCESS " + v.substring(0, Math.min(70, v.length())); } case EvalResult.Failure f -> "FAILURE " + f.error().substring(0, Math.min(140, f.error().length())); case EvalResult.BudgetExhausted x -> "EXHAUSTED"; }; }
+  static void p(String n, Term t) { System.out.println(n + ": " + run(t)); }
+  public static void main(String[] z) throws Exception {
+    byte[] big = new byte[65537]; Term d = Term.const_(Constant.data(new PlutusData.BytesData(big)));
+    p("CX2 today   let v=unBData d in equalsByteString v v", Term.apply(Term.lam("v", a(b(DefaultFun.EqualsByteString), Term.var(1), Term.var(1))), a(b(DefaultFun.UnBData), d)));
+    p("CX2 D3 r1   let _=unBData d in True", Term.apply(Term.lam("v", Term.const_(Constant.bool(true))), a(b(DefaultFun.UnBData), d)));
+    byte[] ok = new byte[65536]; Term d2 = Term.const_(Constant.data(new PlutusData.BytesData(ok)));
+    p("CX2 control 65536 bytes", Term.apply(Term.lam("v", a(b(DefaultFun.EqualsByteString), Term.var(1), Term.var(1))), a(b(DefaultFun.UnBData), d2)));
+    BigInteger hugeI = BigInteger.ONE.shiftLeft(262143); Term dI = Term.const_(Constant.data(new PlutusData.IntData(hugeI)));
+    p("CX2b today  let v=unIData 2^262143 in equalsInteger v v", Term.apply(Term.lam("v", a(b(DefaultFun.EqualsInteger), Term.var(1), Term.var(1))), a(b(DefaultFun.UnIData), dI)));
+    p("CX2b D3 r1  let _=unIData 2^262143 in True", Term.apply(Term.lam("v", Term.const_(Constant.bool(true))), a(b(DefaultFun.UnIData), dI)));
+    Term s = Term.const_(Constant.string("a".repeat(40000))); Term ss = a(b(DefaultFun.AppendString), s, s);
+    p("CX3 today   unpack(pack s): decodeUtf8(unBData(bData(encodeUtf8 s)))=length", a(b(DefaultFun.LengthOfByteString), a(b(DefaultFun.EncodeUtf8), a(b(DefaultFun.DecodeUtf8), a(b(DefaultFun.UnBData), a(b(DefaultFun.BData), a(b(DefaultFun.EncodeUtf8), ss)))))));
+    p("CX3 raw     s", a(b(DefaultFun.LengthOfByteString), a(b(DefaultFun.EncodeUtf8), ss)));
+    Term lt = a(b(DefaultFun.LessThanInteger), i(hugeI), i(0));
+    p("CX4 runtime lessThanInteger 2^262143 0", lt);
+    p("CX4 program, compact r2", Strict.run(new UplcOptimizer().optimize(Term.apply(Term.lam("f", new Term.Case(a(Term.var(1), i(hugeI)), List.of(Term.const_(Constant.unit()), Term.error()))), Term.lam("x", a(b(DefaultFun.LessThanInteger), Term.var(1), i(0))))), "ABDHF")); System.out.println("CX4 existing constantFold gives: " + new UplcOptimizer().constantFold(lt));
+    Term dyn = Term.apply(Term.lam("f", new Term.Case(a(Term.var(1), i(hugeI)), List.of(Term.const_(Constant.unit()), Term.error()))), Term.lam("x", a(b(DefaultFun.LessThanInteger), Term.var(1), i(0))));
+        Term nil = a(b(DefaultFun.MkNilData), Term.const_(Constant.unit()));
+    p("CX8 constrData -1 []", a(b(DefaultFun.ConstrData), i(-1), nil)); p("CX8 constrData 2^64 []", a(b(DefaultFun.ConstrData), i(BigInteger.ONE.shiftLeft(64)), nil)); p("CX8 constrData 2^63 []", a(b(DefaultFun.ConstrData), i(BigInteger.ONE.shiftLeft(63)), nil));
+    Term hl = Term.force(b(DefaultFun.HeadList)); Term xs = a(Term.force(b(DefaultFun.MkCons)), Term.const_(Constant.data(new PlutusData.IntData(BigInteger.ONE))), nil);
+    Term over = Term.apply(Term.lam("xs", new Term.Constr(0, List.of(a(hl, Term.var(1)), a(hl, Term.var(1)), a(Term.force(hl), Term.var(1))))), xs);
+    p("CX11 today  ", over); p("CX11 prototype D7", Strict.run(over, "H"));
+    Term idx = new Term.Case(new Term.Case(Term.const_(Constant.bool(true)), List.of(i(0), i(2))), List.of(Term.const_(Constant.unit()), Term.const_(Constant.unit())));
+    p("CX10/FB3 case (case True 0 2) [A,B]", idx);
+    p("FB1 mkCons of a raw list", a(Term.force(b(DefaultFun.MkCons)), xs, nil)); p("FB1 constr of a raw list", new Term.Constr(0, List.of(xs)));
+    Term pl = Term.const_(new Constant.ListConst(DefaultUni.pairOf(DefaultUni.INTEGER, DefaultUni.INTEGER), List.of()));
+    p("CX3b mapData of an empty list(pair(int,int))", a(b(DefaultFun.MapData), pl));
+    Term tt = Term.apply(Term.lam("x", new Term.Constr(0, List.of(i(0), i(0), i(0), Term.var(1)))), Term.error());
+    var r1 = vm.evaluate(Program.plutusV3(tt)); var r2 = vm.evaluate(Program.plutusV3(new Term.Constr(0, List.of(i(0), i(0), i(0), Term.error()))));
+    System.out.println("CX9 let x=error in constr[0,0,0,x]: " + ((EvalResult.Failure) r1).consumed() + "  inlined: " + ((EvalResult.Failure) r2).consumed());
+  } }

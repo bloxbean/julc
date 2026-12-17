@@ -94,7 +94,7 @@ class Adr069PatternScopesHarnessTest {
 
     private static void assertAgree(String members, PlutusData... args) {
         var report = run(members, args);
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
         assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
     }
 

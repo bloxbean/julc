@@ -102,16 +102,34 @@ public class UplcOptimizer {
         }
         // After the fixpoint, so that no pass inlines a shared value back into its uses.
         if (context.optimizationLevel().pv11SafeRulesEnabled() && context.ruleEnabled(SHARED_CLOSED_VALUES_RULE)) {
-            current = applyPass(SHARED_CLOSED_VALUES_RULE, current, ClosedValueSharing::share, appliedPasses);
+            var selected = new ArrayList<String>();
+            var given = context.givenSelection(SHARED_CLOSED_VALUES_RULE);
+            current = applyPass(SHARED_CLOSED_VALUES_RULE, current,
+                    t -> given == null ? ClosedValueSharing.share(t, selected::addAll)
+                            : ClosedValueSharing.shareGiven(t, given, present -> context.recordGivenPresent(SHARED_CLOSED_VALUES_RULE, present),
+                                    selected::addAll),
+                    appliedPasses);
+            recordSelection(SHARED_CLOSED_VALUES_RULE, selected);
         }
         // Last: each handler's code is then what it is without D1, closed-value sharing included, and only its
         // duplicate method bindings are replaced by one.
         if (context.optimizationLevel().pv11SafeRulesEnabled() && context.ruleEnabled(SHARED_HANDLER_BINDINGS_RULE)
                 && handlers.any()) {
-            current = applyPass(SHARED_HANDLER_BINDINGS_RULE, current, t -> HandlerBindingSharing.share(t, handlers),
+            var selected = new ArrayList<String>();
+            var given = context.givenSelection(SHARED_HANDLER_BINDINGS_RULE);
+            current = applyPass(SHARED_HANDLER_BINDINGS_RULE, current, t -> HandlerBindingSharing.share(t, handlers, selected::addAll, given),
                     appliedPasses);
+            recordSelection(SHARED_HANDLER_BINDINGS_RULE, selected);
         }
         return new OptimizationResult(current, List.copyOf(appliedPasses));
+    }
+
+    /**
+     * ADR-079 I5, for I6's fork: what {@code rule} shared, as the pass reports it, so that the fork can tell whether D3's
+     * candidate shares what {@code PV11_SAFE}'s does. Only where the compact rules apply; it changes nothing.
+     */
+    private void recordSelection(String rule, List<String> selected) {
+        if (context.compactRulesApply()) context.recordSharedSelection(rule, selected);
     }
 
     private Term runAllPasses(Term term, LinkedHashSet<String> appliedPasses) {
@@ -211,13 +229,19 @@ public class UplcOptimizer {
     }
 
     /**
-     * Fold a binary builtin over two constants. Only total operations may be
-     * folded — a partial builtin (e.g. DivideInteger with divisor 0) must keep
-     * its runtime error, so it is never added here without an explicit
-     * cannot-fail check on the operand values.
+     * Fold a binary builtin over two constants. Only a call that cannot fail may
+     * be folded: a partial builtin (e.g. DivideInteger with divisor 0) must keep
+     * its runtime error, and so must a total one over an operand past its limit,
+     * which {@link BuiltinSemantics}'s argument types exclude.
      */
     private Term foldBinaryOp(DefaultFun fun, Constant a, Constant b) {
         if (!context.resolvedTarget().featureProfile().isBuiltinAvailable(fun)) {
+            return null;
+        }
+        var sig = BuiltinSemantics.find(fun);
+        if (sig == null || !sig.total() || sig.valueArity() != 2
+                || !BuiltinSemantics.constantMatches(a, sig.argTypes().get(0))
+                || !BuiltinSemantics.constantMatches(b, sig.argTypes().get(1))) {
             return null;
         }
         if (a instanceof Constant.IntegerConst(var va) && b instanceof Constant.IntegerConst(var vb)) {
@@ -612,7 +636,7 @@ public class UplcOptimizer {
      * The provable runtime type of a pure term, or null. Non-null means the
      * term is certified pure and evaluates to a value of the returned type:
      * a typed constant, a saturated total builtin application with certified
-     * arguments, or a lazy conditional whose branches certify to the same type.
+     * arguments, or a lazy conditional, whose type is the one both branches have.
      */
     private static Trampoline<BuiltinSemantics.ArgType> certifiedType(Term term) {
         return Trampoline.defer(() -> {
@@ -624,7 +648,7 @@ public class UplcOptimizer {
                 return satisfies(lazyIf.cond(), BuiltinSemantics.ArgType.BOOL).then(cond -> !cond
                         ? Trampoline.<BuiltinSemantics.ArgType>done(null)
                         : certifiedType(lazyIf.thenBody()).then(thenType -> certifiedType(lazyIf.elseBody())
-                                .map(elseType -> thenType != null && thenType == elseType ? thenType : null)));
+                                .map(elseType -> BuiltinSemantics.commonType(thenType, elseType))));
             }
             var spine = builtinSpine(term);
             if (spine == null) return Trampoline.done(null);
@@ -670,7 +694,7 @@ public class UplcOptimizer {
     /**
      * Structural equality on De Bruijn terms ignoring binder display names.
      */
-    static boolean alphaEquals(Term a, Term b) {
+    public static boolean alphaEquals(Term a, Term b) {
         // A conjunction over corresponding subterms, compared with a work list (issue #327).
         var pending = new ArrayDeque<Term>();
         pending.push(b);

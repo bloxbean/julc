@@ -253,6 +253,7 @@ public final class ReplEngine {
                 Map.entry("Builtins", "Low-level UPLC builtins (sha2_256, iData, headList, ...)"),
                 Map.entry("ListsLib", "List operations (length, head, tail, map, filter, ...)"),
                 Map.entry("MapLib", "Map operations (lookup, member, insert, delete, ...)"),
+                Map.entry("CompactLookupLib", "Experimental shared on-chain lookups"),
                 Map.entry("ValuesLib", "Value/multi-asset operations (leq, eq, singleton, ...)"),
                 Map.entry("OutputLib", "Transaction output helpers (outputsAt, lovelacePaidTo, ...)"),
                 Map.entry("ContextsLib", "ScriptContext accessors (txInfoMint, findOwnInput, ...)"),

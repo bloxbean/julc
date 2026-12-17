@@ -1,0 +1,38 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchSharedSwap {
+    @Param static PolicyId policy;
+    @Param static TokenName token;
+
+    @Entrypoint
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var input = ContextsLib.findOwnInput(ctx).get().resolved();
+        var outs = tx.outputs().filter(o -> Builtins.equalsData(o.address(), input.address()));
+        if (outs.isEmpty() || !outs.tail().isEmpty()) return false;
+        var out = outs.head();
+        BigInteger x = ada(input.value());
+        BigInteger y = asset(input.value());
+        BigInteger a = ada(out.value());
+        BigInteger b = asset(out.value());
+        if (x.compareTo(BigInteger.ZERO) <= 0 || y.compareTo(BigInteger.ZERO) <= 0
+                || a.compareTo(BigInteger.ZERO) <= 0 || b.compareTo(BigInteger.ZERO) <= 0) return false;
+        boolean direction = (a.compareTo(x) > 0 && b.compareTo(y) < 0) || (a.compareTo(x) < 0 && b.compareTo(y) > 0);
+        return direction && a.multiply(b).compareTo(x.multiply(y)) >= 0;
+    }
+
+    static BigInteger ada(Value value) {
+        return value.lovelaceOf();
+    }
+
+    static BigInteger asset(Value value) {
+        return value.assetOf(policy, token);
+    }
+}

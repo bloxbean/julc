@@ -31,7 +31,7 @@ class DiamondTupleBytesTest {
                 """;
         var b0 = Map.of(OptimizationLevel.NONE, "1b1bbe1f6fcbcbaa", OptimizationLevel.BASELINE, "eee430cff383e62b",
                 OptimizationLevel.PV11_SAFE, "eee430cff383e62b", OptimizationLevel.PV11_COSTED, "eee430cff383e62b");
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             var bytes = UplcFlatEncoder.encodeProgram(new JulcCompiler(StdlibRegistry.defaultRegistry(),
                     new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m").program());
             var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 16);

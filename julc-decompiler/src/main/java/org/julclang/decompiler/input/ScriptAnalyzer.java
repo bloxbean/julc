@@ -91,58 +91,66 @@ public final class ScriptAnalyzer {
         final Map<String, Integer> nodeCounts = new LinkedHashMap<>();
         final Set<DefaultFun> builtinsUsed = new TreeSet<>(Comparator.comparingInt(DefaultFun::flatCode));
 
-        void walk(Term term, int depth) {
-            totalNodes++;
-            maxDepth = Math.max(maxDepth, depth);
+        /**
+         * Counts every node under {@code root}, in pre-order. The pending work is kept on the heap: a script as deployed
+         * can nest tens of thousands of lambdas in a few kilobytes, and its disassembly is read before anything refuses it.
+         */
+        void walk(Term root, int rootDepth) {
+            record Visit(Term term, int depth) {}
+            var pending = new ArrayDeque<Visit>();
+            pending.push(new Visit(root, rootDepth));
+            while (!pending.isEmpty()) {
+                var visit = pending.pop();
+                int depth = visit.depth();
+                totalNodes++;
+                maxDepth = Math.max(maxDepth, depth);
 
-            switch (term) {
-                case Term.Var _ -> count("Var");
-                case Term.Lam lam -> {
-                    count("Lam");
-                    lamCount++;
-                    walk(lam.body(), depth + 1);
-                }
-                case Term.Apply app -> {
-                    count("Apply");
-                    applyCount++;
-                    walk(app.function(), depth + 1);
-                    walk(app.argument(), depth + 1);
-                }
-                case Term.Force f -> {
-                    count("Force");
-                    forceCount++;
-                    walk(f.term(), depth + 1);
-                }
-                case Term.Delay d -> {
-                    count("Delay");
-                    delayCount++;
-                    walk(d.term(), depth + 1);
-                }
-                case Term.Const _ -> {
-                    count("Const");
-                    constCount++;
-                }
-                case Term.Builtin b -> {
-                    count("Builtin");
-                    builtinsUsed.add(b.fun());
-                }
-                case Term.Error _ -> {
-                    count("Error");
-                    errorCount++;
-                }
-                case Term.Constr c -> {
-                    count("Constr");
-                    hasConstrCase = true;
-                    for (var field : c.fields()) {
-                        walk(field, depth + 1);
+                switch (visit.term()) {
+                    case Term.Var _ -> count("Var");
+                    case Term.Lam lam -> {
+                        count("Lam");
+                        lamCount++;
+                        pending.push(new Visit(lam.body(), depth + 1));
                     }
-                }
-                case Term.Case cs -> {
-                    count("Case");
-                    hasConstrCase = true;
-                    walk(cs.scrutinee(), depth + 1);
-                    for (var branch : cs.branches()) {
-                        walk(branch, depth + 1);
+                    case Term.Apply app -> {
+                        count("Apply");
+                        applyCount++;
+                        // The function is popped first: nodes are met in the order the recursion met them.
+                        pending.push(new Visit(app.argument(), depth + 1));
+                        pending.push(new Visit(app.function(), depth + 1));
+                    }
+                    case Term.Force f -> {
+                        count("Force");
+                        forceCount++;
+                        pending.push(new Visit(f.term(), depth + 1));
+                    }
+                    case Term.Delay d -> {
+                        count("Delay");
+                        delayCount++;
+                        pending.push(new Visit(d.term(), depth + 1));
+                    }
+                    case Term.Const _ -> {
+                        count("Const");
+                        constCount++;
+                    }
+                    case Term.Builtin b -> {
+                        count("Builtin");
+                        builtinsUsed.add(b.fun());
+                    }
+                    case Term.Error _ -> {
+                        count("Error");
+                        errorCount++;
+                    }
+                    case Term.Constr c -> {
+                        count("Constr");
+                        hasConstrCase = true;
+                        for (var field : c.fields().reversed()) pending.push(new Visit(field, depth + 1));
+                    }
+                    case Term.Case cs -> {
+                        count("Case");
+                        hasConstrCase = true;
+                        for (var branch : cs.branches().reversed()) pending.push(new Visit(branch, depth + 1));
+                        pending.push(new Visit(cs.scrutinee(), depth + 1));
                     }
                 }
             }

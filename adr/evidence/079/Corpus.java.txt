@@ -1,0 +1,45 @@
+package org.julclang.compiler.uplc;
+import org.julclang.compiler.*; import org.julclang.core.*; import org.julclang.core.flat.*; import org.julclang.stdlib.StdlibRegistry;
+import java.nio.file.*; import java.util.*; import java.util.regex.*; import java.util.stream.*;
+/** Compiles the corpus. args: outDir corpusDir. Writes <name>.<variant>.flat and sizes.tsv. */
+public class Corpus {
+  static final Pattern ANN = Pattern.compile("(?m)^@(Spending|Minting|Multi|Withdraw|Voting|Proposing|Certifying)Validator\\b");
+  static Map<String, LibrarySource> CP;
+  static final StringBuilder TSV = new StringBuilder("set\tname\tNONE\tBASELINE\tBASE_PV11_NO16_17\tSAFE\tCOSTED\tno16\tno17\tno15\n");
+  static Path out;
+  public static void main(String[] a) throws Exception {
+    out = Path.of(a[0]); Files.createDirectories(out); Path c = Path.of(a[1]);
+    CP = LibrarySourceResolver.scanClasspathSources(Corpus.class.getClassLoader(), p -> {});
+    tree("counter", c.resolve("counter")); tree("jex", c.resolve("jex")); tree("cip113", c.resolve("cip113"));
+    for (String s : List.of("joust", "joustex")) try (var ds = Files.list(c.resolve(s))) { for (Path d : ds.sorted().toList()) {
+      var libs = new ArrayList<String>(); try (var ls = Files.list(d.resolve("libs"))) { for (Path l : ls.sorted().toList()) libs.add(Files.readString(l)); }
+      one(s, d.getFileName().toString().replaceAll("-.*", ""), Files.readString(d.resolve("validator.java")), libs); } }
+    Files.writeString(out.resolve("sizes.tsv"), TSV); }
+  static void tree(String set, Path root) throws Exception {
+    var all = new ArrayList<String>(); try (var s = Files.walk(root)) { for (Path p : s.filter(x -> x.toString().endsWith(".java")).sorted().toList()) all.add(Files.readString(p)); }
+    for (String t : all) if (ANN.matcher(t).find()) { Matcher m = Pattern.compile("(?m)^\\s*(?:public\\s+|final\\s+)*class\\s+(\\w+)").matcher(t); m.find(); one(set, m.group(1), t, all); } }
+  static CompileResult comp(String src, List<String> libTexts, OptimizationLevel lvl, String... off) {
+    var pool = new LinkedHashMap<String, LibrarySource>(CP);
+    for (String t : libTexts) { var l = LibrarySourceResolver.librarySource(t); if (l != null) pool.put(l.fqcn(), l); }
+    var o = new CompilerOptions().setTarget(CompilerTarget.PLUTUS_V3_PV11).setOptimizationLevel(lvl);
+    for (String r : off) o.disableOptimizationRule(r);
+    o.setJarLibrarySources(LibrarySourceResolver.jarSourceTexts(pool, CP));
+    var libs = LibrarySourceResolver.resolveLibrarySources(src, pool);
+    var r = new JulcCompiler(StdlibRegistry.defaultRegistry(), o).compileContractWithDetails(src, libs.stream().map(LibrarySource::source).toList()).compileResult();
+    if (r.hasErrors()) throw new IllegalStateException(r.diagnostics().toString()); return r; }
+  static void one(String set, String name, String src, List<String> libs) {
+    try {
+      String D1 = "pv11.o16.shared-handler-bindings", D2 = "pv11.o17.shared-closed-values", O15 = "pv11.o15.projection-sharing";
+      var safe = comp(src, libs, OptimizationLevel.PV11_SAFE);
+      var no = comp(src, libs, OptimizationLevel.PV11_SAFE, D1, D2);
+      var no16 = comp(src, libs, OptimizationLevel.PV11_SAFE, D1);
+      int[] v = { sz(comp(src, libs, OptimizationLevel.NONE)), sz(comp(src, libs, OptimizationLevel.BASELINE)), sz(no), sz(safe), sz(comp(src, libs, OptimizationLevel.PV11_COSTED)),
+        sz(no16), sz(comp(src, libs, OptimizationLevel.PV11_SAFE, D2)), sz(comp(src, libs, OptimizationLevel.PV11_SAFE, O15)) };
+      Term raw = new UplcGenerator(CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE)), null).generate(safe.pirTerm());
+      w(set, name, "safe", safe.program()); w(set, name, "baseline", comp(src, libs, OptimizationLevel.BASELINE).program()); w(set, name, "none", comp(src, libs, OptimizationLevel.NONE).program()); w(set,name,"no15",comp(src, libs, OptimizationLevel.PV11_SAFE, O15).program()); Files.createDirectories(out.resolve("pir")); Files.writeString(out.resolve("pir").resolve(set+"."+name+".pir"), safe.pirPretty()); w(set, name, "nosize", no.program()); w(set, name, "raw", Program.plutusV3(raw));
+      Files.writeString(out.resolve(set + "." + name + ".safe.uplc"), safe.uplcFormatted()); Files.writeString(out.resolve(set + "." + name + ".nosize.uplc"), no.uplcFormatted());
+      TSV.append(set + "\t" + name + "\t" + Arrays.stream(v).mapToObj(String::valueOf).collect(Collectors.joining("\t")) + "\n");
+    } catch (Throwable t) { System.out.println("SKIP " + set + " " + name + " " + String.valueOf(t.getMessage()).lines().limit(2).map(x->x.substring(0,Math.min(160,x.length()))).collect(Collectors.joining(" ")) + " " + t.getClass()); } }
+  static void w(String set, String name, String v, Program p) throws Exception { Files.createDirectories(out.resolve(v)); Files.write(out.resolve(v).resolve(set + "." + name + ".flat"), UplcFlatEncoder.encodeProgram(p)); }
+  static int sz(CompileResult r) { return UplcFlatEncoder.encodeProgram(r.program()).length; }
+}

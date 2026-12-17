@@ -1,0 +1,17 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.Credential;
+import org.julclang.ledger.ScriptContext;
+import org.julclang.stdlib.annotation.Entrypoint;
+import org.julclang.stdlib.annotation.Param;
+import org.julclang.stdlib.annotation.SpendingValidator;
+
+// Benchmark only. Apply a validated, canonical credential as in the Aiken signature.
+@SpendingValidator
+public class PortTypedLogicBase {
+    @Param static Credential stakeCred;
+
+    @Entrypoint
+    public static boolean validate(PlutusData redeemer, ScriptContext ctx) {
+        return ctx.txInfo().withdrawals().containsKey(stakeCred);
+    }
+}

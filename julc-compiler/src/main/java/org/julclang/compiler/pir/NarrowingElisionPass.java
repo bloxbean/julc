@@ -28,7 +28,7 @@ import java.util.Map;
  *   <li>The value: for {@code -2^31 <= x < 2^31}, {@code x + 2^31} is in {@code [0, 2^32)}, so {@code mod} leaves it, and the
  *       subtraction gives {@code x}. This is an identity on integers, and holds wherever the term came from.</li>
  *   <li>Failure and traces: {@code x} is evaluated once and first in both forms. The three builtins cannot fail on an integer
- *       (the modulus is a non-zero constant) and do not trace, and {@link #rangeOf} knows a range only of a term that leaves an
+ *       in {@code int}'s range (the modulus is a non-zero constant, and no operand is near a limit) and do not trace, and {@link #rangeOf} knows a range only of a term that leaves an
  *       integer, so nothing else that could fail or trace is removed.</li>
  *   <li>Cost: a removed wrap runs three builtins fewer and holds three constants fewer where it runs, and the script is smaller. On a
  *       path that evaluates a method but does not call it, {@code \i. f(B, i)} can reduce to a partial application that costs a few

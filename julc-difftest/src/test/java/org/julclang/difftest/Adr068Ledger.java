@@ -58,7 +58,9 @@ import java.util.stream.Stream;
  */
 final class Adr068Ledger {
 
-    static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.values());
+    /** The levels the frozen tables have rows for: a level that is added later has none (ADR-079 V9). */
+    static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
+            OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
 
     /** One diagnostic: level, code (null when uncoded), message without run-to-run noise, and its anchor. */
     record Diagnostic(String level, String code, String message, String file, int line, int column) {

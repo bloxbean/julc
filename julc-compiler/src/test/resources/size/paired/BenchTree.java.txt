@@ -1,0 +1,27 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@SpendingValidator
+public class BenchTree {
+    public sealed interface Tree permits Leaf, Node {}
+    public record Leaf(BigInteger value) implements Tree {}
+    public record Node(Tree left, Tree right) implements Tree {}
+    public record Check(Tree tree, BigInteger expected) {}
+    static BigInteger total(Tree t) {
+        return switch(t) {
+            case Leaf l -> l.value();
+            case Node n -> total(n.left()).add(total(n.right()));
+        };
+    }
+
+    @Entrypoint
+    public static boolean validate(Check r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        return total(r.tree()).equals(r.expected());
+    }
+}

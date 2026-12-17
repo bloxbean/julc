@@ -1,6 +1,7 @@
 package org.julclang.compiler.pir;
 
 import org.julclang.compiler.CompilerTypeDiagnostics;
+import org.julclang.core.BuiltinSemantics;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 import org.julclang.core.recursion.Trampoline;
@@ -244,10 +245,14 @@ public final class PirHelpers {
         return new PirTerm.IfThenElse(below, new PirTerm.Error(type), body);
     }
 
-    /** Whether {@code term} is an integer constant of at least {@code least}, which no check can fail. */
+    /**
+     * Whether {@code term} is an integer constant of at least {@code least}, which no check can fail: one past what the
+     * check's builtin takes ({@link BuiltinSemantics.ArgType#BOUNDED_INTEGER}) fails it whatever it is compared with.
+     */
     public static boolean isConstantAtLeast(PirTerm term, long least) {
         return term instanceof PirTerm.Const constant && constant.value() instanceof Constant.IntegerConst integer
-                && integer.value().compareTo(BigInteger.valueOf(least)) >= 0;
+                && integer.value().compareTo(BigInteger.valueOf(least)) >= 0
+                && BuiltinSemantics.constantMatches(integer, BuiltinSemantics.ArgType.BOUNDED_INTEGER);
     }
 
     /**
@@ -295,25 +300,46 @@ public final class PirHelpers {
         return term instanceof PirTerm.Var && !isMethodRead(term) || term instanceof PirTerm.Const || isConstantArithmetic(term);
     }
 
+    /** The bits a value inside {@link #isConstantArithmetic constant arithmetic} may have; its builtins accept twice as many. */
+    private static final long CONSTANT_ARITHMETIC_BITS = 1 << 17;
+
     /**
      * Integer addition, subtraction or multiplication of integer constants, or of such terms: a negative literal such as
      * {@code -5} ({@code 0 - 5}, as the frontend lowers it), or {@code 1 + 2}. It cannot fail and has no effect. Bound, it
      * would fold to a constant that the optimizer does not copy into each read, so it is left to fold where it is read.
+     * <p>
+     * These builtins do fail on an operand of 2^262143 or more ({@link BuiltinSemantics.ArgType#BOUNDED_INTEGER}), so the term
+     * must not come near that. A sum or a difference has at most one bit more than its longer operand, so without products no
+     * value has more bits than the longest constant and one for each operation. A product has at most the bits of both
+     * operands, so with products none has more than all the constants together, with one more for each. That is never less
+     * than the first bound, so the walk ends where the first is passed, which also bounds it on a term with shared parts.
      */
     private static boolean isConstantArithmetic(PirTerm term) {
         if (arithmeticOperands(term) == null) return false;
         // A work list over the operands, not recursion: a long sum of constants nests as deep as it is long (issue #327).
         var pending = new ArrayDeque<PirTerm>();
         pending.push(term);
+        long longest = 0;
+        long together = 0;
+        long operations = 0;
+        boolean products = false;
         while (!pending.isEmpty()) {
             var next = pending.pop();
-            if (next instanceof PirTerm.Const(Constant.IntegerConst _)) continue;
+            if (next instanceof PirTerm.Const(Constant.IntegerConst(var value))) {
+                longest = Math.max(longest, value.bitLength());
+                together += value.bitLength() + 1L;
+                if (longest + operations > CONSTANT_ARITHMETIC_BITS) return false;
+                continue;
+            }
             var operands = arithmeticOperands(next);
             if (operands == null) return false;
+            operations++;
+            if (longest + operations > CONSTANT_ARITHMETIC_BITS) return false;
+            products |= next instanceof PirTerm.App(PirTerm.App(PirTerm.Builtin(var fun), _), _) && fun == DefaultFun.MultiplyInteger;
             pending.push(operands.get(1));
             pending.push(operands.get(0));
         }
-        return true;
+        return !products || together <= CONSTANT_ARITHMETIC_BITS;
     }
 
     /** The two operands of integer addition, subtraction or multiplication, or null. */

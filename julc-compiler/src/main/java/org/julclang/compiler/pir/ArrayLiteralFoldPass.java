@@ -3,6 +3,7 @@ package org.julclang.compiler.pir;
 import org.julclang.compiler.CompilationContext;
 import org.julclang.compiler.debug.PirDebugProvenance;
 import org.julclang.core.ArraySemantics;
+import org.julclang.core.BuiltinSemantics;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 import org.julclang.core.DefaultUni;
@@ -149,7 +150,10 @@ public final class ArrayLiteralFoldPass extends LiteralFoldPass {
                                 new Constant.ListConst(DATA, k.fields().stream().map(Constant::data).toList()))
                         : null;
                 case FstPair -> c.value() instanceof Constant.PairConst p ? p.first() : null;
-                case DecodeUtf8 -> c.value() instanceof Constant.ByteStringConst b ? utf8(b.value()) : null;
+                // Past the limit the builtin fails at runtime.
+                case DecodeUtf8 -> c.value() instanceof Constant.ByteStringConst b
+                        && BuiltinSemantics.constantMatches(b, BuiltinSemantics.ArgType.BOUNDED_BYTESTRING)
+                        ? utf8(b.value()) : null;
                 default -> null;
             };
             if (result == null) return null;

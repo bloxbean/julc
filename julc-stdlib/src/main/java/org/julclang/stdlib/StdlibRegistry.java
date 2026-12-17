@@ -598,7 +598,7 @@ public final class StdlibRegistry implements StdlibLookup {
     public static java.util.Set<String> stdlibClassFqcns() {
         var fqcns = new java.util.LinkedHashSet<String>();
         fqcns.add(PKG + "Builtins");
-        for (String lib : List.of("ContextsLib", "ListsLib", "MapLib", "ValuesLib",
+        for (String lib : List.of("ContextsLib", "ListsLib", "MapLib", "ValuesLib", "CompactLookupLib",
                 "OutputLib", "MathLib", "IntervalLib", "CryptoLib",
                 "ByteStringLib", "BitwiseLib", "AddressLib", "BlsLib", "NativeValueLib")) {
             fqcns.add(LIB + lib);

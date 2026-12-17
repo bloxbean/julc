@@ -45,8 +45,13 @@ public class ValidatorWrapper {
     private final StrictBoundaryGenerator boundaryGenerator;
 
     public ValidatorWrapper(Map<String, PirType> namedDefinitions) {
+        this(namedDefinitions, null);
+    }
+
+    /** A wrapper whose datum and redeemer checks are recorded in {@code forms}, for I6's fork (ADR-079). */
+    public ValidatorWrapper(Map<String, PirType> namedDefinitions, BoundaryForms forms) {
         this.boundaryGenerator = new StrictBoundaryGenerator(
-                Objects.requireNonNull(namedDefinitions, "namedDefinitions"));
+                Objects.requireNonNull(namedDefinitions, "namedDefinitions"), forms);
     }
 
     /**

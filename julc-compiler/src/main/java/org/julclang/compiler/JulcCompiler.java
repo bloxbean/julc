@@ -127,7 +127,7 @@ public class JulcCompiler {
         var context = CompilationContext.resolve(options);
         context.logf("Compiler target: %s", context.target().profileId());
         context.logf("Compiler version: %s", CompilerVersion.VERSION);
-        context.logf("Optimization level: %s", context.optimizationLevel());
+        context.logf("Optimization level: %s", context.requestedOptimizationLevel());
         if (context.optimizationCostProfile() != null) {
             context.logf("Configured compatibility cost profile (unused by compilation): %s (sha256=%s)",
                     context.optimizationCostProfile().profileId(),

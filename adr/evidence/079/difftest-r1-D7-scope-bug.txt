@@ -1,0 +1,16 @@
+# :julc-difftest:test with D5 to D9, first prototype (D7 without the scope guard): 2,270 completed, 8 failed, 5 skipped
+G1ShapesTest > aNonzeroTagVariantComponentIsReadThroughAChain() FAILED
+Adr068CallsHarnessTest > plainConstantStringsCompareAsJavaDoes(String) > [7] A + "y" == B FAILED
+Adr068CallsHarnessTest > plainConstantStringsCompareAsJavaDoes(String) > [8] B == A + "y" FAILED
+Adr068SwitchCorpusOnJavacTest > everyProgramKeepsItsFrozenAnswer() FAILED
+Adr069JavacFilteredPropertyTest > noProgramDiverges FAILED
+G1PropertyTest > generatedProgramsAgree FAILED
+Adr069PatternFlowPropertyTest > generatedProgramsAgree FAILED
+Adr070DowncastsPropertyTest > generatedProgramsAgree FAILED
+> Task :julc-difftest:test FAILED
+Variable index out of range: 1000000
+Variable index out of range: 1000012
+Variable index out of range: 1000013
+Variable index out of range: 1000014
+Variable index out of range: 1000019
+Variable index out of range: 1000022

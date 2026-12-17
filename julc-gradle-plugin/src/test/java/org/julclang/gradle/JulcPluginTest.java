@@ -138,6 +138,12 @@ class JulcPluginTest {
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
+                julc { optimization = 'pv11-compact-preview1' }
+                """);
+        assertTrue(createRunner("compileJulc").build().getOutput().contains("optimization: pv11-compact-preview1"));
+
+        Files.writeString(buildFile, """
+                plugins { id 'org.julclang.julc' }
                 julc { optimization = 'pv11-costed'; costProfile = 'latest' }
                 """);
         assertTrue(createRunner("compileJulc").buildAndFail().getOutput()

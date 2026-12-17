@@ -1,0 +1,27 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@MultiValidator
+public class BenchTransfer {
+    @Param static byte[] receiver;
+    @Param static PolicyId policy;
+    @Param static TokenName token;
+    @Param static BigInteger minimum;
+
+    @Entrypoint(purpose = Purpose.SPEND)
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        BigInteger paid = BigInteger.ZERO;
+        for (var out : tx.outputs()) {
+            if (out.address().credential() instanceof Credential.PubKeyCredential key && Builtins.equalsByteString(key.hash().hash(), receiver)) {
+                paid = paid.add(out.value().assetOf(policy, token));
+            }
+        }
+        return paid.compareTo(minimum) >= 0;
+    }
+}

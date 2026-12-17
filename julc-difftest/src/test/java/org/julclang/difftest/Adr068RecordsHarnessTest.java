@@ -120,7 +120,7 @@ class Adr068RecordsHarnessTest {
     private static void assertAgree(String members, PlutusData... args) {
         var report = run(RUNNER, members, args);
         assertTrue(report.all(Verdict.Kind.AGREE), report::describe);
-        assertEquals(4, report.results().size());
+        assertEquals(DiffConfig.allLevels().size(), report.results().size());
         report.results().forEach((config, result) -> {
         });
     }

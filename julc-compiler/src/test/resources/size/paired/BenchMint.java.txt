@@ -1,0 +1,20 @@
+import org.julclang.core.PlutusData;
+import org.julclang.ledger.*;
+import org.julclang.stdlib.annotation.*;
+import org.julclang.stdlib.lib.ContextsLib;
+import org.julclang.stdlib.Builtins;
+import java.math.BigInteger;
+
+// Synthetic benchmark fixture. Do not deploy.
+@MultiValidator
+public class BenchMint {
+    @Param static byte[] owner;
+    @Param static TokenName token;
+
+    @Entrypoint(purpose = Purpose.MINT)
+    public static boolean validate(PlutusData r, ScriptContext ctx) {
+        var tx = ctx.txInfo();
+        var ms = (ScriptInfo.MintingScript)ctx.scriptInfo();
+        return ContextsLib.signedBy(tx, owner) && tx.mint().assetOf(ms.policyId(), token).equals(BigInteger.ONE);
+    }
+}

@@ -3,6 +3,7 @@ package org.julclang.compiler.frontend.javac.lower;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.core.Constant;
@@ -125,7 +126,7 @@ class JavacCastsTest {
                     + "if (index % 2 == 0) { return v / 16; } else { return v % 16; } } static long m(byte[] p, int i) { return nibble(p, i); }",
     })
     void aCastInRangeHasNoWrapAtAnyLevel(String members) {
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             FrozenReference.assertSame("a cast in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
         }
     }
@@ -150,7 +151,7 @@ class JavacCastsTest {
             "static long r(long n) { if (n == 0) { return 5L; } else { return r(n - 1); } } static long m(long n) { return (int) r(n); }",
     })
     void aCastNotShownInRangeKeepsItsWrap(String members) {
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             // At M6 these bytes differ from the reference's erasure, which Adr068NarrowingHarnessTest holds to the JVM.
             FrozenReference.assertSame("a cast not in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
         }
@@ -316,7 +317,7 @@ class JavacCastsTest {
                     static boolean m(Value v, byte[] policy) { return ValuesLib.containsPolicy(v, policy); }
                 }
                 """;
-        for (var level : OptimizationLevel.values()) {
+        for (var level : HistoricalLevels.LEVELS) {
             FrozenReference.assertSameBytes("a Value's own view|" + level,
                     new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)).compileMethod(values, "m").program());
         }

@@ -479,7 +479,7 @@ public final class JavacCompilation {
             var function = lowering.method(entry.method(), parts.scope, context.isSourceMapEnabled());
             var parameters = entryParameters(entry.method(), function);
             var transformed = ValidatorAssembly.strictEntrypoint(function, parameters, facts.registry(),
-                    lowering.terms().provenance().rebuildsOf(function));
+                    lowering.terms().provenance().rebuildsOf(function), context.boundaryForms());
             strictErrors.addAll(transformed.errors());
             boolean hasDatum = parameters.size() == 3 && (autoDispatch ? entry.tag() == 1 : purpose == ScriptPurpose.SPENDING);
             entries.add(new ValidatorAssembly.Entry(entry.tag(), parameters.size(), transformed.function(),
