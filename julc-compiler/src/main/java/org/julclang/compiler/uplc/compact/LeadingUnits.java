@@ -47,6 +47,8 @@ final class LeadingUnits {
 
     /** ADR-079's identity of the rule. */
     static final String RULE = "pv11.o22.leading-unit-sharing";
+    /** ADR-082's alternative traversal. */
+    static final String PREFIX_RULE = "pv11.projection-prefix.v1";
 
     /**
      * The builtins that can write to the log when they succeed, which a repetition of must not be dropped. Read from Plutus at
@@ -178,11 +180,18 @@ final class LeadingUnits {
     /** The machine steps of the call that {@link #bits} priced last, the builtin's own cost left out. */
     private int steps;
 
-    private LeadingUnits() {
+    private final boolean preferPrefixes;
+
+    private LeadingUnits(boolean preferPrefixes) {
+        this.preferPrefixes = preferPrefixes;
     }
 
     static CompactPhase.Walked run(Node program) {
-        var rule = new LeadingUnits();
+        return run(program, false);
+    }
+
+    static CompactPhase.Walked run(Node program, boolean preferPrefixes) {
+        var rule = new LeadingUnits(preferPrefixes);
         rule.describe(program);
         rule.roots.add(new Root(program, true));
         while (!rule.roots.isEmpty()) {
@@ -361,6 +370,11 @@ final class LeadingUnits {
             case Node.Apply(var function, var argument) -> {
                 var unit = unit(node);
                 if (unit != null && unit.boundAt(places.get(node).start)) yield Trampoline.done(true);
+                // ADR-082. The entire unit already leads. Bind it intact before a smaller
+                // binding can make the rest of the projection too cheap to qualify.
+                if (preferPrefixes && unit != null && projection(node) && bind(node, unit, region)) {
+                    yield Trampoline.done(true);
+                }
                 yield walk(function, region).then(f -> walk(argument, region).map(a -> {
                     if (unit != null) return bind(node, unit, region);
                     var spine = spines.get(node);
@@ -378,6 +392,13 @@ final class LeadingUnits {
                 return false;
             });
         });
+    }
+
+    private boolean projection(Node node) {
+        return switch (spines.get(node).fun()) {
+            case TailList, HeadList, FstPair, SndPair, UnConstrData, UnIData, UnListData, UnMapData, UnBData -> true;
+            default -> false;
+        };
     }
 
     private Trampoline<Boolean> later(Node body) {

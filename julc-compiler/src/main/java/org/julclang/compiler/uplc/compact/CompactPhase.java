@@ -11,6 +11,7 @@ import org.julclang.core.flat.UplcFlatEncoder;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +32,20 @@ public final class CompactPhase {
      * the order they run.
      */
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
+
+    /** Additional versioned rules. None runs without explicit selection (ADR-082). */
+    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE,
+            SingleUseInline.LOOP_INPUT_RULE);
+
+    // ADR-082. Keep the original cumulative trials first on ties. Bound the work explicitly.
+    private static final List<Set<String>> TRIALS = List.of(
+            Set.of(DirectRecursion.RULE),
+            Set.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE),
+            Set.of(DirectRecursion.RULE, LeadingUnits.PREFIX_RULE, SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(LeadingUnits.PREFIX_RULE),
+            Set.of(SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(DirectRecursion.RULE, SingleUseInline.LOOP_INPUT_RULE),
+            Set.of(LeadingUnits.PREFIX_RULE, SingleUseInline.LOOP_INPUT_RULE));
 
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
@@ -77,8 +92,32 @@ public final class CompactPhase {
         var rewritten = rewrite(safe.term(), rules, Observer.NONE);
         var compact = new Program(safe.major(), safe.minor(), safe.patch(), rewritten.term());
         var report = compare(safe, compact, rewritten.steps(), context);
+        // Always compare the complete candidate with ordinary compact on this side of the fork.
+        // A lower intermediate node count alone says nothing about the final FLAT size.
+        for (var subset : trials(context)) {
+            var selected = new HashSet<>(rules);
+            selected.addAll(subset);
+            var trial = rewrite(safe.term(), selected, Observer.NONE);
+            if (trial.steps().stream().noneMatch(step -> subset.contains(step.rule()))) continue;
+            var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
+            var measured = compare(safe, candidate, trial.steps(), context);
+            if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
+                    || measured.compact().flatBytes() < report.compact().flatBytes())) {
+                compact = candidate;
+                report = measured;
+            }
+        }
         context.recordCompactReport(report);
         return report.emitted() == Emitted.COMPACT ? compact : safe;
+    }
+
+    private static List<Set<String>> trials(CompilationContext context) {
+        if (context.compactExperiments().isEmpty()) return List.of();
+        var enabled = new HashSet<>(context.compactExperiments());
+        enabled.removeAll(context.disabledOptimizationRules());
+        if (!context.ruleEnabled(LeadingUnits.RULE)) enabled.remove(LeadingUnits.PREFIX_RULE);
+        if (!context.ruleEnabled(SingleUseInline.RULE)) enabled.remove(SingleUseInline.LOOP_INPUT_RULE);
+        return TRIALS.stream().filter(enabled::containsAll).toList();
     }
 
     /** Whether {@code program} is one the ledger's deserializer is known to accept (ADR-079's eligible program). */
@@ -112,7 +151,15 @@ public final class CompactPhase {
     /** {@code term}, which must be closed, after {@code rules}. */
     static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
         var steps = new ArrayList<Step>();
-        Node program = rounds(Node.of(term), rules, steps, observer);
+        Node program = Node.of(term);
+        if (rules.contains(DirectRecursion.RULE)) {
+            program = walked(DirectRecursion.RULE, "FIX", program, DirectRecursion.run(program), steps, observer);
+        }
+        program = rounds(program, rules, steps, observer);
+        if (rules.contains(SingleUseInline.LOOP_INPUT_RULE)) {
+            program = walked(SingleUseInline.LOOP_INPUT_RULE, "INPUT", program, SingleUseInline.loopInputs(program),
+                    steps, observer);
+        }
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
         if (rules.contains(ClosedConstants.RULE)) {
             // Once and last: nothing after it undoes what it shares.
@@ -128,7 +175,9 @@ public final class CompactPhase {
      */
     private static Node leadingUnits(Node program, Set<String> rules, List<Step> steps, Observer observer) {
         int before = steps.size();
-        var shared = walked(LeadingUnits.RULE, "SCOPES", program, LeadingUnits.run(program), steps, observer);
+        boolean prefixes = rules.contains(LeadingUnits.PREFIX_RULE);
+        var rule = prefixes ? LeadingUnits.PREFIX_RULE : LeadingUnits.RULE;
+        var shared = walked(rule, "SCOPES", program, LeadingUnits.run(program, prefixes), steps, observer);
         if (steps.size() == before) return program;
         shared = rounds(shared, rules, steps, observer);
         if (steps.getLast().flatBytes() < size(Node.term(program))) return shared;
