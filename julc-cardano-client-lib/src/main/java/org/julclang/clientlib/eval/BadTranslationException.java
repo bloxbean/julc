@@ -32,7 +32,9 @@ public final class BadTranslationException extends UnsupportedOperationException
         /** PlutusV1/V2: a current treasury value ({@code guardConwayFeaturesForPlutusV1V2}). */
         CurrentTreasuryFieldNotSupported,
         /** PV12 V3/V4: an input is also used as a reference in this body. */
-        ReferenceInputsNotDisjointFromInputs
+        ReferenceInputsNotDisjointFromInputs,
+        /** PlutusV4 cannot represent pointer addresses in its output context. */
+        PointerPresentInOutput
     }
 
     private final ContextError contextError;

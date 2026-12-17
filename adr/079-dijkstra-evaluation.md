@@ -89,3 +89,13 @@ that a declared budget suffices. No compiler stages or VM defaults change.
 Test all four minting argument shapes, repeated guard pointers in siblings,
 missing languages and guard datum failures. Independent differential vectors
 remain a release requirement.
+
+## Pointer addresses
+
+The W49 Imp replay in bloxbean/yano#239 exposed 19 V1–V3 argument differences.
+Translate a pointer address to `StakingPtr slot txIndex certIndex` before
+building any transaction context. Apply the ledger's Word32 and Word16 bounds
+before narrowing. An out-of-range component normalizes the entire tuple to
+zero. Plutus V4 reports `PointerPresentInOutput` during context collection.
+This changes the address conversion shared by the estimator and the argument
+API. Compiler output and the VM remain unchanged.

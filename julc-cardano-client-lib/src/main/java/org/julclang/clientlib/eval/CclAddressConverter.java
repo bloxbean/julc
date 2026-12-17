@@ -8,6 +8,8 @@ import org.julclang.ledger.PubKeyHash;
 import org.julclang.ledger.ScriptHash;
 import org.julclang.ledger.StakingCredential;
 
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.util.Optional;
 
 /**
@@ -75,6 +77,20 @@ final class CclAddressConverter {
             return Optional.empty();
         }
 
+        if (addrType == AddressType.Ptr) {
+            var bytes = ByteBuffer.wrap(cclAddr.getDelegationCredentialHash().orElseThrow());
+            long slot = component(bytes);
+            long tx = component(bytes);
+            long cert = component(bytes);
+            if (bytes.hasRemaining()) throw new IllegalArgumentException("Trailing pointer address bytes");
+            // Ledger.Credential.mkPtrNormalized resets the entire pointer on overflow.
+            if (slot > 0xffff_ffffL || tx > 0xffff || cert > 0xffff) {
+                return Optional.of(new StakingCredential.StakingPtr(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO));
+            }
+            return Optional.of(new StakingCredential.StakingPtr(
+                    BigInteger.valueOf(slot), BigInteger.valueOf(tx), BigInteger.valueOf(cert)));
+        }
+
         return cclAddr.getDelegationCredentialHash().map(delegHash -> {
             Credential delegCred;
             if (cclAddr.isScriptHashInDelegationPart()) {
@@ -84,5 +100,16 @@ final class CclAddressConverter {
             }
             return new StakingCredential.StakingHash(delegCred);
         });
+    }
+
+    // CCL Pointer narrows indices to int. Preserve overflow until all three bounds have been checked.
+    private static long component(ByteBuffer bytes) {
+        long value = 0;
+        while (bytes.hasRemaining()) {
+            int b = Byte.toUnsignedInt(bytes.get());
+            if (value <= 0xffff_ffffL) value = (value << 7) | (b & 0x7f);
+            if (b < 0x80) return value;
+        }
+        throw new IllegalArgumentException("Truncated pointer address");
     }
 }

@@ -180,7 +180,8 @@ final class DijkstraContext {
         var address = out.address();
         var stake = encodeOptional(address.stakingCredential(), credential -> switch (credential) {
             case StakingCredential.StakingHash(var hash) -> hash.toPlutusData();
-            case StakingCredential.StakingPtr ignored -> throw new IllegalArgumentException("V4 pointer address");
+            case StakingCredential.StakingPtr ignored -> throw new BadTranslationException(
+                    BadTranslationException.ContextError.PointerPresentInOutput, "V4 pointer address");
         });
         return list(list(address.credential().toPlutusData(), stake), out.value().toPlutusData(),
                 out.datum().toPlutusData(), encodeOptional(out.referenceScript(), ScriptHash::toPlutusData));
