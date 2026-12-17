@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "julcVersion": "0.1.0-pre22",
-  "generatedAt": "2026-11-19T12:02:13.161Z",
+  "generatedAt": "2026-12-17T12:41:12.604Z",
   "counts": {
-    "stdlibClasses": 15,
-    "stdlibMethods": 186,
+    "stdlibClasses": 16,
+    "stdlibMethods": 188,
     "ledgerTypes": 34,
     "diagnostics": 137,
     "examples": 47
@@ -886,6 +886,41 @@
           ],
           "returns": "BigInteger",
           "doc": "Recursive helper: accumulate decimal value left-to-right."
+        }
+      ]
+    },
+    "CompactLookupLib": {
+      "fqcn": "org.julclang.stdlib.lib.CompactLookupLib",
+      "summary": "Experimental (ADR-080). Shared lookups for validators that read several keys. Measure the entire script and its execution costs before choosing these helpers.",
+      "methodCount": 2,
+      "methods": [
+        {
+          "name": "lovelaceOf",
+          "signature": "BigInteger lovelaceOf(Value value)",
+          "params": [
+            {
+              "name": "value",
+              "type": "Value"
+            }
+          ],
+          "returns": "BigInteger",
+          "doc": "Read ADA by key through the same search as #assetOf."
+        },
+        {
+          "name": "findInput",
+          "signature": "Optional<TxInInfo> findInput(TxInfo tx, TxOutRef ref)",
+          "params": [
+            {
+              "name": "tx",
+              "type": "TxInfo"
+            },
+            {
+              "name": "ref",
+              "type": "TxOutRef"
+            }
+          ],
+          "returns": "Optional<TxInInfo>",
+          "doc": "Scan all spending inputs for the supplied transaction id and index. Return the last match, or empty if absent. The caller supplies the reference and remains responsible for checking the script purpose."
         }
       ]
     },

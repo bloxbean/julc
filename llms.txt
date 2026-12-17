@@ -1,7 +1,7 @@
 # JuLC
 
 julcVersion: 0.1.0-pre22
-generatedAt: 2026-11-19T12:02:13.104Z
+generatedAt: 2026-12-17T12:41:12.566Z
 
 > JuLC compiles a safe subset of Java to Plutus V3 UPLC for Cardano smart contracts. Java developers write validators as ordinary classes (records, sealed interfaces, switch expressions); the compiler produces efficient Plutus scripts.
 
@@ -12,7 +12,7 @@ Key facts an AI agent should know before generating JuLC code:
 - Validators are annotated `@SpendingValidator`, `@MintingValidator`, `@CertifyingValidator`, `@WithdrawValidator`, `@VotingValidator`, or `@ProposingValidator`. The entrypoint is a `static` method annotated `@Entrypoint`.
 - **Always prefer high-level ledger type classes** — `TxOut`, `Value`, `Address`, `OutputDatum`, `Credential`, sealed-interface variants (e.g. `Vote.Yes`), `JulcList<T>`, `JulcMap<K,V>`, `Optional<T>`, `Tuple2`/`Tuple3` — over raw `PlutusData.ConstrData/IntData/BytesData/MapData/ListData`. Raw `PlutusData` constructors (subtypes: `ConstrData`, `IntData`, `BytesData`, `MapData`, `ListData`) are an **anti-pattern** in nearly all on-chain code.
 - The Java subset is restricted: no mutation after assignment, no lambda `.apply()`, no uninitialized variables, no `return` inside `while` loops, no reflection, no I/O.
-- Stdlib lives in `org.julclang.stdlib.lib.*` and is imported per library: `ContextsLib`, `ListsLib`, `ValuesLib`, `MapLib`, `OutputLib`, `MathLib`, `IntervalLib`, `CryptoLib`, `ByteStringLib`, `BitwiseLib`, `AddressLib`, `BlsLib`, `NativeValueLib`.
+- Stdlib lives in `org.julclang.stdlib.lib.*` and is imported per library: `ContextsLib`, `ListsLib`, `ValuesLib`, `MapLib`, `OutputLib`, `MathLib`, `IntervalLib`, `CryptoLib`, `ByteStringLib`, `BitwiseLib`, `AddressLib`, `BlsLib`, `NativeValueLib`, `CompactLookupLib`.
 
 ## Start here for AI agents
 

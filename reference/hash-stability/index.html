@@ -89,7 +89,10 @@ Keep the original script bytes, hash and compilation report. The same inputs mus
 the same bytes. Out-of-band compiler-version metadata can differ without changing a script.</p>
 <p>The pre17 freeze preserves the existing <code dir="auto">plutus-v3-pv11-uplc-1.1.0</code> target, <code dir="auto">pv11-safe</code>
 default and bounded rule set. <code dir="auto">pv11-costed</code> remains opt-in and adds structural list-to-array
-promotion; it does not require or consume a numeric compiler cost model. Performance-only
+promotion; it does not require or consume a numeric compiler cost model. <code dir="auto">pv11-compact-preview1</code>
+is opt-in too, and a preview: it is for measuring script size, a release may change what it emits
+(its identifier then takes a new number), and a script that it makes smaller has another hash, and so
+another address, than at <code dir="auto">pv11-safe</code>. Performance-only
 improvements must not silently change existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.</p>
 <p><strong>Correctness takes priority over hash stability.</strong> An announced fix can change affected

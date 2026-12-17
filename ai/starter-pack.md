@@ -435,6 +435,14 @@ or `Builtins.scalarsFromList(JulcList<BigInteger>)`/
 `scalarsEmpty()`/`scalarsCons(s, ss)`; a cons puts its element first. Declare BLS locals with the typed
 names or `var`; a `byte[]` local holding a point is `JULC0041`.
 
+### CompactLookupLib (experimental)
+
+Prefer typed `Value.assetOf` by default. Measure repeated lookups with
+`CompactLookupLib.assetOf(value, Builtins.bData(policy), Builtins.bData(name))`.
+`allTokenAmountsEqual` scans the entire inner map and passes on an empty map.
+Check presence separately. `findInput` returns the last match and needs a
+separate purpose check. Recursion can exhaust the JVM stack off-chain.
+
 ### NativeValueLib (PV11)
 Native Mary-era `Value` operations use opaque `JulcValue`. Convert explicitly
 with `fromData(PlutusData)` and `toData(JulcValue)`; native Value is not Data.
@@ -524,6 +532,13 @@ Plutus builtins exposed by the Java API include `equalsByteString`, `equalsData`
 - `byte[] intToDecimalStep(BigInteger n, byte[] acc)` — Recursive helper: divmod by 10, prepend digit char.
 - `BigInteger utf8ToInteger(byte[] bs)` — Parse a UTF-8 decimal string (e.g. bytes of "42") to an integer. Inverse of #intToDecimalString(BigInteger). Assumes all bytes are ASCII digits ('0'-'9'). No sign handling.
 - `BigInteger utf8ToIntegerStep(byte[] bs, long idx, long len, BigInteger acc)` — Recursive helper: accumulate decimal value left-to-right.
+
+#### CompactLookupLib
+
+*Experimental (ADR-080). Shared lookups for validators that read several keys. Measure the entire script and its execution costs before choosing these helpers.*
+
+- `BigInteger lovelaceOf(Value value)` — Read ADA by key through the same search as #assetOf.
+- `Optional<TxInInfo> findInput(TxInfo tx, TxOutRef ref)` — Scan all spending inputs for the supplied transaction id and index. Return the last match, or empty if absent. The caller supplies the reference and remains responsible for checking the script purpose.
 
 #### ContextsLib
 

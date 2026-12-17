@@ -3,7 +3,7 @@
 > Single-file dump of the JuLC docsite, suitable for AI agent ingestion.
 
 julcVersion: 0.1.0-pre22
-Generated: 2026-11-19T12:02:13.104Z
+Generated: 2026-12-17T12:41:12.566Z
 Site: https://julc.dev
 Repo: https://github.com/bloxbean/julc
 Examples: https://github.com/bloxbean/julc-examples
@@ -743,6 +743,14 @@ or `Builtins.scalarsFromList(JulcList<BigInteger>)`/
 `scalarsEmpty()`/`scalarsCons(s, ss)`; a cons puts its element first. Declare BLS locals with the typed
 names or `var`; a `byte[]` local holding a point is `JULC0041`.
 
+##### CompactLookupLib (experimental)
+
+Prefer typed `Value.assetOf` by default. Measure repeated lookups with
+`CompactLookupLib.assetOf(value, Builtins.bData(policy), Builtins.bData(name))`.
+`allTokenAmountsEqual` scans the entire inner map and passes on an empty map.
+Check presence separately. `findInput` returns the last match and needs a
+separate purpose check. Recursion can exhaust the JVM stack off-chain.
+
 ##### NativeValueLib (PV11)
 Native Mary-era `Value` operations use opaque `JulcValue`. Convert explicitly
 with `fromData(PlutusData)` and `toData(JulcValue)`; native Value is not Data.
@@ -832,6 +840,13 @@ Plutus builtins exposed by the Java API include `equalsByteString`, `equalsData`
 - `byte[] intToDecimalStep(BigInteger n, byte[] acc)` — Recursive helper: divmod by 10, prepend digit char.
 - `BigInteger utf8ToInteger(byte[] bs)` — Parse a UTF-8 decimal string (e.g. bytes of "42") to an integer. Inverse of #intToDecimalString(BigInteger). Assumes all bytes are ASCII digits ('0'-'9'). No sign handling.
 - `BigInteger utf8ToIntegerStep(byte[] bs, long idx, long len, BigInteger acc)` — Recursive helper: accumulate decimal value left-to-right.
+
+###### CompactLookupLib
+
+*Experimental (ADR-080). Shared lookups for validators that read several keys. Measure the entire script and its execution costs before choosing these helpers.*
+
+- `BigInteger lovelaceOf(Value value)` — Read ADA by key through the same search as #assetOf.
+- `Optional<TxInInfo> findInput(TxInfo tx, TxOutRef ref)` — Scan all spending inputs for the supplied transaction id and index. Return the last match, or empty if absent. The caller supplies the reference and remains responsible for checking the script purpose.
 
 ###### ContextsLib
 
@@ -2063,7 +2078,7 @@ and preparing transactions.
 #### Next Steps
 
 - [Getting Started](/getting-started/) — comprehensive guide covering all language features
-- [Standard Library Reference](/stdlib/stdlib-guide/) — all 13 stdlib libraries
+- [Standard Library Reference](/stdlib/stdlib-guide/) — all 14 stdlib libraries
 - [Testing Guide](/guides/testing-guide/) — unit tests, property-based testing, budget analysis
 - [Examples](/reference/examples/) — 12 example validators
 
@@ -11980,7 +11995,7 @@ Source: https://julc.dev/stdlib/stdlib-guide/
 
 > JuLC Standard Library Usage Guide - JuLC documentation
 
-The JuLC standard library provides 13 on-chain libraries in the `org.julclang.stdlib.lib` package. Each library is annotated with `@OnchainLibrary` and compiled from Java source to UPLC. All methods are `static` and can be called directly from your validator code.
+The JuLC standard library provides 14 on-chain libraries in the `org.julclang.stdlib.lib` package. Each library is annotated with `@OnchainLibrary` and compiled from Java source to UPLC. All methods are `static` and can be called directly from your validator code.
 
 #### Overview
 
@@ -11988,6 +12003,7 @@ The JuLC standard library provides 13 on-chain libraries in the `org.julclang.st
 |---------|-------------|---------|
 | **ContextsLib** | `org.julclang.stdlib.lib.ContextsLib` | Script context, TxInfo field access, signatory checks, datum lookup |
 | **ListsLib** | `org.julclang.stdlib.lib.ListsLib` | List construction, traversal, search, and higher-order functions |
+| **CompactLookupLib** | `org.julclang.stdlib.lib.CompactLookupLib` | Experimental shared lookups |
 | **ValuesLib** | `org.julclang.stdlib.lib.ValuesLib` | Multi-asset Value comparison, arithmetic, and extraction |
 | **MapLib** | `org.julclang.stdlib.lib.MapLib` | Association list (map) lookup, insert, delete, keys/values |
 | **OutputLib** | `org.julclang.stdlib.lib.OutputLib` | Output filtering by address/token, lovelace summation, datum extraction |
@@ -12053,6 +12069,29 @@ The JuLC standard library provides 13 on-chain libraries in the `org.julclang.st
 | `containsBytes(list, target)` | Check if bytestring list contains value (EqualsByteString) |
 | `hasDuplicateInts(list)` | Check for duplicate integers |
 | `hasDuplicateBytes(list)` | Check for duplicate bytestrings |
+
+##### CompactLookupLib
+
+**Experimental (ADR-080).** Prefer typed `Value.assetOf` unless measurements
+justify sharing. Given a policy as `byte[]`, obtain the inner map with
+`var tokens = ValuesLib._tokensOf(Builtins.unMapData(value), Builtins.bData(policy));`
+using the low-level stdlib helper. Check presence separately when required.
+A malformed suffix can still fail after a quantity mismatch. Very large lists
+can exhaust the JVM stack off-chain.
+
+| Method | Description |
+|--------|-------------|
+| `assetOf(value, policy, token)` | Search by two `PlutusData.BytesData` keys, returning zero for a missing key |
+| `lovelaceOf(value)` | Read ADA using the same search with two empty keys |
+| `allTokenAmountsEqual(tokens, expected)` | Check every quantity, even after a mismatch. Empty maps pass |
+| `findInput(tx, ref)` | Return the last matching spending input as an Optional. Check script purpose separately |
+
+Reviewer measurements on the Java VM illustrate the trade-off. At 502 policies
+and PV11_SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
+`ValuesLib.lovelaceOf` and `Value.assetOf`, respectively. With 300 inputs,
+`findInput(tx, ref).isPresent()` cost 6.9% more CPU at PV11_SAFE and 3.5%
+more at PV11_COMPACT than an inline scan. Measure the whole validator with
+representative input sizes.
 
 ##### ValuesLib
 
@@ -12561,6 +12600,14 @@ class ForEachExample {
 ValuesLib operates on Plutus `Value` types, which are nested maps: `Map<PolicyId, Map<TokenName, Integer>>`. Lovelace is stored under the empty bytestring policy and token name.
 
 ##### Extracting Amounts
+
+If a validator looks up both tokens and ADA, try sharing the search with
+`CompactLookupLib.assetOf(value, Builtins.bData(policy), Builtins.bData(name))`
+and `CompactLookupLib.lovelaceOf(value)`. The first matching policy and the first
+matching token decide. The search returns zero for a missing key. It recurses
+through the entries, so large off-chain maps can exhaust the Java stack.
+Measure the whole script and its execution budgets before choosing these
+methods. Changing the source can change the script hash.
 
 ```java
 import java.math.BigInteger;
@@ -14486,6 +14533,22 @@ Import from `org.julclang.stdlib.lib.*` in validators. See [Standard Library Gui
 `ListsLib` declares no `any`, `all`, `find`, `foldl`, `map`, `filter` or `zip` in Java, so
 javac rejects those calls (`JULC0085`). Use the `JulcList` instance methods, or an accumulator
 loop for a fold.
+
+##### CompactLookupLib
+
+**Experimental (ADR-080).** Prefer typed `Value.assetOf` unless measurements
+justify sharing. Given a policy as `byte[]`, obtain the inner map with
+`var tokens = ValuesLib._tokensOf(Builtins.unMapData(value), Builtins.bData(policy));`
+using the low-level stdlib helper. Check presence separately when required.
+A malformed suffix can still fail after a quantity mismatch. Very large lists
+can exhaust the JVM stack off-chain.
+
+| Method | Args | Description |
+|--------|------|-------------|
+| `assetOf(value, policy, token)` | Value, BytesData, BytesData | First matching amount or zero, with pre-encoded keys |
+| `lovelaceOf(value)` | Value | ADA via the same recursive lookup |
+| `allTokenAmountsEqual(tokens, expected)` | MapData, BigInteger | Check every quantity, even after a mismatch. Empty maps pass |
+| `findInput(tx, ref)` | TxInfo, TxOutRef | Return the last matching spending input as an Optional. Check script purpose separately |
 
 ##### ValuesLib
 
@@ -20983,7 +21046,7 @@ JuLC is organized into focused modules. Here are the key ones grouped by role:
 | Module | Role | Key Types |
 |--------|------|-----------|
 | `julc-compiler` | Java source → UPLC compilation (36 Java files) | `JulcCompiler`, `Lowering`, `PirTerm`, `PirType`, `UplcGenerator` |
-| `julc-stdlib` | On-chain standard library (13 libraries, ~65 methods) | `StdlibRegistry`, `ListsLib`, `MapLib`, `ValuesLib`, etc. |
+| `julc-stdlib` | On-chain standard library (14 libraries) | `StdlibRegistry`, `ListsLib`, `MapLib`, `ValuesLib`, etc. |
 
 ##### Runtime (execution)
 
@@ -21796,7 +21859,7 @@ private PirTerm generateMethodCall(MethodCallExpr mce) {
 | Math delegates | `Math.abs()`, `Math.max()`, `Math.min()` |
 | Factory methods | `Optional.of()`, `Optional.empty()`, `PubKeyHash.of()` |
 
-##### 13 On-Chain Libraries
+##### 14 On-Chain Libraries
 
 These are `@OnchainLibrary`-annotated Java classes compiled from source:
 
@@ -21804,6 +21867,7 @@ These are `@OnchainLibrary`-annotated Java classes compiled from source:
 |---------|---------|-------|
 | `ListsLib` | 17+ | List operations + HOFs (map, filter, any, all, find, foldl, zip) |
 | `MapLib` | 9 | Map operations (lookup, insert, delete, keys, values) |
+| `CompactLookupLib` | 4 | Shared asset, ADA and spending input lookups and token quantity checks |
 | `ValuesLib` | 9 | Multi-asset Value operations (add, subtract, compare) |
 | `ContextsLib` | 13 | ScriptContext/TxInfo field extraction helpers |
 | `OutputLib` | 8 | TxOut querying (outputsAt, lovelacePaidTo, etc.) |
@@ -25995,7 +26059,10 @@ the same bytes. Out-of-band compiler-version metadata can differ without changin
 
 The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target, `pv11-safe`
 default and bounded rule set. `pv11-costed` remains opt-in and adds structural list-to-array
-promotion; it does not require or consume a numeric compiler cost model. Performance-only
+promotion; it does not require or consume a numeric compiler cost model. `pv11-compact-preview1`
+is opt-in too, and a preview: it is for measuring script size, a release may change what it emits
+(its identifier then takes a new number), and a script that it makes smaller has another hash, and so
+another address, than at `pv11-safe`. Performance-only
 improvements must not silently change existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.
 
