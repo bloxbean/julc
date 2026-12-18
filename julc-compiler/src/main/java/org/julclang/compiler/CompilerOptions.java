@@ -23,6 +23,7 @@ public class CompilerOptions {
     private OptimizationLevel optimizationLevel = OptimizationLevel.DEFAULT;
     private OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules = new LinkedHashSet<>();
+    private final Set<String> compactExperiments = new LinkedHashSet<>();
     private Consumer<String> logger = System.out::println;
     private Set<String> jarLibrarySources = Set.of();
 
@@ -91,6 +92,21 @@ public class CompilerOptions {
     /** The rule ids passed to {@link #disableOptimizationRule(String)}, in insertion order. */
     public Set<String> getDisabledOptimizationRules() {
         return Collections.unmodifiableSet(disabledOptimizationRules);
+    }
+
+    /**
+     * Opt into one versioned compiler experiment (ADR-082). Requires PV11_COMPACT.
+     * Identifiers are checked when the options are resolved. Source-map builds stay safe.
+     * Disabling the same rule takes precedence. This selection can change script hashes.
+     */
+    public CompilerOptions enableCompactExperiment(String ruleId) {
+        compactExperiments.add(Objects.requireNonNull(ruleId, "ruleId"));
+        return this;
+    }
+
+    /** Individually requested experiments, before applying the disabled-rule set. */
+    public Set<String> getCompactExperiments() {
+        return Collections.unmodifiableSet(compactExperiments);
     }
 
     public CompilerOptions setVerbose(boolean verbose) {
