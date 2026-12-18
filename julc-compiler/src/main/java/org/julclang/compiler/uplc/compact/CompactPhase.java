@@ -32,6 +32,9 @@ public final class CompactPhase {
      */
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
+    /** Additional versioned rules. None runs without explicit selection (ADR-082). */
+    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE);
+
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
 
@@ -77,6 +80,20 @@ public final class CompactPhase {
         var rewritten = rewrite(safe.term(), rules, Observer.NONE);
         var compact = new Program(safe.major(), safe.minor(), safe.patch(), rewritten.term());
         var report = compare(safe, compact, rewritten.steps(), context);
+        // Always compare the complete candidate with ordinary compact on this side of the fork.
+        // A lower intermediate node count alone says nothing about the final FLAT size.
+        if (context.compactExperiments().contains(DirectRecursion.RULE) && context.ruleEnabled(DirectRecursion.RULE)) {
+            var trial = experiment(safe.term(), rules);
+            if (trial != null) {
+                var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
+                var measured = compare(safe, candidate, trial.steps(), context);
+                if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
+                        || measured.compact().flatBytes() < report.compact().flatBytes())) {
+                    compact = candidate;
+                    report = measured;
+                }
+            }
+        }
         context.recordCompactReport(report);
         return report.emitted() == Emitted.COMPACT ? compact : safe;
     }
@@ -111,8 +128,18 @@ public final class CompactPhase {
 
     /** {@code term}, which must be closed, after {@code rules}. */
     static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
+        return finish(term, Node.of(term), rules, new ArrayList<>(), observer);
+    }
+
+    private static Rewritten experiment(Term term, Set<String> rules) {
         var steps = new ArrayList<Step>();
-        Node program = rounds(Node.of(term), rules, steps, observer);
+        Node input = Node.of(term);
+        var trial = walked(DirectRecursion.RULE, "FIX", input, DirectRecursion.run(input), steps, Observer.NONE);
+        return steps.isEmpty() ? null : finish(term, trial, rules, steps, Observer.NONE);
+    }
+
+    private static Rewritten finish(Term term, Node input, Set<String> rules, List<Step> steps, Observer observer) {
+        Node program = rounds(input, rules, steps, observer);
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
         if (rules.contains(ClosedConstants.RULE)) {
             // Once and last: nothing after it undoes what it shares.

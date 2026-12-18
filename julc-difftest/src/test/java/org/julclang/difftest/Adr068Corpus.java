@@ -71,6 +71,7 @@ final class Adr068Corpus {
         final String costProfile;
         final boolean sourceMap;
         final List<String> disabledRules;
+        final List<String> compactExperiments;
         final Source main;
         final List<Source> libraries;
         final TreeSet<String> tags = new TreeSet<>();
@@ -86,7 +87,8 @@ final class Adr068Corpus {
         final TreeMap<String, String> unreplayableInstantiations = new TreeMap<>();
 
         Case(String key, String entry, String method, String lookup, String target, String costProfile,
-             boolean sourceMap, List<String> disabledRules, Source main, List<Source> libraries) {
+             boolean sourceMap, List<String> disabledRules, List<String> compactExperiments,
+             Source main, List<Source> libraries) {
             this.key = key;
             this.entry = entry;
             this.method = method;
@@ -95,13 +97,14 @@ final class Adr068Corpus {
             this.costProfile = costProfile;
             this.sourceMap = sourceMap;
             this.disabledRules = List.copyOf(disabledRules);
+            this.compactExperiments = List.copyOf(compactExperiments);
             this.main = main;
             this.libraries = List.copyOf(libraries);
         }
 
         /** This case with no library, under the same key: what the root compiles to by itself (D8). */
         Case rootAlone() {
-            return new Case(key, entry, method, lookup, target, costProfile, sourceMap, disabledRules, main, List.of());
+            return new Case(key, entry, method, lookup, target, costProfile, sourceMap, disabledRules, compactExperiments, main, List.of());
         }
 
         /** The tag prefixes: {@code recorded}, {@code diffcase}, … */
@@ -195,6 +198,7 @@ final class Adr068Corpus {
         String entry = null, method = null, lookup = null, target = null, costProfile = null;
         boolean sourceMap = false;
         List<String> disabled = List.of();
+        List<String> experiments = List.of();
         Source main = null;
         var libraries = new ArrayList<Source>();
         for (String line : text.lines().toList()) {
@@ -207,6 +211,7 @@ final class Adr068Corpus {
                 case "target" -> target = value;
                 case "costProfile" -> costProfile = value;
                 case "sourceMap" -> sourceMap = Boolean.parseBoolean(value);
+                case "compactExperiments" -> experiments = List.of(value.split(","));
                 case "disabledRules" -> disabled = List.of(value.split(","));
                 case "source" -> main = readSource(dir, value);
                 case "library" -> libraries.add(readSource(dir, value));
@@ -217,7 +222,7 @@ final class Adr068Corpus {
         String key = CorpusFiles.sha256(text);
         Case existing = cases.get(key);
         if (existing != null) return existing;
-        var c = new Case(key, entry, method, lookup, target, costProfile, sourceMap, disabled, main, libraries);
+        var c = new Case(key, entry, method, lookup, target, costProfile, sourceMap, disabled, experiments, main, libraries);
         cases.put(key, c);
         return c;
     }
@@ -252,7 +257,7 @@ final class Adr068Corpus {
                 libraries.stream().map(Source::ref).toList());
         String key = CorpusFiles.sha256(text);
         Case c = cases.computeIfAbsent(key, k -> new Case(k, entry, method, lookup, options.getTarget().profileId(), null,
-                false, List.of(), main, libraries));
+                false, List.of(), List.of(), main, libraries));
         c.tags.add(tag);
         return c;
     }

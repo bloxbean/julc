@@ -17,6 +17,7 @@ import org.julclang.compiler.corpus.RequestText;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.pir.StdlibLookup;
+import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.PlutusData;
 import org.julclang.core.cbor.PlutusDataCborEncoder;
 import org.julclang.core.corpus.CorpusFiles;
@@ -242,7 +243,13 @@ final class Adr068Ledger {
     static CompilerOptions options(Adr068Corpus.Case c, OptimizationLevel level, boolean sourceMap) {
         var options = new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(sourceMap)
                 .setLogger(message -> { });
-        c.disabledRules.forEach(options::disableOptimizationRule);
+        // A compact experiment and its override belong to the same level. Other IDs still go through validation.
+        for (var id : c.disabledRules) {
+            if (level.pv11CompactRulesEnabled() || !CompactPhase.EXPERIMENTS.contains(id)) {
+                options.disableOptimizationRule(id);
+            }
+        }
+        if (level.pv11CompactRulesEnabled()) c.compactExperiments.forEach(options::enableCompactExperiment);
         if (c.costProfile != null) options.setOptimizationCostProfile(OptimizationCostProfiles.forId(c.costProfile.split(" ")[0]));
         return options;
     }

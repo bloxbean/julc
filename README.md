@@ -156,6 +156,14 @@ pre-optimization lowering. See the
 [release notes](docs/src/content/docs/reference/release-notes.md) for the
 enabled rules, configuration options, measured costs, and hash migration.
 
+The [compact preview](adr/079-whole-program-script-size.md) starts from
+`PV11_SAFE` and adds script-size rewrites, including shared boundary checks.
+Select `OptimizationLevel.PV11_COMPACT` in Java or set
+`julc { optimization = 'pv11-compact-preview1' }` in Gradle. Source-map builds
+skip the compact rewrites. Neither profile enables the
+[direct recursion experiment](adr/082-compact-loop-experiments.md) on its own.
+Changing the profile can change the script hash and address.
+
 Compilation requires no cost model, including at the opt-in `pv11-costed` level.
 Benchmarks pin `plutus-v3-pv11-costs-v1`; transaction evaluation uses parameters
 supplied by the caller or integration. See the
