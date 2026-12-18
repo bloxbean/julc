@@ -179,7 +179,7 @@ class PirDeepTermTest {
 
     @Test
     void literalFoldsRunOnDeepTerms() throws InterruptedException {
-        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE));
+        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         // lengthOfArray(listToArray([iData 1])) folds to 1 at the bottom of a deep term.
         var literal = call(DefaultFun.LengthOfArray, call(DefaultFun.ListToArray,
                 call2(DefaultFun.MkCons, call(DefaultFun.IData, integer(1)),
@@ -200,7 +200,7 @@ class PirDeepTermTest {
 
     @Test
     void pairDestructuringRunsOnDeepTerms() throws InterruptedException {
-        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE));
+        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         var p = new PirTerm.Var("p", PAIR);
         var reads = add(call(DefaultFun.FstPair, p),
                 call(DefaultFun.UnIData, call(DefaultFun.HeadList, call(DefaultFun.SndPair, p))));

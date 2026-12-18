@@ -143,13 +143,13 @@ class O10ArrayLiteralFoldTest {
                         }
                         if (provider.equals("Java")) javaResult = after;
                         if (!provider.equals("Java")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), inputLabel);
-                        if (level == OptimizationLevel.PV11_SAFE && provider.equals("Java")) {
+                        if (level == OptimizationLevel.SAFE && provider.equals("Java")) {
                             System.out.println("ARRAY_LITERAL_COST " + fixture.name() + " " + input + " "
                                     + before.budgetConsumed() + " -> " + after.budgetConsumed());
                         }
                     }
                 }
-                if (level == OptimizationLevel.PV11_SAFE) {
+                if (level == OptimizationLevel.SAFE) {
                     System.out.println("ARRAY_LITERAL_ARTIFACT " + fixture.name() + " " + offBytes.length + " -> " + onBytes.length + " "
                             + JulcScriptAdapter.scriptHash(off.program()) + " -> " + JulcScriptAdapter.scriptHash(on.program()));
                 }
@@ -170,12 +170,12 @@ class O10ArrayLiteralFoldTest {
 
         // ListToArray of a list literal, bare or through a once-bound local; a runtime element blocks.
         var toArray = app(builtin(DefaultFun.ListToArray), list);
-        assertEquals(new PirTerm.Const(array), lower(toArray, OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(array), lower(toArray, OptimizationLevel.SAFE));
         assertSame(toArray, lower(toArray, OptimizationLevel.BASELINE));
-        assertSame(toArray, lowerWith(context(OptimizationLevel.PV11_SAFE, ArrayLiteralFoldPass.RULE), toArray));
+        assertSame(toArray, lowerWith(context(OptimizationLevel.SAFE, ArrayLiteralFoldPass.RULE), toArray));
         assertEquivalent(toArray);
         var viaLocal = new PirTerm.Let("xs", list, app(builtin(DefaultFun.LengthOfArray), app(builtin(DefaultFun.ListToArray), new PirTerm.Var("xs", DATA))));
-        assertEquals(new PirTerm.Const(Constant.integer(2)), assertInstanceOf(PirTerm.Let.class, lower(viaLocal, OptimizationLevel.PV11_SAFE)).body());
+        assertEquals(new PirTerm.Const(Constant.integer(2)), assertInstanceOf(PirTerm.Let.class, lower(viaLocal, OptimizationLevel.SAFE)).body());
         assertEquivalent(viaLocal);
         // A local nested in the list literal stands at the call site as a reference, not as a copy
         // of its constant (the review's finding): shared with a runtime use it blocks the
@@ -190,14 +190,14 @@ class O10ArrayLiteralFoldTest {
                                         cons(app(builtin(DefaultFun.BData), new PirTerm.Var("b", bytesType)), nil()))),
                                 new PirTerm.Var("i", INT))),
                         new PirTerm.Var("b", bytesType))));
-        assertSame(sharedElements, lower(sharedElements, OptimizationLevel.PV11_SAFE));
+        assertSame(sharedElements, lower(sharedElements, OptimizationLevel.SAFE));
         var twiceInside = new PirTerm.Let("b", wide, app(builtin(DefaultFun.ListToArray),
                 cons(app(builtin(DefaultFun.BData), new PirTerm.Var("b", bytesType)), cons(app(builtin(DefaultFun.BData), new PirTerm.Var("b", bytesType)), nil()))));
-        assertSame(twiceInside, lower(twiceInside, OptimizationLevel.PV11_SAFE));
+        assertSame(twiceInside, lower(twiceInside, OptimizationLevel.SAFE));
         assertEquivalent(twiceInside);
         var onceInside = new PirTerm.Let("b", wide, app(builtin(DefaultFun.LengthOfArray), app(builtin(DefaultFun.ListToArray),
                 cons(app(builtin(DefaultFun.BData), new PirTerm.Var("b", bytesType)), nil()))));
-        assertEquals(new PirTerm.Const(Constant.integer(1)), assertInstanceOf(PirTerm.Let.class, lower(onceInside, OptimizationLevel.PV11_SAFE)).body());
+        assertEquals(new PirTerm.Const(Constant.integer(1)), assertInstanceOf(PirTerm.Let.class, lower(onceInside, OptimizationLevel.SAFE)).body());
         assertEquivalent(onceInside);
         // Through a list local: the local dies with the conversion, but what its binding holds is
         // measured as it stands, so two references to a live `b` are two references (the second
@@ -210,12 +210,12 @@ class O10ArrayLiteralFoldTest {
                         app(builtin(DefaultFun.UnBData), app(builtin(DefaultFun.IndexArray),
                                 app(builtin(DefaultFun.ListToArray), new PirTerm.Var("xs", listType)), new PirTerm.Var("i", INT))),
                         new PirTerm.Var("b", bytesType)))));
-        assertSame(throughList, lower(throughList, OptimizationLevel.PV11_SAFE));
+        assertSame(throughList, lower(throughList, OptimizationLevel.SAFE));
         var throughListOnce = new PirTerm.Let("b", wide, new PirTerm.Let("xs",
                 cons(app(builtin(DefaultFun.BData), new PirTerm.Var("b", bytesType)), nil()),
                 app(builtin(DefaultFun.LengthOfArray), app(builtin(DefaultFun.ListToArray), new PirTerm.Var("xs", listType)))));
         assertEquals(new PirTerm.Const(Constant.integer(1)),
-                assertInstanceOf(PirTerm.Let.class, assertInstanceOf(PirTerm.Let.class, lower(throughListOnce, OptimizationLevel.PV11_SAFE)).body()).body());
+                assertInstanceOf(PirTerm.Let.class, assertInstanceOf(PirTerm.Let.class, lower(throughListOnce, OptimizationLevel.SAFE)).body()).body());
         assertEquivalent(throughListOnce);
         // The objective over a credited single-element literal, by element width: the array
         // constant carries the element as CBOR Data (a header per element, chunked in FLAT) while
@@ -229,20 +229,20 @@ class O10ArrayLiteralFoldTest {
             var chainBits = bits(Term.apply(Term.builtin(DefaultFun.ListToArray), Term.apply(Term.apply(Term.builtin(DefaultFun.MkCons),
                     Term.apply(Term.builtin(DefaultFun.BData), Term.const_(element))), Term.apply(Term.builtin(DefaultFun.MkNilData), Term.const_(Constant.unit())))));
             boolean fits = bits(Term.const_(arrayConst)) <= chainBits;
-            assertEquals(fits, assertInstanceOf(PirTerm.Let.class, lower(conversion, OptimizationLevel.PV11_SAFE)).body() instanceof PirTerm.Const, "width " + width);
-            assertEquals(fits, lower(app(builtin(DefaultFun.ListToArray), chain), OptimizationLevel.PV11_SAFE) instanceof PirTerm.Const, "bare width " + width);
+            assertEquals(fits, assertInstanceOf(PirTerm.Let.class, lower(conversion, OptimizationLevel.SAFE)).body() instanceof PirTerm.Const, "width " + width);
+            assertEquals(fits, lower(app(builtin(DefaultFun.ListToArray), chain), OptimizationLevel.SAFE) instanceof PirTerm.Const, "bare width " + width);
             System.out.println("ARRAY_LITERAL_OBJECTIVE bytes element width=" + width + " array=" + bits(Term.const_(arrayConst)) + " chain=" + chainBits + " folds=" + fits + " (bits)");
         }
         var runtime = new PirTerm.Lam("v", INT, app(builtin(DefaultFun.ListToArray),
                 cons(app(builtin(DefaultFun.IData), new PirTerm.Var("v", INT)), nil())));
-        assertSame(runtime, lower(runtime, OptimizationLevel.PV11_SAFE));
+        assertSame(runtime, lower(runtime, OptimizationLevel.SAFE));
         // Every wrapEncode element form: bytes, string, bool, nested list, a Data constant.
         var mixed = app(builtin(DefaultFun.ListToArray), cons(app(builtin(DefaultFun.BData), constant(Constant.byteString(new byte[]{7}))),
                 cons(app(builtin(DefaultFun.BData), app(builtin(DefaultFun.EncodeUtf8), constant(Constant.string("hé")))),
                 cons(PirHelpers.wrapEncode(constant(Constant.bool(true)), new PirType.BoolType()),
                 cons(app(builtin(DefaultFun.ListData), cons(one, nil())),
                 cons(constant(Constant.data(PlutusData.constr(3, PlutusData.integer(9)))), nil()))))));
-        var mixedArray = assertInstanceOf(PirTerm.Const.class, lower(mixed, OptimizationLevel.PV11_SAFE));
+        var mixedArray = assertInstanceOf(PirTerm.Const.class, lower(mixed, OptimizationLevel.SAFE));
         assertEquals(new Constant.ArrayConst(DATA_UNI, List.of(
                 Constant.data(PlutusData.bytes(new byte[]{7})),
                 Constant.data(PlutusData.bytes("hé".getBytes(java.nio.charset.StandardCharsets.UTF_8))),
@@ -252,41 +252,41 @@ class O10ArrayLiteralFoldTest {
         assertEquivalent(mixed);
 
         // LengthOfArray and IndexArray on an array literal; out-of-range and huge indexes stay and fail identically.
-        assertEquals(new PirTerm.Const(Constant.integer(2)), lower(app(builtin(DefaultFun.LengthOfArray), constant(array)), OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(Constant.integer(2)), lower(app(builtin(DefaultFun.LengthOfArray), constant(array)), OptimizationLevel.SAFE));
         assertEquals(new PirTerm.Const(Constant.data(PlutusData.integer(2))),
-                lower(app(builtin(DefaultFun.IndexArray), constant(array), constant(Constant.integer(1))), OptimizationLevel.PV11_SAFE));
+                lower(app(builtin(DefaultFun.IndexArray), constant(array), constant(Constant.integer(1))), OptimizationLevel.SAFE));
         for (var index : List.of(BigInteger.TWO, BigInteger.valueOf(-1), BigInteger.ONE.shiftLeft(63))) {
             var access = app(builtin(DefaultFun.IndexArray), constant(array), constant(Constant.integer(index)));
-            assertSame(access, lower(access, OptimizationLevel.PV11_SAFE), index.toString());
+            assertSame(access, lower(access, OptimizationLevel.SAFE), index.toString());
             assertEquivalent(access);
         }
 
         // Decodes fold only over an element this pass produced; a Data constant already in the
         // program, bare or through a literal local, is never touched, and a mismatched shape stays.
         var decodedAccess = app(builtin(DefaultFun.UnIData), app(builtin(DefaultFun.IndexArray), constant(array), constant(Constant.integer(0))));
-        assertEquals(new PirTerm.Const(Constant.integer(1)), lower(decodedAccess, OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(Constant.integer(1)), lower(decodedAccess, OptimizationLevel.SAFE));
         assertEquivalent(decodedAccess);
         var bareDecode = app(builtin(DefaultFun.UnIData), constant(Constant.data(PlutusData.integer(5))));
-        assertSame(bareDecode, lower(bareDecode, OptimizationLevel.PV11_SAFE));
+        assertSame(bareDecode, lower(bareDecode, OptimizationLevel.SAFE));
         var localDecode = new PirTerm.Let("d", constant(Constant.data(PlutusData.integer(5))), app(builtin(DefaultFun.UnIData), new PirTerm.Var("d", DATA)));
-        assertSame(localDecode, lower(localDecode, OptimizationLevel.PV11_SAFE));
+        assertSame(localDecode, lower(localDecode, OptimizationLevel.SAFE));
         var bytesArray = new Constant.ArrayConst(DATA_UNI, List.of(Constant.data(PlutusData.bytes(new byte[]{(byte) 0xff}))));
         var mismatched = app(builtin(DefaultFun.UnIData), app(builtin(DefaultFun.IndexArray), constant(bytesArray), constant(Constant.integer(0))));
-        var loweredMismatch = assertInstanceOf(PirTerm.App.class, lower(mismatched, OptimizationLevel.PV11_SAFE));
+        var loweredMismatch = assertInstanceOf(PirTerm.App.class, lower(mismatched, OptimizationLevel.SAFE));
         assertInstanceOf(PirTerm.Const.class, loweredMismatch.argument(), "the access folds, the decode stays");
         assertEquivalent(mismatched);
         var invalidUtf8 = app(builtin(DefaultFun.DecodeUtf8), app(builtin(DefaultFun.UnBData),
                 app(builtin(DefaultFun.IndexArray), constant(bytesArray), constant(Constant.integer(0)))));
-        var loweredUtf8 = assertInstanceOf(PirTerm.App.class, lower(invalidUtf8, OptimizationLevel.PV11_SAFE));
+        var loweredUtf8 = assertInstanceOf(PirTerm.App.class, lower(invalidUtf8, OptimizationLevel.SAFE));
         assertTrue(isBuiltin(loweredUtf8.function(), DefaultFun.DecodeUtf8));
         assertInstanceOf(PirTerm.Const.class, loweredUtf8.argument(), "the byte string decode folds, the UTF-8 decode stays");
         assertEquivalent(invalidUtf8);
         var boolArray = new Constant.ArrayConst(DATA_UNI, List.of(Constant.data(PlutusData.constr(1)), Constant.data(PlutusData.integer(4))));
         var boolAccess = PirHelpers.wrapDecode(app(builtin(DefaultFun.IndexArray), constant(boolArray), constant(Constant.integer(0))), new PirType.BoolType());
-        assertEquals(new PirTerm.Const(Constant.bool(true)), lower(boolAccess, OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(Constant.bool(true)), lower(boolAccess, OptimizationLevel.SAFE));
         assertEquivalent(boolAccess);
         var notConstr = PirHelpers.wrapDecode(app(builtin(DefaultFun.IndexArray), constant(boolArray), constant(Constant.integer(1))), new PirType.BoolType());
-        assertInstanceOf(PirTerm.App.class, lower(notConstr, OptimizationLevel.PV11_SAFE));
+        assertInstanceOf(PirTerm.App.class, lower(notConstr, OptimizationLevel.SAFE));
         assertEquivalent(notConstr);
 
         // Positions: the call's location moves to the literal.
@@ -294,7 +294,7 @@ class O10ArrayLiteralFoldTest {
         var at = new SourceLocation("Arr.java", 4, 2, "length");
         var length = app(builtin(DefaultFun.LengthOfArray), constant(array));
         positions.put(length, at);
-        var located = new ArrayLiteralFoldPass(context(OptimizationLevel.PV11_SAFE), positions).lower(length);
+        var located = new ArrayLiteralFoldPass(context(OptimizationLevel.SAFE), positions).lower(length);
         assertEquals(new PirTerm.Const(Constant.integer(2)), located.term());
         assertEquals(at, located.positions().get(located.term()));
 
@@ -308,7 +308,7 @@ class O10ArrayLiteralFoldTest {
             var access = app(builtin(DefaultFun.UnListData), app(builtin(DefaultFun.IndexArray), constant(holder), constant(Constant.integer(0))));
             var listConst = new Constant.ListConst(DATA_UNI, elems.stream().map(Constant::data).toList());
             boolean folds = bits(Term.const_(listConst)) <= bits(Term.apply(Term.builtin(DefaultFun.UnListData), Term.const_(Constant.data(element))));
-            assertEquals(folds, lower(access, OptimizationLevel.PV11_SAFE) instanceof PirTerm.Const, "unListData/" + items);
+            assertEquals(folds, lower(access, OptimizationLevel.SAFE) instanceof PirTerm.Const, "unListData/" + items);
             System.out.println("ARRAY_LITERAL_OBJECTIVE items=" + items + " unListData=" + folds);
         }
         // An array literal is always shorter than the list chain it replaces: the chain holds the
@@ -319,7 +319,7 @@ class O10ArrayLiteralFoldTest {
             for (int i = n - 1; i >= 0; i--) { chain = cons(intElement(1000 + i), chain); values.add(0, Constant.data(PlutusData.integer(1000 + i))); }
             var literal = new Constant.ArrayConst(DATA_UNI, values);
             assertTrue(bits(Term.const_(literal)) < bits(program(app(builtin(DefaultFun.ListToArray), chain))), "n=" + n);
-            assertEquals(new PirTerm.Const(literal), lower(app(builtin(DefaultFun.ListToArray), chain), OptimizationLevel.PV11_SAFE), "n=" + n);
+            assertEquals(new PirTerm.Const(literal), lower(app(builtin(DefaultFun.ListToArray), chain), OptimizationLevel.SAFE), "n=" + n);
         }
     }
 
@@ -521,7 +521,7 @@ class O10ArrayLiteralFoldTest {
     /** BASELINE (never folded) and safe-profile programs of a closed term agree on every backend. */
     private static void assertEquivalent(PirTerm term) {
         var baseline = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE)).compilePirToProgram(term);
-        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE)).compilePirToProgram(term);
+        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)).compilePirToProgram(term);
         EvalResult javaResult = null;
         for (String provider : PROVIDERS) {
             var before = evaluate(baseline, List.of(), provider);

@@ -45,7 +45,7 @@ class StrictSignaturesTest {
     private static final PlutusData OTHER = bytes(new byte[]{1});
 
     private static CompilerOptions options() {
-        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT);
+        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT);
     }
 
     private static CompileResult compile(CompilerOptions options) {
@@ -61,14 +61,14 @@ class StrictSignaturesTest {
     @Test
     void defaultIsSafeAndOrdinaryCompactDoesNotOptIn() {
         var defaults = new CompilerOptions();
-        assertEquals(OptimizationLevel.PV11_SAFE, defaults.getOptimizationLevel());
-        assertArrayEquals(flat(compile(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))),
+        assertEquals(OptimizationLevel.SAFE, defaults.getOptimizationLevel());
+        assertArrayEquals(flat(compile(new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))),
                 flat(compile(defaults)));
         var ordinary = compile(options());
         assertTrue(ordinary.compactReport().steps().stream().noneMatch(step -> step.rule().equals(RULE)));
         assertArrayEquals(flat(ordinary), flat(compile(options().disableOptimizationRule(RULE))));
         for (var level : OptimizationLevel.values()) {
-            if (level != OptimizationLevel.PV11_COMPACT) {
+            if (level != OptimizationLevel.COMPACT) {
                 assertThrows(IllegalArgumentException.class, () -> CompilationContext.resolve(
                         new CompilerOptions().setOptimizationLevel(level).enableCompactExperiment(RULE)));
             }

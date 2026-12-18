@@ -40,7 +40,7 @@ class SerialiseDataSourceEvalTest {
     static Stream<Arguments> configurations() {
         var cases = Stream.<Arguments>builder();
         for (var api : List.of("Builtins", "ByteStringLib")) {
-            for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+            for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
                 for (var backend : List.of("Java", "Scalus")) {
                     cases.add(Arguments.of(api, level, backend));
                 }

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class GeneratedNameCaptureTest {
     private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE, OptimizationLevel.COSTED);
 
     private static JulcCompiler compiler(OptimizationLevel level) {
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));

@@ -80,7 +80,7 @@ class CompactLevelDecompileTest {
         check(counter, (compiler, source) -> compiler.compile(source).program());
         check(RECURSIVE, (compiler, source) -> compiler.compileMethod(source, "sum").program());
         // A known accepting application: sum([1, 2], 1) is 3.
-        var sum = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT))
+        var sum = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT))
                 .compileMethod(RECURSIVE, "sum").program();
         var arguments = List.of(PlutusData.list(PlutusData.integer(1), PlutusData.integer(2)), PlutusData.integer(1));
         var before = vm().evaluateWithArgs(sum, arguments);
@@ -97,7 +97,7 @@ class CompactLevelDecompileTest {
     void aSharedFunctionAtTheRootKeepsTheArity() {
         Term f = Term.lam("x", Term.lam("a", Term.lam("b", Term.const_(Constant.unit()))));
         var program = Program.plutusV3(Term.apply(f, Term.delay(f)));
-        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)));
+        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)));
         assertTrue(UplcFlatEncoder.encodeProgram(compact).length < UplcFlatEncoder.encodeProgram(program).length);
         var hex = HexFormat.of().formatHex(wrapped(wrapped(UplcFlatEncoder.encodeProgram(compact))));
         var before = HexFormat.of().formatHex(wrapped(wrapped(UplcFlatEncoder.encodeProgram(program))));
@@ -114,7 +114,7 @@ class CompactLevelDecompileTest {
     void aSharedFunctionThatSubstitutionAppliesAtTheRootKeepsTheArity() {
         Term f = Term.lam("x", Term.lam("a", Term.lam("b", new Term.Constr(0, List.of(Term.var(3), Term.var(3))))));
         var program = Program.plutusV3(Term.apply(f, Term.delay(f)));
-        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
         var compact = CompactPhase.run(program, context);
         // D9's SHARE did this, and nothing else did anything: f is bound at the root and read twice.
         assertEquals(List.of("pv11.o24.closed-constant-sharing"), context.compactReport().steps().stream().map(step -> step.rule()).toList());
@@ -163,7 +163,7 @@ class CompactLevelDecompileTest {
         Term deep = new Term.Constr(0, List.of(literal, literal));
         for (int i = 0; i < lambdas; i++) deep = Term.lam("x", deep);
         var program = Program.plutusV3(deep);
-        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)));
+        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)));
         assertTrue(compact.term() instanceof Term.Apply(Term.Lam _, Term.Const _), "D9 shares the literal");
         var failure = new Throwable[1];
         var thread = new Thread(null, () -> {
@@ -262,7 +262,7 @@ class CompactLevelDecompileTest {
      */
     @Test
     void theParameterizedValidatorAcceptsBeforeAndAfterPeeling() {
-        var compact = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT))
+        var compact = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT))
                 .compile(PARAMETERIZED).program();
         byte[] owner = new byte[28];
         java.util.Arrays.fill(owner, (byte) 7);
@@ -296,7 +296,7 @@ class CompactLevelDecompileTest {
         Term body = Term.lam("p", Term.lam("ctx", new Term.Case(new Term.Constr(0, List.of(Term.var(3), Term.var(3), literal, literal)),
                 List.of(Term.lam("a", Term.lam("b", Term.lam("c", Term.lam("d", Term.const_(Constant.unit())))))))));
         var program = Program.plutusV3(Term.apply(Term.lam("x", body), literal));
-        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)));
+        var compact = CompactPhase.run(program, CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)));
         assertTrue(UplcFlatEncoder.encodeProgram(compact).length < UplcFlatEncoder.encodeProgram(program).length);
         var hex = HexFormat.of().formatHex(wrapped(wrapped(UplcFlatEncoder.encodeProgram(compact))));
         assertEquals(2, JulcDecompiler.disassemble(hex).stats().estimatedArity());
@@ -320,7 +320,7 @@ class CompactLevelDecompileTest {
                 .disableOptimizationRule(SharedBindings.RULE)
                 .disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE)), source);
         var compact = compile.apply(new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)), source);
+                new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)), source);
         var bytes = UplcFlatEncoder.encodeProgram(compact);
         assertTrue(bytes.length < UplcFlatEncoder.encodeProgram(plain).length, "the level changes the script");
         var hex = HexFormat.of().formatHex(wrapped(wrapped(bytes)));

@@ -14,7 +14,7 @@ change ledger encoding or alter a released configuration.
 
 ## Current behavior and scope
 
-PV11_SAFE is the default. Ordinary PV11_COMPACT runs the D5/D6 rounds,
+SAFE is the default. Ordinary COMPACT runs the D5/D6 rounds,
 D7 and D9 on each eligible lowering. This proposal implements only the
 first trial under the ADR-079 amendment. When explicitly requested, it
 adds one alternative to ordinary compact on each side of the boundary
@@ -31,7 +31,7 @@ Use the same eligible input on both trials and retain lexical binding
 identities. Each declaration has one binder and every read stays in scope.
 
 The compiler API accepts individually named, versioned experiments with
-PV11_COMPACT. The empty set is the default. A source-map build stays on the
+COMPACT. The empty set is the default. A source-map build stays on the
 existing safe path. Other levels reject these options. A disabled experiment
 cannot fire. Record the selection in the test corpus. No change to CLI,
 plugin or annotation processor defaults. Recompilation with a new selection
@@ -50,7 +50,7 @@ stack-safe walks.
 
 Select this rule with
 ```java
-new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
         .enableCompactExperiment("pv11.direct-recursion.v1");
 ```
 
@@ -118,7 +118,7 @@ iteration. Treat exhausted budgets and timeouts as inconclusive and fail
 these tests on any inconclusive result.
 
 Record the selection and any explicit override for replay. Apply both
-only at PV11_COMPACT. Keep the ADR-068 frozen level list intact. Exercise
+only at COMPACT. Keep the ADR-068 frozen level list intact. Exercise
 the recorded options explicitly in the differential suite.
 
 ## Open questions and promotion

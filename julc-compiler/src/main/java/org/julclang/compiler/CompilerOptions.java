@@ -77,7 +77,7 @@ public class CompilerOptions {
      * optimization report (for example {@code pv11.o8.value-sharing}). Only the PIR-to-PIR
      * passes listed by {@link CompilationContext#switchableOptimizationRules()} can be switched
      * off individually; any other identifier fails when compilation begins rather than being
-     * ignored. {@link OptimizationLevel#PV11_COMPACT} has rules of its own, which can be switched
+     * ignored. {@link OptimizationLevel#COMPACT} has rules of its own, which can be switched
      * off at that level only (ADR-079). The switch exists so that each rule can be reviewed, measured
      * and, if necessary, excluded on its own (ADR-044); the level remains the supported way to choose
      * a rollout.
@@ -95,7 +95,7 @@ public class CompilerOptions {
     }
 
     /**
-     * Opt into one versioned compiler experiment (ADR-082). Requires PV11_COMPACT.
+     * Opt into one versioned compiler experiment (ADR-082). Requires COMPACT.
      * Identifiers are checked when the options are resolved. Source-map builds stay safe.
      * Disabling the same rule takes precedence. This selection can change script hashes.
      */

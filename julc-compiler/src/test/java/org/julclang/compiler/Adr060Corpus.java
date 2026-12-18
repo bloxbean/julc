@@ -36,7 +36,7 @@ final class Adr060Corpus {
             "G2_CONS", "CONS_EMPTY_AND_MIXED", "CONS_LOOPS", "CONS_SWITCH", "CAST_VIEWS");
 
     static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-            OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+            OptimizationLevel.SAFE, OptimizationLevel.COSTED);
 
     static List<Entry> entries() {
         var entries = new ArrayList<Entry>();

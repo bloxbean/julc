@@ -32,7 +32,7 @@ class ExpModDecisionGateTest {
                         }
                     }
                     """.formatted(expression);
-            for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+            for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
                 var comparison = OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                         new OptimizationBenchmarkRunner.Fixture("expmod-decision", source, "run", cases),
                         level, OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);

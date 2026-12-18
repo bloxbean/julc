@@ -52,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * ADR-079 V3, the boundary oracle: today's {@code strict-data-v1} checker (a, {@code PV11_SAFE}), the checker of the compact
+ * ADR-079 V3, the boundary oracle: today's {@code strict-data-v1} checker (a, {@code SAFE}), the checker of the compact
  * level with every rule of {@code CompactPhase.LEVEL_RULES} but D3's {@code pv11.o18.boundary-functions} switched off (b), and a plain Java decoder written
  * from verification ADR-015 and the PV11 operand limits (c, {@link BoundaryReference}).
  * <p>
@@ -892,7 +892,7 @@ class BoundaryOracleTest {
      * case. The guard rebuilt with {@code else ()} (CX-R36); the wrapper applied to a traced context (CX-R37); an equal copy
      * of the wrapper's lambda (CX-R38); the wrapper's result bound as a method, which the backend delays past a trace
      * (CX-R39); a check built with an operand it does not read (CX-R40). An undeclared tag of a twelve-constructor sum
-     * does in each what it does at {@code PV11_SAFE}, with the same log.
+     * does in each what it does at {@code SAFE}, with the same log.
      */
     @Test
     void aCheckAnswersAsTodaysWhereverAProgramPutsIt() {
@@ -928,7 +928,7 @@ class BoundaryOracleTest {
             Decision reference = BoundaryReference.decide(WIDE, Map.of(), odd);
             for (var options : List.of(BoundaryRoutes.boundaryFunctionsOnly(), BoundaryRoutes.compact())) {
                 Compiled compiled = loweredWhole(options, shape.build(), shape.methods());
-                // D3's candidate has to be the program, or the comparison is of PV11_SAFE with itself (Codex CX-R49).
+                // D3's candidate has to be the program, or the comparison is of SAFE with itself (Codex CX-R49).
                 assertTrue(compiled.boundaryFunctionsEmitted(), shape.what() + ": D3's candidate is not the program, " + compiled.report());
                 Program changed = compiled.program();
                 Outcome is = BoundaryRoutes.run(changed, any, odd);
@@ -954,7 +954,7 @@ class BoundaryOracleTest {
      * The backend knows a method by its binder's spelling (Codex CX-R44): a method named as a binder of a check would have
      * that binder delayed as the method is. D3's binders take names that nothing in the program or among the names the
      * backend is given has; and where such a name is a binder of today's check, which is then what the backend delays at
-     * {@code PV11_SAFE} too, there is no D3 candidate, so the program is the one of that level. Either way nothing differs.
+     * {@code SAFE} too, there is no D3 candidate, so the program is the one of that level. Either way nothing differs.
      */
     @Test
     void aMethodNamedAsABinderOfACheckChangesNothing() {
@@ -1071,7 +1071,7 @@ class BoundaryOracleTest {
 
     /**
      * Codex CX-R55 through the lowering API: an outer function named as today's dispatcher, and an integer root whose
-     * decoded operand reads that name. The program compiles at the compact level as it does at {@code PV11_SAFE}, and
+     * decoded operand reads that name. The program compiles at the compact level as it does at {@code SAFE}, and
      * runs alike.
      */
     @Test
@@ -1433,7 +1433,7 @@ class BoundaryOracleTest {
             new PirType.Field("last", BYTES)));
 
     /**
-     * The CPU and memory of accepting runs over a wide sum and a record whose later fields are unread, at {@code PV11_SAFE},
+     * The CPU and memory of accepting runs over a wide sum and a record whose later fields are unread, at {@code SAFE},
      * with D3's rule alone, and at the compact level whole, on the Java VM. ADR-079 I5 lets D3 add three steps for each
      * shared checker; what is required here is that these runs cost no more, and the figures are printed.
      */
@@ -1469,13 +1469,13 @@ class BoundaryOracleTest {
                 String name = route + ", " + roots.what();
                 boolean d3 = emitted(name, safe, alone);
                 stats.add("programs " + (d3 ? "with" : "without") + " D3's candidate");
-                assertNotEquals(safe.program(), whole.program(), name + ": the compact level's program is PV11_SAFE's");
+                assertNotEquals(safe.program(), whole.program(), name + ": the compact level's program is SAFE's");
                 for (var pair : roots.pairs()) {
                     String what = name + ", variant " + ((PlutusData.ConstrData) (roots.datum() == WIDE ? pair[0] : pair[1])).constructorTag();
                     var was = BoundaryRoutes.budget(safe.program(), pair[0], pair[1]);
                     var with = BoundaryRoutes.budget(alone.program(), pair[0], pair[1]);
                     var is = BoundaryRoutes.budget(whole.program(), pair[0], pair[1]);
-                    System.out.printf("V3 BUDGET %s: PV11_SAFE cpu=%d mem=%d; D3 alone cpu=%d mem=%d; compact cpu=%d mem=%d%n", what,
+                    System.out.printf("V3 BUDGET %s: SAFE cpu=%d mem=%d; D3 alone cpu=%d mem=%d; compact cpu=%d mem=%d%n", what,
                             was.cpuSteps(), was.memoryUnits(), with.cpuSteps(), with.memoryUnits(), is.cpuSteps(), is.memoryUnits());
                     assertTrue(with.cpuSteps() <= was.cpuSteps() && with.memoryUnits() <= was.memoryUnits(), what + ": D3 alone costs more");
                     assertTrue(is.cpuSteps() <= was.cpuSteps() && is.memoryUnits() <= was.memoryUnits(), what + ": the compact level costs more");

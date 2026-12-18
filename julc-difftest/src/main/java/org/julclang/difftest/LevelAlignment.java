@@ -12,7 +12,7 @@ import java.util.Map;
  * The JVM has no operand limits, no strict boundary and no exhausted budget, so a level that turned a failure into a
  * success could agree with the JVM better than the level that kept it, and a pinned divergence could change on one level
  * without its verdict changing (issue #360). The script-size level promises more than agreement with Java: it does what
- * {@code PV11_SAFE}'s script does, failure text included (ADR-079 I1, I4), and that is what {@code NONE}'s script does, up to
+ * {@code SAFE}'s script does, failure text included (ADR-079 I1, I4), and that is what {@code NONE}'s script does, up to
  * the text of a failure, which the optimizer may change. A run whose budget ended says nothing.
  */
 final class LevelAlignment {
@@ -20,12 +20,12 @@ final class LevelAlignment {
     private LevelAlignment() {
     }
 
-    /** What the compact level does otherwise than {@code PV11_SAFE} and {@code NONE}, one line for each. */
+    /** What the compact level does otherwise than {@code SAFE} and {@code NONE}, one line for each. */
     static List<String> differences(Map<DiffConfig, DiffRunner.Result> results) {
         var differences = new ArrayList<String>();
         results.forEach((config, result) -> {
-            if (config.level() != OptimizationLevel.PV11_COMPACT) return;
-            compare(results, config, OptimizationLevel.PV11_SAFE, true, differences);
+            if (config.level() != OptimizationLevel.COMPACT) return;
+            compare(results, config, OptimizationLevel.SAFE, true, differences);
             compare(results, config, OptimizationLevel.NONE, false, differences);
         });
         return differences;

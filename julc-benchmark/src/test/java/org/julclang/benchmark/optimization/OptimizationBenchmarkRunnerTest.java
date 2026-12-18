@@ -30,7 +30,7 @@ class OptimizationBenchmarkRunnerTest {
 
         var comparison = OptimizationBenchmarkRunner.compare(
                 fixture,
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
                 List.of(OptimizationBenchmarkRunner.Backend.javaVm()));
 
@@ -44,7 +44,7 @@ class OptimizationBenchmarkRunnerTest {
         assertEquals("plutus-v3-pv11-costs-v1",
                 comparison.candidateArtifact().costProfileId());
         assertThrows(NullPointerException.class, () -> OptimizationBenchmarkRunner.compare(
-                fixture, OptimizationLevel.PV11_COSTED, null,
+                fixture, OptimizationLevel.COSTED, null,
                 List.of(OptimizationBenchmarkRunner.Backend.javaVm())));
         var markdown = comparison.toMarkdown();
         assertTrue(markdown.contains("| FLAT bytes |"));

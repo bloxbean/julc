@@ -414,7 +414,7 @@ class IfLoopContinuationTest {
      * Each guarded loop adds a bounded number of bytes: no level duplicates the continuation. ADR-079's compact level is
      * checked against a linear bound instead of step by step: D9 shares only closed values, and the loop's function stops
      * being closed once O17 shares a builtin it reads (here {@code nullList}, from the eighth loop), which costs one step of
-     * its saving once. It is never larger than {@code PV11_SAFE}'s program, which is checked step by step.
+     * its saving once. It is never larger than {@code SAFE}'s program, which is checked step by step.
      */
     @Test
     void sequentialGuardedLoopsHaveLinearFlatSizeAtEveryLevel() {
@@ -431,11 +431,11 @@ class IfLoopContinuationTest {
                 int size = UplcFlatEncoder.encodeProgram(compiled.program()).length;
                 if (n == 1) first = size;
                 if (n == 2) firstIncrement = size - previous;
-                if (level == OptimizationLevel.PV11_SAFE) safeSizes.put(n, size);
-                if (level == OptimizationLevel.PV11_COMPACT) {
+                if (level == OptimizationLevel.SAFE) safeSizes.put(n, size);
+                if (level == OptimizationLevel.COMPACT) {
                     assertTrue(size <= first + (n - 1) * 2 * firstIncrement,
                             level + "/" + n + ": size " + size + " above the linear bound from " + first + " by " + firstIncrement);
-                    assertTrue(size <= safeSizes.get(n), level + "/" + n + ": " + size + " larger than PV11_SAFE's " + safeSizes.get(n));
+                    assertTrue(size <= safeSizes.get(n), level + "/" + n + ": " + size + " larger than SAFE's " + safeSizes.get(n));
                 } else if (n > 2) {
                     assertTrue(size - previous <= 2 * firstIncrement,
                             level + "/" + n + ": unexpected size growth " + previous + " -> " + size);

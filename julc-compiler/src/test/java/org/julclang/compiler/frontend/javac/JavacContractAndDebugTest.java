@@ -5,6 +5,7 @@ import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.schema.ContractCompileResult;
 import org.julclang.compiler.DebugCompileResult;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.pir.PirType;
@@ -159,12 +160,12 @@ class JavacContractAndDebugTest {
     // --- Contract schema ---
 
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void aContractHasTheReferencesBytesAndSchema(OptimizationLevel level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = contract(source, level);
-            FrozenReference.assertSameBytes("a contract's bytes|" + source + "|" + level, javac.compileResult().program());
-            FrozenReference.assertSame("a contract's schema|" + source + "|" + level,
+            FrozenReference.assertSameBytes("a contract's bytes|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
+            FrozenReference.assertSame("a contract's schema|" + source + "|" + HistoricalLevels.key(level),
                     view(javac.contractSchema()) + "|" + javac.contractSchema().namedDefinitions());
         }
     }
@@ -215,12 +216,12 @@ class JavacContractAndDebugTest {
     // --- Debug metadata ---
 
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void debugMetadataIsTheReferences(OptimizationLevel level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = debug(source, level);
-            FrozenReference.assertSameBytes("a debug program|" + source + "|" + level, javac.compileResult().program());
-            FrozenReference.assertSame("debug metadata|" + source + "|" + level, view(javac.debugMetadata()));
+            FrozenReference.assertSameBytes("a debug program|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
+            FrozenReference.assertSame("debug metadata|" + source + "|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
         }
     }
 
@@ -336,12 +337,12 @@ class JavacContractAndDebugTest {
      * in an annotation's string or a comment, a type across a line break. Their ranges and spellings are the reference's.
      */
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void declaratorsAreTheReferences(OptimizationLevel level) {
         for (var source : List.of(DECLARATIONS, EDGES)) {
             var javac = debug(source, level);
-            FrozenReference.assertSameBytes("a debug program|" + source + "|" + level, javac.compileResult().program());
-            FrozenReference.assertSame("debug metadata|" + source + "|" + level, view(javac.debugMetadata()));
+            FrozenReference.assertSameBytes("a debug program|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
+            FrozenReference.assertSame("debug metadata|" + source + "|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
         }
     }
 
@@ -395,12 +396,12 @@ class JavacContractAndDebugTest {
 
     /** A library the program reads is scanned under its own id, its scopes and bindings the reference's. */
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "PV11_COMPACT", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
     void aLibraryTheProgramReadsIsTheReferences(OptimizationLevel level) {
         var javac = new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, true))
                 .compileForDebug(USES_LIBRARY, List.of(LIBRARY));
-        FrozenReference.assertSameBytes("a library's debug program|" + level, javac.compileResult().program());
-        FrozenReference.assertSame("a library's debug metadata|" + level, view(javac.debugMetadata()));
+        FrozenReference.assertSameBytes("a library's debug program|" + HistoricalLevels.key(level), javac.compileResult().program());
+        FrozenReference.assertSame("a library's debug metadata|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
         assertTrue(javac.debugMetadata().bindings().stream().anyMatch(binding -> binding.id().startsWith("binding:library-0:")));
     }
 

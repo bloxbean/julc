@@ -233,10 +233,10 @@ class BooleanPositionLevelsTest {
                     if (r.signum() > 0) { return true; }
                     return false;
                 }""";
-        var compiled = compile(new Shape("proven", integer(1), proven), OptimizationLevel.PV11_SAFE, false);
+        var compiled = compile(new Shape("proven", integer(1), proven), OptimizationLevel.SAFE, false);
         assertTrue(compiled.optimizationReport().appliedRules().contains(UplcGenerator.PV11_CASE_BOOL_RULE));
         var unproven = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+                .setOptimizationLevel(OptimizationLevel.SAFE))
                 .compileMethod("""
                         import java.math.BigInteger;
                         class V { static BigInteger m(boolean b, BigInteger x, BigInteger y) { return b ? x : y; } }

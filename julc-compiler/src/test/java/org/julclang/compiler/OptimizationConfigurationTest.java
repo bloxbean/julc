@@ -42,11 +42,11 @@ class OptimizationConfigurationTest {
     void defaultAndExplicitPv11SafeRemainByteIdentical() {
         var defaultResult = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "validate");
-        var explicitResult = compile(OptimizationLevel.PV11_SAFE, null);
+        var explicitResult = compile(OptimizationLevel.SAFE, null);
 
         assertArrayEquals(UplcFlatEncoder.encodeProgram(defaultResult.program()),
                 UplcFlatEncoder.encodeProgram(explicitResult.program()));
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(OptimizationLevel.SAFE,
                 defaultResult.optimizationReport().level());
         assertEquals(defaultResult.optimizationReport(),
                 explicitResult.optimizationReport());
@@ -63,11 +63,11 @@ class OptimizationConfigurationTest {
     @Test
     void pv11SafeNeedsNoCostProfileAndPreservesUnaffectedFixtureBytes() {
         var baseline = compile(OptimizationLevel.BASELINE, null);
-        var safe = compile(OptimizationLevel.PV11_SAFE, null);
+        var safe = compile(OptimizationLevel.SAFE, null);
 
         assertArrayEquals(UplcFlatEncoder.encodeProgram(baseline.program()),
                 UplcFlatEncoder.encodeProgram(safe.program()));
-        assertEquals(OptimizationLevel.PV11_SAFE, safe.optimizationReport().level());
+        assertEquals(OptimizationLevel.SAFE, safe.optimizationReport().level());
         assertEquals(baseline.optimizationReport().appliedRules(),
                 safe.optimizationReport().appliedRules());
     }
@@ -91,7 +91,7 @@ class OptimizationConfigurationTest {
     void canonicalAndLegacyOptionsPreserveO9ArtifactsAndSourceMaps() {
         var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
         for (boolean maps : List.of(false, true)) {
-            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COSTED)
+            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COSTED)
                     .setSourceMapEnabled(maps);
             var absent = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                     .compileMethod(fixture.source(), fixture.method());
@@ -122,7 +122,7 @@ class OptimizationConfigurationTest {
                 pinned.costModelParameters());
 
         var error = assertThrows(CompilerException.class,
-                () -> compile(OptimizationLevel.PV11_COSTED, mismatched));
+                () -> compile(OptimizationLevel.COSTED, mismatched));
         assertEquals("JULC0038", error.diagnostics().getFirst().code());
     }
 
@@ -142,7 +142,7 @@ class OptimizationConfigurationTest {
     void publicIdentifiersAreExactAndFailClosed() {
         assertEquals(OptimizationLevel.DEFAULT,
                 OptimizationLevel.forProfileId(OptimizationLevel.DEFAULT_PROFILE_ID));
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(OptimizationLevel.SAFE,
                 OptimizationLevel.forProfileId("pv11-safe"));
 
         var levelError = assertThrows(CompilerException.class,
@@ -174,9 +174,9 @@ class OptimizationConfigurationTest {
         var sharing = O8ValueSharingFixtures.FIXTURES.getFirst();
         assertEquals("REPEATED", sharing.name());
         var shared = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE)).compileMethod(sharing.source(), sharing.method());
+                .setOptimizationLevel(OptimizationLevel.SAFE)).compileMethod(sharing.source(), sharing.method());
         var unshared = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE).disableOptimizationRule("pv11.o8.value-sharing"))
+                .setOptimizationLevel(OptimizationLevel.SAFE).disableOptimizationRule("pv11.o8.value-sharing"))
                 .compileMethod(sharing.source(), sharing.method());
         assertEquals(List.of("pv11.o8.value-sharing"), shared.optimizationReport().appliedRules().stream()
                 .filter(rule -> rule.startsWith("pv11.o8")).toList());

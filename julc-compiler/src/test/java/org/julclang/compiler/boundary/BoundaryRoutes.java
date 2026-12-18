@@ -48,7 +48,7 @@ final class BoundaryRoutes {
 
     /** (a): today's checker. */
     static CompilerOptions safe() {
-        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE);
+        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE);
     }
 
     /**
@@ -59,7 +59,7 @@ final class BoundaryRoutes {
     static CompilerOptions boundaryFunctionsOnly() {
         if (!CompactPhase.LEVEL_RULES.contains(CompactPhase.BOUNDARY_FUNCTIONS_RULE))
             throw new IllegalStateException("D3's rule is not a rule of the compact level: " + CompactPhase.LEVEL_RULES);
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT);
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT);
         for (String rule : CompactPhase.LEVEL_RULES)
             if (!rule.equals(CompactPhase.BOUNDARY_FUNCTIONS_RULE)) options.disableOptimizationRule(rule);
         return options;
@@ -67,7 +67,7 @@ final class BoundaryRoutes {
 
     /** The compact level whole, as a user compiles at it: for budgets (I5). */
     static CompilerOptions compact() {
-        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT);
+        return new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT);
     }
 
     /** A compiled validator, the PIR it was lowered from, and the compact level's report of it (null below that level). */
@@ -111,7 +111,7 @@ final class BoundaryRoutes {
         return new Compiled(result.program(), result.backend().pir(), result.backend().compactReport());
     }
 
-    /** The program a (rewritten) validator PIR lowers to at {@code PV11_SAFE}: the route of the self-test's mutants. */
+    /** The program a (rewritten) validator PIR lowers to at {@code SAFE}: the route of the self-test's mutants. */
     static Program lower(PirTerm pir) {
         return PirBackend.lower(pir, CompilationContext.resolve(safe()), null, true).program();
     }

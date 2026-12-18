@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ADR-079's cost gate on V8's scenarios beyond the counter: a hot loop, a large record check beside a loop, and a recursive
- * check beside a handler that checks nothing. Compare the full level and each named milestone to {@code PV11_SAFE}
+ * check beside a handler that checks nothing. Compare the full level and each named milestone to {@code SAFE}
  * with O17 on and off. O16 is inert here. Milestones may cost more than their predecessors.
  * Check costs on acceptance and outcomes, failure text and traces on every run.
  */
@@ -65,7 +65,7 @@ class CompactCostGateTest {
                 List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES, CompactPhase.LEVEL_RULES);
         assertTrue(scenarios.stream().anyMatch(Scenario::accepts));
         for (var off : List.<List<String>>of(List.of(), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
-            var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off, List.of()));
+            var safe = CounterBenchmarkTest.julc("SAFE", source, options(OptimizationLevel.SAFE, off, List.of()));
             for (var rules : milestones) {
                 assertTrue(CompactPhase.LEVEL_RULES.containsAll(rules), rules::toString);
                 var compact = milestone(source, rules, off);
@@ -152,7 +152,7 @@ class CompactCostGateTest {
 
     private static CounterBenchmarkTest.Script milestone(String source, List<String> rules, List<String> off) {
         var disabled = CompactPhase.LEVEL_RULES.stream().filter(rule -> !rules.contains(rule)).toList();
-        var options = options(OptimizationLevel.PV11_COMPACT, off, disabled);
+        var options = options(OptimizationLevel.COMPACT, off, disabled);
         var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(source);
         var script = CounterBenchmarkTest.julc(rules.toString(), result);
         var report = result.compactReport();

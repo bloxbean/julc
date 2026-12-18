@@ -276,9 +276,9 @@ class LoopBreakContinuationTest {
                 return s;""";
         var expected = Map.of(
                 "disjoint/NONE", "a0c1f552fbd130cb", "disjoint/BASELINE", "97c75d5ddaf913e2",
-                "disjoint/PV11_SAFE", "314f4b579a9a6350", "disjoint/PV11_COSTED", "314f4b579a9a6350",
+                "disjoint/SAFE", "314f4b579a9a6350", "disjoint/COSTED", "314f4b579a9a6350",
                 "after/NONE", "f5a4ad03d0f3d243", "after/BASELINE", "a51808d15ca04423",
-                "after/PV11_SAFE", "d1cb3ef2459d6926", "after/PV11_COSTED", "d1cb3ef2459d6926");
+                "after/SAFE", "d1cb3ef2459d6926", "after/COSTED", "d1cb3ef2459d6926");
         for (var fixture : Map.of("disjoint", disjoint, "after", after).entrySet()) {
             String source = source(new String[]{"", fixture.getValue()}).replace(
                     "import org.julclang.core.types.JulcList;", "import org.julclang.core.types.JulcList;\nimport org.julclang.core.types.JulcArray;");

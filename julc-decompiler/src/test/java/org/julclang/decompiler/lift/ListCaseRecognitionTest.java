@@ -27,7 +27,7 @@ class ListCaseRecognitionTest {
                 }
                 """;
         for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-                OptimizationLevel.PV11_SAFE)) {
+                OptimizationLevel.SAFE)) {
             var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(),
                     new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "sum");
             assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());

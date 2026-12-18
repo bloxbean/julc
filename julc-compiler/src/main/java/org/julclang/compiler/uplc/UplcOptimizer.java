@@ -126,7 +126,7 @@ public class UplcOptimizer {
 
     /**
      * ADR-079 I5, for I6's fork: what {@code rule} shared, as the pass reports it, so that the fork can tell whether D3's
-     * candidate shares what {@code PV11_SAFE}'s does. Only where the compact rules apply; it changes nothing.
+     * candidate shares what {@code SAFE}'s does. Only where the compact rules apply; it changes nothing.
      */
     private void recordSelection(String rule, List<String> selected) {
         if (context.compactRulesApply()) context.recordSharedSelection(rule, selected);

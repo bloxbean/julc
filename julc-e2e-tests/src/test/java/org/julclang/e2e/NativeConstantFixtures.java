@@ -43,7 +43,13 @@ final class NativeConstantFixtures {
             assertNotNull(stream, "Missing reviewed native constant regression pins");
             pins.load(stream);
         }
-        String key = kind + "." + level + "." + scenario.name();
+        // The pinned PV11 ledger predates the level rename in ADR-083.
+        String column = switch (level) {
+            case SAFE -> "PV11_SAFE";
+            case COSTED -> "PV11_COSTED";
+            default -> level.name();
+        };
+        String key = kind + "." + column + "." + scenario.name();
         String actual = JulcScriptAdapter.scriptHash(compiled.program()) + ","
                 + UplcFlatEncoder.encodeProgram(compiled.program()).length + "," + cpu + "," + memory;
         assertNotNull(pins.getProperty(key), "Missing regression row " + key);
@@ -52,7 +58,7 @@ final class NativeConstantFixtures {
 
     static Stream<Arguments> cases() {
         return Stream.of(Kind.values()).flatMap(kind -> Stream.of(
-                OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)
+                OptimizationLevel.BASELINE, OptimizationLevel.SAFE, OptimizationLevel.COSTED)
                 .map(level -> Arguments.of(kind, level)));
     }
 

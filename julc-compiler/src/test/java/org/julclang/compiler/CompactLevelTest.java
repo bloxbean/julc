@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** ADR-079 D1, D11, I6 and I7: the opt-in level, its two results, and that with no rule it is {@code PV11_SAFE}. */
+/** ADR-079 D1, D11, I6 and I7: the opt-in level, its two results, and that with no rule it is {@code SAFE}. */
 class CompactLevelTest {
 
     private static final String VALIDATOR = """
@@ -82,15 +82,15 @@ class CompactLevelTest {
 
     @Test
     void theLevelIsOptInAndHasAnExactPreviewIdentifier() {
-        assertEquals(OptimizationLevel.PV11_COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview1"));
-        assertEquals(OptimizationLevel.PV11_SAFE, OptimizationLevel.DEFAULT);
+        assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview1"));
+        assertEquals(OptimizationLevel.SAFE, OptimizationLevel.DEFAULT);
         assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-costed", "pv11-compact-preview1"),
                 OptimizationLevel.supportedProfileIds());
         for (var near : List.of("pv11-compact", "pv11-compact-preview", "PV11_COMPACT", "pv11-compact-preview2")) {
             assertEquals("JULC0039", assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId(near))
                     .diagnostics().getFirst().code());
         }
-        var level = OptimizationLevel.PV11_COMPACT;
+        var level = OptimizationLevel.COMPACT;
         assertTrue(level.pv11CompactRulesEnabled() && level.pv11SafeRulesEnabled() && level.baselineOptimizerEnabled());
         assertFalse(level.pv11CostedRulesEnabled(), "O9 is not one of its rules");
         for (var historical : HistoricalLevels.LEVELS) assertFalse(historical.pv11CompactRulesEnabled(), historical.name());
@@ -100,7 +100,7 @@ class CompactLevelTest {
     @Test
     void itsRulesAreSwitchedAtThisLevelOnly() {
         for (var rule : CompactPhase.LEVEL_RULES) {
-            CompilationContext.resolve(options(OptimizationLevel.PV11_COMPACT).disableOptimizationRule(rule));
+            CompilationContext.resolve(options(OptimizationLevel.COMPACT).disableOptimizationRule(rule));
             for (var level : HistoricalLevels.LEVELS) {
                 var error = assertThrows(CompilerException.class,
                         () -> CompilationContext.resolve(options(level).disableOptimizationRule(rule)));
@@ -108,20 +108,20 @@ class CompactLevelTest {
             }
         }
         assertEquals("JULC0043", assertThrows(CompilerException.class, () -> CompilationContext.resolve(
-                options(OptimizationLevel.PV11_COMPACT).disableOptimizationRule("pv11.o99.unknown"))).diagnostics().getFirst().code());
+                options(OptimizationLevel.COMPACT).disableOptimizationRule("pv11.o99.unknown"))).diagnostics().getFirst().code());
     }
 
-    /** I7, D1: with its rules off, the level gives PV11_SAFE's bytes, report, diagnostics and source map. */
+    /** I7, D1: with its rules off, the level gives SAFE's bytes, report, diagnostics and source map. */
     @Test
     void withNoRuleTheLevelIsPv11Safe() {
         for (var entry : Adr060Corpus.entries()) {
             for (boolean maps : List.of(false, true)) {
-                var safe = compile(entry, OptimizationLevel.PV11_SAFE, maps);
-                var off = compile(entry, OptimizationLevel.PV11_COMPACT, maps);
+                var safe = compile(entry, OptimizationLevel.SAFE, maps);
+                var off = compile(entry, OptimizationLevel.COMPACT, maps);
                 var label = entry.id() + " maps " + maps;
                 assertArrayEquals(flat(safe.program()), flat(off.program()), label);
                 assertEquals(safe.optimizationReport().appliedRules(), off.optimizationReport().appliedRules(), label);
-                assertEquals(OptimizationLevel.PV11_COMPACT, off.optimizationReport().level(), label);
+                assertEquals(OptimizationLevel.COMPACT, off.optimizationReport().level(), label);
                 assertEquals(safe.diagnostics(), off.diagnostics(), label);
                 assertEquals(safe.params(), off.params(), label);
                 assertNull(safe.compactReport(), label);
@@ -133,12 +133,12 @@ class CompactLevelTest {
         }
     }
 
-    /** I6: a source-map build is PV11_SAFE's whole, with every rule on. */
+    /** I6: a source-map build is SAFE's whole, with every rule on. */
     @Test
     void aSourceMapBuildIsPv11Safes() {
         for (var entry : Adr060Corpus.entries()) {
-            var safe = compile(entry, options(OptimizationLevel.PV11_SAFE).setSourceMapEnabled(true));
-            var compact = compile(entry, options(OptimizationLevel.PV11_COMPACT).setSourceMapEnabled(true));
+            var safe = compile(entry, options(OptimizationLevel.SAFE).setSourceMapEnabled(true));
+            var compact = compile(entry, options(OptimizationLevel.COMPACT).setSourceMapEnabled(true));
             assertArrayEquals(flat(safe.program()), flat(compact.program()), entry.id());
             assertEquals(safe.sourceMap().toIndexed(safe.program().term()),
                     compact.sourceMap().toIndexed(compact.program().term()), entry.id());
@@ -146,11 +146,11 @@ class CompactLevelTest {
         }
     }
 
-    /** The debug metadata's program and positions are PV11_SAFE's; only the recorded level names the option. */
+    /** The debug metadata's program and positions are SAFE's; only the recorded level names the option. */
     @Test
     void aDebugBuildIsPv11Safes() {
-        var safe = compiler(options(OptimizationLevel.PV11_SAFE).setSourceMapEnabled(true)).compileForDebug(VALIDATOR);
-        var compact = compiler(options(OptimizationLevel.PV11_COMPACT).setSourceMapEnabled(true)).compileForDebug(VALIDATOR);
+        var safe = compiler(options(OptimizationLevel.SAFE).setSourceMapEnabled(true)).compileForDebug(VALIDATOR);
+        var compact = compiler(options(OptimizationLevel.COMPACT).setSourceMapEnabled(true)).compileForDebug(VALIDATOR);
         assertEquals(safe.compileResult().program(), compact.compileResult().program());
         assertNull(compact.compileResult().compactReport());
     }
@@ -158,8 +158,8 @@ class CompactLevelTest {
     @Test
     void theResultIsDeterministicAndNeverLarger() {
         for (var entry : Adr060Corpus.entries()) {
-            var one = compile(entry, options(OptimizationLevel.PV11_COMPACT));
-            var other = compile(entry, options(OptimizationLevel.PV11_COMPACT));
+            var one = compile(entry, options(OptimizationLevel.COMPACT));
+            var other = compile(entry, options(OptimizationLevel.COMPACT));
             assertArrayEquals(flat(one.program()), flat(other.program()), entry.id());
             assertEquals(one.compactReport(), other.compactReport(), entry.id());
             var report = one.compactReport();
@@ -178,9 +178,9 @@ class CompactLevelTest {
         FORK,
         /** Two programs, in the backend, with no datum or redeemer to fork on. */
         CHOICE,
-        /** Source maps or debugging: PV11_SAFE's program, with no compact report. */
+        /** Source maps or debugging: SAFE's program, with no compact report. */
         SAFE_ONLY,
-        /** Its PV11_SAFE result does not come from the optimizer, so it has none of this level either. */
+        /** Its SAFE result does not come from the optimizer, so it has none of this level either. */
         EXEMPT,
         /** Compiles nothing to UPLC. */
         NONE
@@ -233,7 +233,7 @@ class CompactLevelTest {
     @Test
     void everyRouteChooses(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("Sample.java"), VALIDATOR);
-        var compiler = compiler(options(OptimizationLevel.PV11_COMPACT));
+        var compiler = compiler(options(OptimizationLevel.COMPACT));
         var results = new LinkedHashMap<String, CompileResult>();
         results.put("compile", compiler.compile(VALIDATOR));
         results.put("compile+libs", compiler.compile(VALIDATOR, List.of()));
@@ -257,39 +257,39 @@ class CompactLevelTest {
         assertNotNull(compiler.compileMethod(METHOD, "twice").compactReport());
 
         var backend = new CompilerBackend();
-        assertNotNull(backend.compile(function(), options(OptimizationLevel.PV11_COMPACT)).compactReport());
+        assertNotNull(backend.compile(function(), options(OptimizationLevel.COMPACT)).compactReport());
         for (var purpose : FrontendProgram.Purpose.values()) {
-            assertNotNull(backend.compile(frontend(purpose), options(OptimizationLevel.PV11_COMPACT)).compactReport(), purpose.name());
-            assertNull(backend.compile(frontend(purpose), options(OptimizationLevel.PV11_SAFE)).compactReport(), purpose.name());
+            assertNotNull(backend.compile(frontend(purpose), options(OptimizationLevel.COMPACT)).compactReport(), purpose.name());
+            assertNull(backend.compile(frontend(purpose), options(OptimizationLevel.SAFE)).compactReport(), purpose.name());
         }
-        var validator = backend.compile(validator(), options(OptimizationLevel.PV11_COMPACT));
+        var validator = backend.compile(validator(), options(OptimizationLevel.COMPACT));
         assertNotNull(validator.backend().compactReport());
-        assertNull(backend.compile(validator(), options(OptimizationLevel.PV11_SAFE)).backend().compactReport());
-        assertNotNull(BoundaryPrograms.check(INT, Map.of(), options(OptimizationLevel.PV11_COMPACT)));
+        assertNull(backend.compile(validator(), options(OptimizationLevel.SAFE)).backend().compactReport());
+        assertNotNull(BoundaryPrograms.check(INT, Map.of(), options(OptimizationLevel.COMPACT)));
     }
 
-    /** The exempt route gives what it gives at PV11_SAFE, rules on. */
+    /** The exempt route gives what it gives at SAFE, rules on. */
     @Test
     void compilingPirDirectlyIsExempt() {
         PirTerm term = new PirTerm.Let("x", new PirTerm.Lam("y", INT, new PirTerm.Var("y", INT)),
                 new PirTerm.App(new PirTerm.Var("x", INT), new PirTerm.Const(Constant.integer(1))));
-        assertEquals(compiler(options(OptimizationLevel.PV11_SAFE)).compilePirToProgram(term),
-                compiler(options(OptimizationLevel.PV11_COMPACT)).compilePirToProgram(term));
+        assertEquals(compiler(options(OptimizationLevel.SAFE)).compilePirToProgram(term),
+                compiler(options(OptimizationLevel.COMPACT)).compilePirToProgram(term));
     }
 
-    /** With no rule, the generic backend's routes give PV11_SAFE's bytes too. */
+    /** With no rule, the generic backend's routes give SAFE's bytes too. */
     @Test
     void theGenericBackendWithNoRuleIsPv11Safe() {
         var backend = new CompilerBackend();
         for (var purpose : FrontendProgram.Purpose.values()) {
-            assertArrayEquals(flat(backend.compile(frontend(purpose), options(OptimizationLevel.PV11_SAFE)).program()),
+            assertArrayEquals(flat(backend.compile(frontend(purpose), options(OptimizationLevel.SAFE)).program()),
                     flat(backend.compile(frontend(purpose), off()).program()), purpose.name());
         }
-        assertArrayEquals(flat(backend.compile(validator(), options(OptimizationLevel.PV11_SAFE)).program()),
+        assertArrayEquals(flat(backend.compile(validator(), options(OptimizationLevel.SAFE)).program()),
                 flat(backend.compile(validator(), off()).program()));
-        assertArrayEquals(flat(backend.compile(function(), options(OptimizationLevel.PV11_SAFE)).program()),
+        assertArrayEquals(flat(backend.compile(function(), options(OptimizationLevel.SAFE)).program()),
                 flat(backend.compile(function(), off()).program()));
-        assertArrayEquals(flat(BoundaryPrograms.check(INT, Map.of(), options(OptimizationLevel.PV11_SAFE))),
+        assertArrayEquals(flat(BoundaryPrograms.check(INT, Map.of(), options(OptimizationLevel.SAFE))),
                 flat(BoundaryPrograms.check(INT, Map.of(), off())));
     }
 
@@ -300,7 +300,7 @@ class CompactLevelTest {
     void theCallersContextIsFilledAsAtAnyLevel() {
         for (var source : List.of(VALIDATOR, VALIDATOR.replace("redeemer.value()", "redeemer.missing()"))) {
             var contexts = new ArrayList<CompilationContext>();
-            for (var options : List.of(options(OptimizationLevel.PV11_SAFE), off())) {
+            for (var options : List.of(options(OptimizationLevel.SAFE), off())) {
                 var context = CompilationContext.resolve(options);
                 context.recordOptimizationRule("recorded.before");
                 try {
@@ -319,12 +319,12 @@ class CompactLevelTest {
     }
 
     /**
-     * A caller's lookup runs as often as at PV11_SAFE, on the caller's context: whatever it counts, logs, throws, sets or
+     * A caller's lookup runs as often as at SAFE, on the caller's context: whatever it counts, logs, throws, sets or
      * remembers, both of the results that I6 compares are of the one lowering it took part in.
      */
     @Test
     void aLookupIsAskedOnce() {
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COMPACT)) {
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COMPACT)) {
             var asked = new ArrayList<CompilationContext>();
             StdlibLookup standard = StdlibRegistry.defaultRegistry();
             StdlibLookup curious = new StdlibLookup() {
@@ -370,16 +370,16 @@ class CompactLevelTest {
     /** Each compilation says everything once. */
     @Test
     void aVerboseCompilationLogsWhatPv11SafeLogs() {
-        assertEquals(log(OptimizationLevel.PV11_SAFE).stream().filter(line -> !line.contains("Optimization level")).toList(),
-                log(OptimizationLevel.PV11_COMPACT).stream().filter(line -> !line.contains("Optimization level")).toList());
+        assertEquals(log(OptimizationLevel.SAFE).stream().filter(line -> !line.contains("Optimization level")).toList(),
+                log(OptimizationLevel.COMPACT).stream().filter(line -> !line.contains("Optimization level")).toList());
     }
 
     /** The phase does nothing for a caller whose level has no rules, and nothing in a source-map build. */
     @Test
     void thePhaseAsksWhetherItsRulesApply() {
         var program = Program.plutusV3(Term.force(Term.delay(Term.const_(Constant.unit()))));
-        for (var options : List.of(options(OptimizationLevel.PV11_SAFE), options(OptimizationLevel.NONE),
-                options(OptimizationLevel.PV11_COMPACT).setSourceMapEnabled(true))) {
+        for (var options : List.of(options(OptimizationLevel.SAFE), options(OptimizationLevel.NONE),
+                options(OptimizationLevel.COMPACT).setSourceMapEnabled(true))) {
             var context = CompilationContext.resolve(options);
             assertSame(program, CompactPhase.run(program, context));
             assertNull(context.compactReport());
@@ -397,7 +397,7 @@ class CompactLevelTest {
     @Test
     void aReportSumsUpWhatItsStepsSay() {
         for (var entry : Adr060Corpus.entries()) {
-            var report = compile(entry, options(OptimizationLevel.PV11_COMPACT)).compactReport();
+            var report = compile(entry, options(OptimizationLevel.COMPACT)).compactReport();
             // D3 is a lowering, chosen by I6's fork, not a walk of the program: its step comes first, its sites the checks it
             // replaced in the PIR program, and the report then has the size without it and its own (D11).
             boolean d3 = !report.steps().isEmpty() && report.steps().getFirst().rule().equals(CompactPhase.BOUNDARY_FUNCTIONS_RULE);
@@ -428,7 +428,7 @@ class CompactLevelTest {
 
     /** The compact level with each of its rules disabled. */
     private static CompilerOptions off() {
-        var options = options(OptimizationLevel.PV11_COMPACT);
+        var options = options(OptimizationLevel.COMPACT);
         CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
         return options;
     }

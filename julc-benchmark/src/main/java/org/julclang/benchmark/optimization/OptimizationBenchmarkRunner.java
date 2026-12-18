@@ -248,7 +248,7 @@ public final class OptimizationBenchmarkRunner {
 
     /**
      * Compare two optimizer levels under selected backends. A costed-only rule (ADR-043 O9) is
-     * measured against {@code PV11_SAFE} so the delta is the rule alone, not the safe rules too.
+     * measured against {@code SAFE} so the delta is the rule alone, not the safe rules too.
      */
     public static Comparison compare(
             Fixture fixture,
@@ -424,7 +424,7 @@ public final class OptimizationBenchmarkRunner {
                 fixtureId,
                 measureArtifact(baseline, OptimizationLevel.BASELINE,
                         List.of(), costProfile),
-                measureArtifact(candidate, OptimizationLevel.PV11_SAFE,
+                measureArtifact(candidate, OptimizationLevel.SAFE,
                         List.of(candidateRule), costProfile),
                 evaluateTerms(baseline, cases, costProfile, backends),
                 evaluateTerms(candidate, cases, costProfile, backends));

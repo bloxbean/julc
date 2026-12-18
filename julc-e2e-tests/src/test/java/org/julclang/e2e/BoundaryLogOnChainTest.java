@@ -143,7 +143,7 @@ class BoundaryLogOnChainTest {
             for (var pair : accepting) {
                 long[] was = units(pair.label(), scripts.get(pair.safe()), results.result(key(pair.safe(), pair.datum(), pair.redeemer())));
                 long[] is = units(pair.label(), scripts.get(pair.compact()), results.result(key(pair.compact(), pair.datum(), pair.redeemer())));
-                System.out.printf("V3_LOG_GATE_BUDGET %s: PV11_SAFE cpu=%d mem=%d; compact cpu=%d mem=%d (Java VM: %d/%d and %d/%d)%n",
+                System.out.printf("V3_LOG_GATE_BUDGET %s: SAFE cpu=%d mem=%d; compact cpu=%d mem=%d (Java VM: %d/%d and %d/%d)%n",
                         pair.label(), was[0], was[1], is[0], is[1], pair.javaSafeCpu(), pair.javaSafeMemory(), pair.javaCompactCpu(),
                         pair.javaCompactMemory());
                 if (is[0] > was[0] || is[1] > was[1]) problems.add(pair.label() + ": the compact program costs more on Haskell");

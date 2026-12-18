@@ -78,7 +78,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CounterBenchmarkTest {
 
-    /** The size target of this branch for {@code PlainCounter} at PV11_SAFE with both rules on (measured: 2,749). */
+    /** The size target of this branch for {@code PlainCounter} at SAFE with both rules on (measured: 2,749). */
     private static final int MAX_JULC_FLAT_BYTES = 2_750;
 
     /** The PV11 cost model charges every CEK machine step the same: 16000 CPU and 100 memory. */
@@ -272,7 +272,7 @@ class CounterBenchmarkTest {
         int on = julcOn.flatSize();
         int off = julcOff.flatSize();
         int aikenFlat = aiken.flatSize();
-        System.out.printf("%nPlainCounter size (flat bytes, PV11_SAFE)%n");
+        System.out.printf("%nPlainCounter size (flat bytes, SAFE)%n");
         System.out.printf("  JuLC, o16 and o17 on : %5d  (%.2fx Aiken)%n", on, ratio(on, aikenFlat));
         System.out.printf("  JuLC, o16 off        : %5d%n", julcO16Off.flatSize());
         System.out.printf("  JuLC, o17 off        : %5d%n", julcO17Off.flatSize());

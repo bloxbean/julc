@@ -8,7 +8,7 @@ import org.julclang.compiler.OptimizationLevel;
 import org.julclang.stdlib.StdlibRegistry;
 
 /**
- * ADR-079 V11: one validator, compiled at {@code PV11_SAFE} and at the compact level, whose redeemer reaches the builtins
+ * ADR-079 V11: one validator, compiled at {@code SAFE} and at the compact level, whose redeemer reaches the builtins
  * that can fail after traces, and whose datum is CX60's {@code Outer(Inner(x))}.
  */
 final class CompactGateFixture {

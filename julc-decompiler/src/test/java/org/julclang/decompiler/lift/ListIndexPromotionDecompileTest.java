@@ -38,7 +38,7 @@ class ListIndexPromotionDecompileTest {
                     }
                 }
                 """;
-        var levels = List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+        var levels = List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED);
         var expectedArrays = List.of(0, 1);
         var expectedIndexing = List.of(0, 2);
         for (int k = 0; k < levels.size(); k++) {
@@ -51,11 +51,11 @@ class ListIndexPromotionDecompileTest {
             assertEquals(expectedArrays.get(k), countBuiltin(program.term(), DefaultFun.ListToArray), level.toString());
             assertEquals(expectedIndexing.get(k), countBuiltin(program.term(), DefaultFun.IndexArray), level.toString());
             // The safe profile still carries the traversal: two TailList sites (one per get).
-            assertEquals(level == OptimizationLevel.PV11_SAFE ? 2 : 0, countBuiltin(program.term(), DefaultFun.TailList), level.toString());
+            assertEquals(level == OptimizationLevel.SAFE ? 2 : 0, countBuiltin(program.term(), DefaultFun.TailList), level.toString());
             var decompiled = JulcDecompiler.decompile(program, DecompileOptions.defaults());
             assertNotNull(decompiled.hir(), level.toString());
             assertNotNull(decompiled.javaSource(), level.toString());
-            boolean promoted = level == OptimizationLevel.PV11_COSTED;
+            boolean promoted = level == OptimizationLevel.COSTED;
             assertEquals(promoted, decompiled.javaSource().contains("Builtins.listToArray("), decompiled.javaSource());
             assertEquals(promoted, decompiled.javaSource().contains("Builtins.indexArray("), decompiled.javaSource());
             if (promoted) assertTrue(decompiled.javaSource().indexOf("Builtins.indexArray(") < decompiled.javaSource().lastIndexOf("Builtins.indexArray("), decompiled.javaSource());

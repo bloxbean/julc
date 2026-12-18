@@ -85,7 +85,7 @@ class Adr060ByteSnapshotTest {
         for (int hygiene : List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21))
             EXPLAINED.put("hygiene-" + hygiene + "-BASELINE-false", "ADR-070 D5: any and all stop at the deciding element");
         // ADR-076 D2: after the optimizer, repeated forced builtins and fixpoint combinators are bound once at the program
-        // root; the optimizer runs without source maps, and D2 only at PV11_SAFE and PV11_COSTED. These rows had kept
+        // root; the optimizer runs without source maps, and D2 only at SAFE and COSTED. These rows had kept
         // their bytes until now. D1 (shared handler bindings) moves no row of the corpus, and the other rows D2 moves are
         // explained above.
         String sharing = "ADR-076 D2: repeated closed values are bound once at the program root";
@@ -117,7 +117,7 @@ class Adr060ByteSnapshotTest {
                     } catch (RuntimeException e) {
                         row = "ERROR";
                     }
-                    rows.put(entry.id() + "-" + level + "-" + maps, row);
+                    rows.put(entry.id() + "-" + HistoricalLevels.key(level) + "-" + maps, row);
                 }
 
         String capture = System.getenv("JULC_ADR060_CAPTURE");

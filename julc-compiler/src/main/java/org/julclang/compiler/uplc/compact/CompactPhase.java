@@ -17,12 +17,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The script-size rules of ADR-079 (D10), on the finished program of {@code PV11_SAFE}. None of the optimizer's passes runs
+ * The script-size rules of ADR-079 (D10), on the finished program of {@code SAFE}. None of the optimizer's passes runs
  * in it or after it: its constant folding and purity analysis know the PV11 operand limits only as far as their tables
  * do, and after inlining they would be asked about programs they have never seen (ADR-079 F4).
  * <p>
  * Each rule proves itself from the term alone, and is applied only to an {@linkplain LedgerEligibility eligible} program.
- * A program that is not, a source-map build, and a result that is not smaller stay as {@code PV11_SAFE} made them.
+ * A program that is not, a source-map build, and a result that is not smaller stay as {@code SAFE} made them.
  */
 public final class CompactPhase {
 
@@ -63,7 +63,7 @@ public final class CompactPhase {
     }
 
     /**
-     * The program a compilation is to return whose {@code PV11_SAFE} result is {@code safe}: the smaller of that and what the
+     * The program a compilation is to return whose {@code SAFE} result is {@code safe}: the smaller of that and what the
      * rules make of it (I6). Records the report. Where the rules do not apply, it does nothing.
      * <p>
      * The two differ in nothing but the UPLC, so they have one compilation, with its diagnostics, provenance and everything a
@@ -111,7 +111,7 @@ public final class CompactPhase {
     /** The report of a program that no rule may rewrite. */
     private static CompactReport notRewritten(Program safe, String ineligible) {
         var size = measured(safe);
-        return new CompactReport(Emitted.PV11_SAFE, ineligible, size, size, List.of());
+        return new CompactReport(Emitted.SAFE, ineligible, size, size, List.of());
     }
 
     /**
@@ -123,7 +123,7 @@ public final class CompactPhase {
         var safeSize = size(safe);
         var compactSize = measured(compact);
         boolean emitted = ineligible == null && compactSize.flatBytes() < safeSize.flatBytes();
-        return new CompactReport(emitted ? Emitted.COMPACT : Emitted.PV11_SAFE, ineligible, safeSize, compactSize, steps);
+        return new CompactReport(emitted ? Emitted.COMPACT : Emitted.SAFE, ineligible, safeSize, compactSize, steps);
     }
 
     /** {@code term}, which must be closed, after {@code rules}. */

@@ -108,7 +108,7 @@ class SwitchPairCaseLoweringTest {
                     var bytes = UplcFlatEncoder.encodeProgram(program);
                     assertArrayEquals(bytes, UplcFlatEncoder.encodeProgram(
                             PairCaseLoweringTest.compile(SOURCES.get(i), level, maps).program()));
-                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.PV11_SAFE : level, maps);
+                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.SAFE : level, maps);
                     // O4 is held to its own size and budget guarantees without ADR-076's sharing, and the program
                     // with it to ADR-076's.
                     var unshared = PairCaseLoweringTest.compileWithoutAdr076(SOURCES.get(i), level, maps);
@@ -135,12 +135,12 @@ class SwitchPairCaseLoweringTest {
                                 assertTrue(plain.budgetConsumed().memoryUnits() <= before.budgetConsumed().memoryUnits(), label);
                                 Adr076Sharing.assertBudgetWithin(after.budgetConsumed(), plain.budgetConsumed(), shared, label);
                             }
-                            if (level == OptimizationLevel.PV11_SAFE && !maps && provider.equals("Java")) {
+                            if (level == OptimizationLevel.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("SWITCH_COST " + i + " " + input + " " + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_SAFE && !maps) System.out.println("SWITCH_ARTIFACT " + i + " "
+                    if (level == OptimizationLevel.SAFE && !maps) System.out.println("SWITCH_ARTIFACT " + i + " "
                             + UplcFlatEncoder.encodeProgram(old).length + " -> " + bytes.length + " "
                             + JulcScriptAdapter.scriptHash(old) + " -> " + JulcScriptAdapter.scriptHash(program));
                 }
@@ -164,7 +164,7 @@ class SwitchPairCaseLoweringTest {
                     }
                 }
                 """;
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
             for (var compiled : List.of(compiler.compileMethod(source, "run"), compiler.compileMethod(source, "run", List.of()))) {
                 assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
@@ -206,7 +206,7 @@ class SwitchPairCaseLoweringTest {
     }
 
     static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + level + "-" + maps;
+        String id = fixture + "-" + HistoricalLevels.key(level) + "-" + maps;
         try (var input = SwitchPairCaseLoweringTest.class.getResourceAsStream("/optimization/o4-switch-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()

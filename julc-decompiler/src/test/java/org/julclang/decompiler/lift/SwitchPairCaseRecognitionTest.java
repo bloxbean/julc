@@ -31,7 +31,7 @@ class SwitchPairCaseRecognitionTest {
                     }
                 }
                 """;
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(),
                     new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "run");
             assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
@@ -75,7 +75,7 @@ class SwitchPairCaseRecognitionTest {
                 }
                 """;
         for (String source : List.of(nested, singleton)) {
-            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
                 var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level))
                         .compileMethod(source, "run");
                 assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());

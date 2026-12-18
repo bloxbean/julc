@@ -434,7 +434,7 @@ class BooleanProofTest {
 
     @Nested
     class Lowering {
-        private final CompilationContext safe = context(OptimizationLevel.PV11_SAFE);
+        private final CompilationContext safe = context(OptimizationLevel.SAFE);
 
         private static CompilationContext context(OptimizationLevel level) {
             return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(level));

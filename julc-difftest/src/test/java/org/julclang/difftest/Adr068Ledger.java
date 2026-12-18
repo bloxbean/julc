@@ -61,7 +61,16 @@ final class Adr068Ledger {
 
     /** The levels the frozen tables have rows for: a level that is added later has none (ADR-079 V9). */
     static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-            OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+            OptimizationLevel.SAFE, OptimizationLevel.COSTED);
+
+    /** The frozen ADR-068 tables use pre-ADR-083 enum names. */
+    static String column(OptimizationLevel level) {
+        return switch (level) {
+            case SAFE -> "PV11_SAFE";
+            case COSTED -> "PV11_COSTED";
+            default -> level.name();
+        };
+    }
 
     /** One diagnostic: level, code (null when uncoded), message without run-to-run noise, and its anchor. */
     record Diagnostic(String level, String code, String message, String file, int line, int column) {
@@ -628,7 +637,7 @@ final class Adr068Ledger {
         var index = new TreeMap<String, List<String>>();
         for (var c : corpus.sorted()) {
             results.get(c.key).outcomes().forEach((level, o) -> {
-                if (o.accepted() && o.size() >= 0) index.computeIfAbsent(o.digest(), k -> new ArrayList<>()).add(c.key + "/" + level);
+                if (o.accepted() && o.size() >= 0) index.computeIfAbsent(o.digest(), k -> new ArrayList<>()).add(c.key + "/" + column(level));
             });
         }
         return index;
@@ -722,7 +731,7 @@ final class Adr068Ledger {
         });
         byDiagnostic.forEach((key, levels) -> {
             var d = first.get(key);
-            String levelText = levels.size() == LEVELS.size() ? "all" : String.join(",", levels.stream().map(Enum::name).toList());
+            String levelText = levels.size() == LEVELS.size() ? "all" : String.join(",", levels.stream().map(Adr068Ledger::column).toList());
             rows.add(new InventoryRow(c.key, subject, d, exceptions.get(key), levelText, classify(c, d), sources));
         });
     }

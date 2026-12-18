@@ -141,7 +141,7 @@ class BoundaryForkTest {
     @Test
     void theGenericBackendsRoutesFork() {
         var backend = new CompilerBackend();
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT);
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT);
         var plainSpend = flat(backend.compile(spend(), options).program());
         var plainValidator = flat(backend.compile(mint(), options).backend().program());
         var asked = new int[1];
@@ -196,9 +196,9 @@ class BoundaryForkTest {
      */
     @Test
     void twoRecordRootsKeepTheirCandidate() {
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
                 .disableOptimizationRule(SharedBindings.RULE).disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE);
-        var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+        var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
                 .disableOptimizationRule(SharedBindings.RULE).disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE)
                 .disableOptimizationRule(CompactPhase.BOUNDARY_FUNCTIONS_RULE)).compile(TWO_RECORDS);
         var asked = new int[1];
@@ -246,9 +246,9 @@ class BoundaryForkTest {
             asked[0]++;
             return form;
         });
-        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
                 .disableOptimizationRule(CompactPhase.BOUNDARY_FUNCTIONS_RULE)).compile(VALIDATOR);
-        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT))
+        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT))
                 .compileMethod("import java.math.BigInteger; class M { static BigInteger twice(BigInteger x) { return x.add(x); } }", "twice");
         assertEquals(0, asked[0]);
     }
@@ -261,9 +261,9 @@ class BoundaryForkTest {
             asked[0]++;
             return form;
         });
-        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))
                 .compile(VALIDATOR);
-        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+        new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
                 .setSourceMapEnabled(true)).compile(VALIDATOR);
         assertEquals(0, asked[0]);
     }
@@ -286,7 +286,7 @@ class BoundaryForkTest {
     }
 
     private static CompileResult compile(List<String> lines, boolean sharing) {
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT).setVerbose(true).setLogger(lines::add);
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT).setVerbose(true).setLogger(lines::add);
         if (!sharing) options.disableOptimizationRule(SharedBindings.RULE).disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE);
         var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(VALIDATOR);
         assertTrue(!result.hasErrors(), result.diagnostics()::toString);
@@ -295,7 +295,7 @@ class BoundaryForkTest {
 
     /** The validator with D3's rule off: no fork, the first candidate's result. */
     private static CompileResult compileWithoutD3(List<String> lines) {
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT).setVerbose(true).setLogger(lines::add)
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT).setVerbose(true).setLogger(lines::add)
                 .disableOptimizationRule(CompactPhase.BOUNDARY_FUNCTIONS_RULE);
         var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compile(VALIDATOR);
         assertTrue(!result.hasErrors(), result.diagnostics()::toString);

@@ -229,7 +229,7 @@ class Adr068DelayedMethodsTest {
     void constantArithmeticFoldsLikeItsLiteral(String pair) {
         var sides = pair.split("\\|");
         var src = "import java.math.BigInteger;\nclass Folds { static BigInteger m() { return %s; } }";
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
             var arithmetic = UplcFlatEncoder.encodeProgram(compiler(level).compileMethod(src.formatted(sides[0]), "m").program());
             var literal = UplcFlatEncoder.encodeProgram(compiler(level).compileMethod(src.formatted(sides[1]), "m").program());
             assertArrayEquals(literal, arithmetic, sides[0] + " at " + level);

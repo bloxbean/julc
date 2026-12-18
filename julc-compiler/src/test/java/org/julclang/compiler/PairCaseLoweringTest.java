@@ -68,14 +68,14 @@ class PairCaseLoweringTest {
     void historicalBytes() throws IOException {
         var sources = List.of(RECORD, SUM, NESTED);
         for (int i = 0; i < sources.size(); i++) {
-            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
                 for (boolean maps : List.of(false, true)) {
                     var compiled = compile(sources.get(i), level, maps);
                     assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
                     var bytes = UplcFlatEncoder.encodeProgram(compiled.program());
                     assertArrayEquals(bytes, UplcFlatEncoder.encodeProgram(compile(sources.get(i), level, maps).program()));
                     if (!level.pv11SafeRulesEnabled()) {
-                        assertEquals(golden(i + "-" + level + "-" + maps), HexFormat.of().formatHex(bytes));
+                        assertEquals(golden(i + "-" + HistoricalLevels.key(level) + "-" + maps), HexFormat.of().formatHex(bytes));
                     }
                     assertEquals(level.pv11SafeRulesEnabled(), compiled.optimizationReport().appliedRules()
                             .contains("pv11.o4.case-pair"));
@@ -92,7 +92,7 @@ class PairCaseLoweringTest {
                     static long sum(Tuple pair) { return pair.first() + pair.second(); }
                 }
                 """;
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(),
                     new CompilerOptions().setOptimizationLevel(level));
             // Exercise both public compileMethod paths, including the no-discovery overload.
@@ -152,7 +152,7 @@ class PairCaseLoweringTest {
                 PlutusData.integer(1), PlutusData.integer(0)), false));
         var baseline = compile(source, OptimizationLevel.BASELINE, false);
         assertFalse(baseline.hasErrors(), baseline.diagnostics().toString());
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
             var compiled = compile(source, level, false);
             assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
             assertTrue(compiled.optimizationReport().appliedRules().containsAll(List.of(
@@ -222,7 +222,7 @@ class PairCaseLoweringTest {
             all.add(new Scenario(PlutusData.integer(0), false));
             all.add(new Scenario(PlutusData.constr(99), false));
             all.add(new Scenario(PlutusData.constr(0), false));
-            for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+            for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
                 for (boolean maps : List.of(false, true)) {
                     var old = UplcFlatDecoder.decodeProgram(HexFormat.of().parseHex(golden(i + "-PV11_SAFE-" + maps)));
                     var compiled = compile(sources.get(i), level, maps);
@@ -260,12 +260,12 @@ class PairCaseLoweringTest {
                                 assertTrue(plain.budgetConsumed().memoryUnits() <= before.budgetConsumed().memoryUnits(), label);
                                 Adr076Sharing.assertBudgetWithin(after.budgetConsumed(), plain.budgetConsumed(), shared, label);
                             }
-                            if (level == OptimizationLevel.PV11_SAFE && !maps && provider.equals("Java")) {
+                            if (level == OptimizationLevel.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("PAIR_COST " + i + " " + scenario + " " + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_SAFE && !maps) {
+                    if (level == OptimizationLevel.SAFE && !maps) {
                         System.out.println("PAIR_ARTIFACT " + i + " " + UplcFlatEncoder.encodeProgram(old).length
                                 + " -> " + UplcFlatEncoder.encodeProgram(program).length + " " + JulcScriptAdapter.scriptHash(program));
                     }
@@ -311,7 +311,7 @@ class PairCaseLoweringTest {
 
     /**
      * {@code options} with ADR-079's rules off, for a test that holds another rule to its bytes: the compact level is
-     * {@code PV11_SAFE} then. No other level knows the rules, so at the others nothing is switched.
+     * {@code SAFE} then. No other level knows the rules, so at the others nothing is switched.
      */
     static CompilerOptions withoutAdr079(CompilerOptions options) {
         if (options.getOptimizationLevel().pv11CompactRulesEnabled()) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);

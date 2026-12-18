@@ -19,8 +19,8 @@ class CompactGateFixtureTest {
 
     @Test
     void everyRuleAppliesAndTheCompactProgramIsSmaller() {
-        var safe = CompactGateFixture.compile(OptimizationLevel.PV11_SAFE);
-        var compact = CompactGateFixture.compile(OptimizationLevel.PV11_COMPACT);
+        var safe = CompactGateFixture.compile(OptimizationLevel.SAFE);
+        var compact = CompactGateFixture.compile(OptimizationLevel.COMPACT);
         assertTrue(CompactGateFixture.compactEmitted(compact), String.valueOf(compact.compactReport()));
         var rules = compact.compactReport().steps().stream().map(CompactReport.Step::rule).collect(Collectors.toSet());
         System.out.println("COMPACT_GATE_FIXTURE safe=" + UplcFlatEncoder.encodeProgram(safe.program()).length

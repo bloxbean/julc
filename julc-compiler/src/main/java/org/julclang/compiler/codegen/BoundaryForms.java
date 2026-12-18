@@ -85,7 +85,7 @@ public final class BoundaryForms {
      * @param reserved the names the backend is given with the program, by which it knows a method, a field or a handler's
      *                 binding: a binder spelled as one is treated as that one (the methods are delayed). No binder of D3
      *                 takes a name of the program or one of these. And if one of these is a binder of a check as it
-     *                 stands, today's, the backend treats that binder so at {@code PV11_SAFE} too: there is then no D3
+     *                 stands, today's, the backend treats that binder so at {@code SAFE} too: there is then no D3
      *                 candidate, and the program is that level's (Codex CX-R44).
      */
     public Optional<PirTerm> inFunctionForm(PirTerm program, Set<String> reserved) {

@@ -155,7 +155,7 @@ class ConditionalYieldLoweringTest {
             """;
 
     private static final List<OptimizationLevel> LEVELS =
-            List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+            List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
 
     private static PlutusData check(long n) {
         return PlutusData.constr(0, PlutusData.integer(n));
@@ -200,7 +200,7 @@ class ConditionalYieldLoweringTest {
 
     /** Evaluate on the Java VM under the default profile. */
     private static Term run(String method, PlutusData... args) {
-        return success(evaluate("Java", compile(method, OptimizationLevel.PV11_SAFE), args));
+        return success(evaluate("Java", compile(method, OptimizationLevel.SAFE), args));
     }
 
     private static Term bool(boolean b) {
@@ -288,7 +288,7 @@ class ConditionalYieldLoweringTest {
 
     @Test
     void takenYieldSkipsTrailingFailureAndFallThroughReachesIt() {
-        var compiled = compile("yieldSkipsTrailingFailure", OptimizationLevel.PV11_SAFE);
+        var compiled = compile("yieldSkipsTrailingFailure", OptimizationLevel.SAFE);
         assertEquals(integerTerm(5), success(evaluate("Java", compiled, check(5))));
         assertInstanceOf(EvalResult.Failure.class, evaluate("Java", compiled, check(0)));
     }

@@ -45,7 +45,7 @@ public final class CompactShadow implements EvaluationRecorder {
     private static final ExBudget UNLIMITED = new ExBudget(20_000_000_000L, 60_000_000L);
     private static final int MAX_FLAT_BYTES = 30_000;
     private static final CompilationContext CONTEXT =
-            CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+            CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
 
     private final Path directory;
     private final Map<String, Term> rewritten = new HashMap<>();

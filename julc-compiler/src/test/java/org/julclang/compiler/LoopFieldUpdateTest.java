@@ -35,7 +35,7 @@ class LoopFieldUpdateTest {
     private static final String XS =
             "JulcList<BigInteger> xs = JulcList.of(BigInteger.ONE, BigInteger.TWO, BigInteger.TEN);";
     private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
 
     private static String source(String members) {
         return IMPORTS + "public class Probe {\n" + members + "\n}";

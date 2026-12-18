@@ -67,7 +67,7 @@ class BinderNameIndependenceTest {
             "datum__", "datum__decoded", "scriptInfoPair__", "tag__", "__native_scalars", "go__scalars",
             "__integer", "__bytes", "$pir$subst$0", "$julc$x", "ps_ck", "xs_con", "e_con");
     private static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-            OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+            OptimizationLevel.SAFE, OptimizationLevel.COSTED);
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*");
 
     /** Validators whose class-level names (helpers, static fields, @Param) are renamed too. */
@@ -271,7 +271,7 @@ class BinderNameIndependenceTest {
                     // Class-level programs rename every name to every target, so they compare at one
                     // level without and one with the name-counting passes.
                     compare(entry, renamed, rename, classLevel
-                            ? List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE) : LEVELS, failures);
+                            ? List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE) : LEVELS, failures);
                 }
             }
         }
@@ -287,7 +287,7 @@ class BinderNameIndependenceTest {
     private void compare(Adr060Corpus.Entry original, Adr060Corpus.Entry renamed, Rename rename,
                          List<OptimizationLevel> levels, List<String> failures) {
         for (var level : levels) {
-            for (boolean maps : level == OptimizationLevel.PV11_SAFE && levels.size() > 2
+            for (boolean maps : level == OptimizationLevel.SAFE && levels.size() > 2
                     ? new boolean[] {false, true} : new boolean[] {false}) {
                 var before = originals.computeIfAbsent(original.id() + "/" + level + "/" + maps,
                         key -> Optional.ofNullable(compile(original, level, maps))).orElse(null);

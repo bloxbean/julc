@@ -7,6 +7,7 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
+import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationLevel;
 import org.julclang.core.Program;
@@ -118,9 +119,9 @@ class LibraryRegistrationPropertyTest {
     }
 
     private static void compare(String source, List<String> pool, List<Body> bodies, int units) {
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.SAFE)) {
             var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
-            String what = "registration|" + source + "|" + pool + "|" + level;
+            String what = "registration|" + source + "|" + pool + "|" + HistoricalLevels.key(level);
             Program program;
             try {
                 program = compiler.compileMethod(source, "f", pool).program();

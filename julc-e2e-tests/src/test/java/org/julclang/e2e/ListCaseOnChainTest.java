@@ -72,7 +72,7 @@ class ListCaseOnChainTest extends E2ETestBase {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = {"BASELINE", "PV11_SAFE"})
+    @EnumSource(value = OptimizationLevel.class, names = {"BASELINE", "SAFE"})
     void confirmedTraversalMatchesNodeBudgets(OptimizationLevel level) throws Exception {
         var params = new DefaultProtocolParamsSupplier(backendService.getEpochService()).getProtocolParams();
         assertEquals(11, params.getProtocolMajorVer());
@@ -82,7 +82,7 @@ class ListCaseOnChainTest extends E2ETestBase {
         var options = new CompilerOptions().setOptimizationLevel(level);
         var compiled = new JulcCompiler(stdlib, options).compile(SOURCE);
         assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
-        boolean safe = level == OptimizationLevel.PV11_SAFE;
+        boolean safe = level == OptimizationLevel.SAFE;
         assertEquals(safe, compiled.optimizationReport().appliedRules().contains(UplcGenerator.PV11_CASE_LIST_RULE));
         byte[] flat = UplcFlatEncoder.encodeProgram(compiled.program());
         var decoded = UplcFlatDecoder.decodeProgram(flat);

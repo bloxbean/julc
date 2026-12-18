@@ -268,7 +268,7 @@ class SharedBindingsTest {
             }
             """;
 
-    private static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+    private static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED);
 
     /**
      * The machine steps a run with no handler pays with D1 on: the shared binding of {@code underLimit} is evaluated

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ADR-079's cost gate on {@link CounterBenchmarkTest}'s transactions, accepted and rejected: each costs no more at the compact
- * level than at {@code PV11_SAFE}, with O16 and O17 on and off, and has the same outcome, failure text and traces.
+ * level than at {@code SAFE}, with O16 and O17 on and off, and has the same outcome, failure text and traces.
  */
 class CompactCounterTest {
 
@@ -26,8 +26,8 @@ class CompactCounterTest {
         JulcVm vm = CompilerTestVm.pv11();
         for (var off : List.<List<String>>of(List.of(), List.of(SharedBindings.RULE), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE),
                 List.of(SharedBindings.RULE, UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
-            var safe = CounterBenchmarkTest.julc("PV11_SAFE", source, options(OptimizationLevel.PV11_SAFE, off));
-            var compact = CounterBenchmarkTest.julc("PV11_COMPACT", source, options(OptimizationLevel.PV11_COMPACT, off));
+            var safe = CounterBenchmarkTest.julc("SAFE", source, options(OptimizationLevel.SAFE, off));
+            var compact = CounterBenchmarkTest.julc("COMPACT", source, options(OptimizationLevel.COMPACT, off));
             System.out.printf("%nPlainCounter without %s: %d -> %d FLAT bytes%n", off, safe.flatSize(), compact.flatSize());
             assertTrue(compact.flatSize() < safe.flatSize(), off.toString());
             for (var scenario : CounterBenchmarkTest.SCENARIOS) {
