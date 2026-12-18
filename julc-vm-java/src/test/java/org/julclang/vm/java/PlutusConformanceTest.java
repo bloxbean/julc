@@ -1,5 +1,9 @@
 package org.julclang.vm.java;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.julclang.vm.ExBudget;
+import org.julclang.vm.java.cost.CostModelParser;
+import org.junit.jupiter.api.Test;
 import org.julclang.core.*;
 import org.julclang.core.flat.FlatDecodingException;
 import org.julclang.core.flat.UplcFlatDecoder;
@@ -18,10 +22,14 @@ import org.junit.jupiter.api.TestFactory;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Runs the official Plutus conformance test suite against the pure Java CEK machine.
@@ -70,8 +78,68 @@ class PlutusConformanceTest {
         return official.getPath("/plutus-conformance/test-cases/uplc/evaluation");
     }
 
+    private long[] musashi(PlutusLanguage language) throws IOException {
+        try (var input = getClass().getResourceAsStream("/cost-model/musashi-60.json")) {
+            var mapper = new ObjectMapper();
+            var models = mapper.readTree(input);
+            return mapper.treeToValue(models.required(language.name().replace("PLUTUS_", "Plutus")), long[].class);
+        }
+    }
+
+    @Test
+    void historicalPricesAndMissingTails() throws Exception {
+        var root = pv12Corpus().resolve("builtin/semantics");
+        var basic = UplcParser.parseProgram(Files.readString(root.resolve("addInteger/addInteger-01/addInteger-01.uplc")));
+        var batch5 = UplcParser.parseProgram(Files.readString(root.resolve("andByteString/case-01/case-01.uplc")));
+        var batch7 = UplcParser.parseProgram(Files.readString(root.resolve("assetCount/assetCount-01/assetCount-01.uplc")));
+        var budget = new ExBudget(10_000_000_000L, 14_000_000);
+        for (var language : PlutusLanguage.values()) {
+            var target = LedgerEvaluationTarget.pv12(language);
+            var prices = musashi(language);
+            var parsed = CostModelParser.parse(prices, language, 12, 0);
+            var expanded = CostModelParser.toFlatArray(parsed.machineCosts(), parsed.builtinCostModel(), language, 12);
+            assertArrayEquals(prices, Arrays.copyOf(expanded, prices.length));
+            for (int i = prices.length; i < expanded.length; i++) assertEquals(Long.MAX_VALUE, expanded[i]);
+            var vm = new JavaVmProvider();
+            vm.setCostModelParams(prices, language, 12, 0);
+            assertEquals(new ExBudget(181308, 602), assertInstanceOf(EvalResult.Success.class,
+                    vm.evaluate(basic, target, budget)).consumed());
+            assertEquals(new ExBudget(213726, 801), assertInstanceOf(EvalResult.Success.class,
+                    vm.evaluate(batch5, target, budget)).consumed());
+            if (language == PlutusLanguage.PLUTUS_V3) {
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch7, target, budget));
+            }
+            if (language == PlutusLanguage.PLUTUS_V4) {
+                assertEquals(new ExBudget(177143, 410), assertInstanceOf(EvalResult.Success.class,
+                        vm.evaluate(batch7, target, budget)).consumed());
+                // The historical 11.2 genesis and epoch 61 both contain this exact 251-price prefix.
+                var shortModel = Arrays.copyOf(prices, 251);
+                var words = ByteBuffer.allocate(shortModel.length * Long.BYTES);
+                for (long price : shortModel) words.putLong(price);
+                assertEquals("aa719d699ee15a3f536d875bdc2f493db72a8731a9fe0a5d3e70fdedccdfa2ab",
+                        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(words.array())));
+                vm.setCostModelParams(shortModel, language, 12, 0);
+                assertEquals(new ExBudget(181308, 602), assertInstanceOf(EvalResult.Success.class,
+                        vm.evaluate(basic, target, budget)).consumed());
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch5, target, budget));
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch7, target, budget));
+            }
+        }
+    }
+
+    @TestFactory
+    Stream<DynamicTest> musashiV4() throws Exception {
+        var vm = new JavaVmProvider();
+        vm.setCostModelParams(musashi(PlutusLanguage.PLUTUS_V4), PlutusLanguage.PLUTUS_V4, 12, 0);
+        return dijkstraV4(vm);
+    }
+
     @TestFactory
     Stream<DynamicTest> dijkstraV4() throws Exception {
+        return dijkstraV4(PROVIDER);
+    }
+
+    private Stream<DynamicTest> dijkstraV4(JavaVmProvider vm) throws Exception {
         var root = pv12Corpus();
         var target = LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V4);
         var cases = new ArrayList<DynamicTest>();
@@ -88,7 +156,7 @@ class PlutusConformanceTest {
                 var budget = pv12Budget(input);
                 if (BUDGET_PATTERN.matcher(Files.readString(budget)).find()) numeric++;
                 cases.add(DynamicTest.dynamicTest("V4/" + root.relativize(input),
-                        () -> runConformanceTest(input, expected, budget, target)));
+                        () -> runConformanceTest(input, expected, budget, target, vm)));
             }
             requireCount(binary ? 752 : 796, numeric, "PV12 numeric budgets for " + extension);
         }
@@ -193,6 +261,11 @@ class PlutusConformanceTest {
             Path expectedFile,
             Path budgetFile,
             LedgerEvaluationTarget target) throws IOException {
+        runConformanceTest(uplcFile, expectedFile, budgetFile, target, PROVIDER);
+    }
+
+    private void runConformanceTest(Path uplcFile, Path expectedFile, Path budgetFile,
+                                    LedgerEvaluationTarget target, JavaVmProvider vm) throws IOException {
         boolean binary = uplcFile.toString().endsWith(".flat");
         String input = binary ? uplcFile.toString() : Files.readString(uplcFile).trim();
         byte[] reference = Files.readAllBytes(expectedFile);
@@ -225,7 +298,7 @@ class PlutusConformanceTest {
         }
 
         // Step 2: Evaluate
-        EvalResult result = PROVIDER.evaluate(program, target, null);
+        EvalResult result = vm.evaluate(program, target, null);
 
         // Step 3: Compare
         if (evaluationFailure) {
