@@ -3,6 +3,7 @@ package org.julclang.verification.dsl.type;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.schema.ContractSchema;
+import org.julclang.verification.dsl.ContractMetamodelGenerator;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,6 +12,47 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ContractTypeProjectionTest {
+    @Test
+    void rejectsAmbiguousInlineHelperNamesAndOmitsOwnInputOutsideSpending() {
+        var raw = new ContractSchema.Argument("raw", new PirType.DataType(), null);
+        var schema = new ContractSchema(ContractSchema.Purpose.MINT, null, raw, List.of(),
+                Map.of("one.State", new PirType.RecordType("State", List.of()),
+                        "two.State", new PirType.RecordType("State", List.of(
+                                new PirType.Field("n", new PirType.IntegerType())))));
+        var source = ContractMetamodelGenerator.generate(schema, "demo", "Model", List.of("one.State"));
+        assertTrue(source.contains("whenInlineState"));
+        assertFalse(source.contains("whenOwnInputState"));
+        assertThrows(IllegalArgumentException.class, () -> ContractMetamodelGenerator.generate(
+                schema, "demo", "Model", List.of("one.State", "two.State")));
+    }
+
+    @Test
+    void closesOnlyExplicitRecordRootsInStableOrderWithoutChangingTheAbi() {
+        var child = new PirType.RecordType("Child", List.of(new PirType.Field("id", new PirType.IntegerType())));
+        var state = new PirType.RecordType("State", List.of(new PirType.Field("child", child)));
+        var other = new PirType.RecordType("Other", List.of());
+        var raw = new ContractSchema.Argument("raw", new PirType.DataType(), null);
+        var schema = new ContractSchema(ContractSchema.Purpose.SPEND, raw, raw, List.of(),
+                Map.of("example.State", state, "example.Child", child, "example.Other", other,
+                        "example.Actions", new PirType.SumType("Actions", List.of())));
+        var original = ContractTypeProjection.project(schema);
+        assertTrue(original.definitions().isEmpty());
+        assertEquals(original, ContractTypeProjection.project(schema, List.of()));
+        var extended = ContractTypeProjection.project(schema, List.of("example.State"));
+        assertEquals(original.datumType(), extended.datumType());
+        assertEquals(original.redeemerType(), extended.redeemerType());
+        assertEquals(List.of("example.Child", "example.State"), extended.definitions().stream()
+                .map(ProjectedContractTypes.NominalDefinition::stableId).toList());
+        assertNotEquals(ContractTypeProjection.sha256(original), ContractTypeProjection.sha256(extended));
+        var roots = List.of("example.Other", "example.State");
+        assertEquals(ContractTypeProjection.project(schema, roots),
+                ContractTypeProjection.project(schema, roots.reversed()));
+        for (var invalid : List.of(List.of("State"), List.of("example.Actions"),
+                List.of("example.State", "example.State"))) {
+            assertThrows(IllegalArgumentException.class, () -> ContractTypeProjection.project(schema, invalid));
+        }
+    }
+
     @Test
     void projectsNestedContainersSumsAndDistinctStringBytesDeterministically() {
         ContractSchema schema = compile("""

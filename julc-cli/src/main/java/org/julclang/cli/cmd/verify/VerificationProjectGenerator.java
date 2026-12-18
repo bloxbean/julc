@@ -1,5 +1,7 @@
 package org.julclang.cli.cmd.verify;
 
+import org.julclang.blueprint.Blueprint;
+import org.julclang.blueprint.SchemaGenerator;
 import org.julclang.cli.JulcVersionProvider;
 import org.julclang.cli.cmd.blueprint.ArtifactCommand;
 import org.julclang.compiler.DataBoundarySemantics;
@@ -38,6 +40,7 @@ import org.julclang.verification.dsl.ir.DslProperty;
 import org.julclang.verification.capability.LedgerCapabilityInventories;
 import org.julclang.verification.capability.ReviewedRawDataAdapterAudits;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
@@ -210,26 +213,44 @@ public final class VerificationProjectGenerator {
             int recursiveDepth,
             Path outputDirectory,
             boolean force) throws Exception {
+        return generateComposedDsl(blueprintFile, property, contractSchema, fuel,
+                recursiveDepth, outputDirectory, force, null, List.of());
+    }
+
+    static GenerationResult generateComposedDsl(
+            DslContractLoader.Loaded loaded, ComposedDslProperty property, List<String> records,
+            int fuel, int recursiveDepth, Path outputDirectory, boolean force) throws Exception {
+        return generateComposedDsl(loaded.blueprint(), property, loaded.schema(), fuel,
+                recursiveDepth, outputDirectory, force, loaded, List.copyOf(records));
+    }
+
+    private static GenerationResult generateComposedDsl(
+            Path blueprintFile, ComposedDslProperty property, ContractSchema contractSchema,
+            int fuel, int recursiveDepth, Path outputDirectory, boolean force,
+            DslContractLoader.Loaded expected, List<String> records) throws Exception {
         if (property == null) throw new IllegalArgumentException("Composed DSL property is required");
         if (contractSchema == null) {
             throw new IllegalArgumentException("Compiler-owned ContractSchema is required");
         }
         DslPropertySet normalized = ComposedDslPromotion.verifyIntegrity(property);
-        DslPropertyValidator.validate(
-                normalized, contractSchema, DslPropertyValidator.MAX_AST_NODES);
-        return generateInternal(blueprintFile, property.validatorTitle(),
-                property.scriptPurpose(), fuel, recursiveDepth, outputDirectory, force, property);
+        DslPropertyValidator.validateAndNormalize(
+                normalized, contractSchema, DslPropertyValidator.MAX_AST_NODES, records);
+        return generateInternal(blueprintFile, property.validatorTitle(), property.scriptPurpose(),
+                fuel, recursiveDepth, outputDirectory, force, property, expected, contractSchema, records);
     }
 
     private static GenerationResult generateInternal(
-            Path blueprintFile,
-            String validatorTitle,
-            String purpose,
-            int fuel,
-            int recursiveDepth,
-            Path outputDirectory,
-            boolean force,
-            VerificationProperty property) throws Exception {
+            Path blueprintFile, String validatorTitle, String purpose, int fuel, int recursiveDepth,
+            Path outputDirectory, boolean force, VerificationProperty property) throws Exception {
+        return generateInternal(blueprintFile, validatorTitle, purpose, fuel, recursiveDepth,
+                outputDirectory, force, property, null, null, List.of());
+    }
+
+    private static GenerationResult generateInternal(
+            Path blueprintFile, String validatorTitle, String purpose, int fuel, int recursiveDepth,
+            Path outputDirectory, boolean force, VerificationProperty property,
+            DslContractLoader.Loaded expectedArtifact, ContractSchema contractSchema,
+            List<String> records) throws Exception {
         if (fuel <= 0) {
             throw new IllegalArgumentException("Verification fuel must be positive");
         }
@@ -241,7 +262,12 @@ public final class VerificationProjectGenerator {
             throw new IllegalArgumentException("Blueprint not found: " + blueprintFile);
         }
 
-        JsonNode blueprint = JSON.readTree(blueprintFile.toFile());
+        byte[] blueprintBytes = Files.readAllBytes(blueprintFile);
+        if (expectedArtifact != null && !expectedArtifact.blueprintSha256().equals(
+                VerificationFiles.sha256(blueprintBytes))) {
+            throw new IllegalStateException("Blueprint changed after observational DSL compile");
+        }
+        JsonNode blueprint = JSON.readTree(blueprintBytes);
         String plutusVersion = blueprint.path("preamble").path("plutusVersion").asText();
         if (!"v3".equalsIgnoreCase(plutusVersion)) {
             throw new UnsupportedVerificationException(
@@ -263,6 +289,11 @@ public final class VerificationProjectGenerator {
         ensureSupportedBuiltins(artifact.builtins());
 
         JsonNode validator = exactValidator(blueprint, resolvedArtifact.blueprintEntryTitle());
+        if (expectedArtifact != null && (!expectedArtifact.resolved().equals(resolvedArtifact)
+                || !artifact.compiledCode().equalsIgnoreCase(validator.path("compiledCode").asText())
+                || !artifact.cardanoScriptHash().equalsIgnoreCase(validator.path("hash").asText()))) {
+            throw new IllegalStateException("Selected artifact changed after observational DSL compile");
+        }
         boolean hasDatum = validator.has("datum") && validator.path("datum").has("schema");
         if (purpose.equals("spending") && !hasDatum) {
             throw new UnsupportedVerificationException(
@@ -280,7 +311,31 @@ public final class VerificationProjectGenerator {
             throw new UnsupportedVerificationException(
                     "Certifying verification cannot use a validator entry with a datum schema");
         }
-        SchemaGeneration schemas = generateSchemas(blueprint.path("definitions"), validator);
+        JsonNode definitions = blueprint.path("definitions");
+        Map<String, JsonNode> extraRoots = new LinkedHashMap<>();
+        if (!records.isEmpty()) {
+            // Extra definitions must never repair a missing or inconsistent published interface.
+            validateProjectedTypesAgainstBlueprint(
+                    ContractTypeProjection.project(contractSchema), definitions, validator);
+            String namespace = contractSchema.purposeIndexed() || blueprint.path("validators").size() > 1
+                    ? validatorTitle : null;
+            var additional = SchemaGenerator.recordsFor(contractSchema, records, namespace);
+            ObjectNode merged = definitions.deepCopy();
+            for (var entry : additional.definitions().entrySet()) {
+                JsonNode definition = JSON.readTree(Blueprint.schemaJson(entry.getValue()));
+                var previous = merged.get(entry.getKey());
+                if (previous != null && !previous.equals(definition)) {
+                    throw new UnsupportedVerificationException(
+                            "Conflicting compiler record definition " + entry.getKey());
+                }
+                merged.set(entry.getKey(), definition);
+            }
+            for (var entry : additional.roots().entrySet()) {
+                extraRoots.put(entry.getKey(), JSON.readTree(Blueprint.schemaJson(entry.getValue())));
+            }
+            definitions = merged;
+        }
+        SchemaGeneration schemas = generateSchemas(definitions, validator, extraRoots);
         String leanId = leanTypeName(validatorTitle);
         String artifactId = artifact.artifactId();
         DslPropertySet composedDsl = property instanceof ComposedDslProperty composed
@@ -293,7 +348,7 @@ public final class VerificationProjectGenerator {
                     org.julclang.verification.dsl.PropertyIrCodec
                             .MAX_CANONICAL_BYTES);
             validateProjectedTypesAgainstBlueprint(
-                    composedTypes, blueprint.path("definitions"), validator);
+                    composedTypes, definitions, validator, extraRoots);
         }
         Map<String, DslSemanticDependencies.Plan> composedPlans = new LinkedHashMap<>();
         if (composedDsl != null) {
@@ -681,7 +736,7 @@ public final class VerificationProjectGenerator {
                 manifest(blueprint, validatorTitle, artifact, purpose, fuel, recursiveDepth,
                         schemas.leanTypes(), VerificationFiles.sha256(
                                 runnerPlan.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                        property, propertySha256, generatedLeanSha256));
+                        property, propertySha256, generatedLeanSha256, expectedArtifact, records));
 
         if (force && property instanceof ComposedDslProperty) {
             deleteStaleComposedFiles(output, leanId, files.keySet());
@@ -842,6 +897,12 @@ public final class VerificationProjectGenerator {
 
     static SchemaGeneration generateSchemas(JsonNode definitions, JsonNode validator)
             throws UnsupportedVerificationException {
+        return generateSchemas(definitions, validator, Map.of());
+    }
+
+    private static SchemaGeneration generateSchemas(
+            JsonNode definitions, JsonNode validator, Map<String, JsonNode> extraRoots)
+            throws UnsupportedVerificationException {
         if (!definitions.isObject()) {
             throw new UnsupportedVerificationException("Blueprint definitions must be an object");
         }
@@ -849,6 +910,7 @@ public final class VerificationProjectGenerator {
         Set<String> roots = new LinkedHashSet<>();
         collectEntrySchemaRoot(validator.path("datum").path("schema"), roots);
         collectEntrySchemaRoot(validator.path("redeemer").path("schema"), roots);
+        for (JsonNode root : extraRoots.values()) collectEntrySchemaRoot(root, roots);
         if (roots.isEmpty()) {
             throw new UnsupportedVerificationException(
                     "Validator has no named datum or redeemer schema references");
@@ -884,7 +946,9 @@ public final class VerificationProjectGenerator {
                 throw new UnsupportedVerificationException(
                         "Schema name cannot form a Lean identifier: '" + name + "'");
             }
-            String leanName = leanTypeName(name);
+            // The typed renderer refers to the validated source name, including in a namespaced
+            // multi-validator blueprint. Do not silently disambiguate a source-name collision.
+            String leanName = leanTypeName(extraRoots.isEmpty() ? name : schema.path("title").asText(name));
             if (RESERVED_TYPE_NAMES.contains(leanName)) {
                 throw new UnsupportedVerificationException(
                         "Schema name conflicts with generated Lean imports at '" + leanName + "'");
@@ -936,6 +1000,12 @@ public final class VerificationProjectGenerator {
     static void validateProjectedTypesAgainstBlueprint(
             ProjectedContractTypes projection, JsonNode definitions, JsonNode validator)
             throws UnsupportedVerificationException {
+        validateProjectedTypesAgainstBlueprint(projection, definitions, validator, Map.of());
+    }
+
+    private static void validateProjectedTypesAgainstBlueprint(
+            ProjectedContractTypes projection, JsonNode definitions, JsonNode validator,
+            Map<String, JsonNode> extraRoots) throws UnsupportedVerificationException {
         if (!definitions.isObject()) {
             throw new UnsupportedVerificationException("Blueprint definitions must be an object");
         }
@@ -976,6 +1046,11 @@ public final class VerificationProjectGenerator {
                     stableToBlueprint, blueprintToStable, "parameter " + parameter.name());
         }
 
+        for (var root : extraRoots.entrySet()) {
+            matchProjectedNominal(new NominalTypeRef(root.getKey(), NominalTypeRef.NominalKind.RECORD),
+                    root.getValue(), projection, all, stableToBlueprint, blueprintToStable,
+                    "inline record " + root.getKey());
+        }
         if (stableToBlueprint.size() != projection.definitions().size()) {
             throw new UnsupportedVerificationException(
                     "Projected nominal graph is not fully reachable from blueprint roots");
@@ -994,7 +1069,14 @@ public final class VerificationProjectGenerator {
             throw projectedSchemaMismatch(path, "schema is missing");
         }
         switch (type) {
-            case BuiltinTypeRef builtin -> matchProjectedBuiltin(builtin, schema, path);
+            case BuiltinTypeRef builtin -> {
+                JsonNode body = schema;
+                if (schema.has("$ref") && builtin.builtin() == BuiltinTypeRef.BuiltinKind.DATA) {
+                    body = definitions.get(referenceName(schema.path("$ref").asText()));
+                    if (body == null) throw projectedSchemaMismatch(path, "missing raw Data definition");
+                }
+                matchProjectedBuiltin(builtin, body, path);
+            }
             case LedgerTypeRef ignored -> throw projectedSchemaMismatch(
                     path, "ledger types cannot appear in compiler contract projection");
             case OptionalTypeRef optional -> {
@@ -1035,8 +1117,7 @@ public final class VerificationProjectGenerator {
             case BYTE_STRING, STRING -> "bytes".equals(schema.path("dataType").asText());
             case BOOLEAN -> isBooleanSchema(schema);
             case UNIT -> isConstructor(schema, "Unit", 0, 0);
-            case DATA -> "Any Plutus data.".equals(schema.path("description").asText())
-                    && schema.path("dataType").isMissingNode();
+            case DATA -> isRawData(schema);
         };
         if (!matches) {
             throw projectedSchemaMismatch(path,
@@ -1082,6 +1163,8 @@ public final class VerificationProjectGenerator {
             throw projectedSchemaMismatch(path, "nominal name or kind differs from blueprint");
         }
 
+        // Already checked the nominal pair on this path, including recursive back-edges.
+        if (previousBlueprint != null) return;
         JsonNode alternatives = definition.path("anyOf");
         if (!alternatives.isArray()) {
             throw projectedSchemaMismatch(path, "named definition has no constructor list");
@@ -1857,7 +1940,17 @@ public final class VerificationProjectGenerator {
         }
     }
 
+    private static String qualifiedSchemaType(String name) {
+        return "Data".equals(name) ? "PlutusCore.Data.Data" : "JulcGenerated.Schemas." + name;
+    }
+
+    private static boolean isRawData(JsonNode schema) {
+        return "Any Plutus data.".equals(schema.path("description").asText())
+                && schema.size() == (schema.has("title") ? 2 : 1);
+    }
+
     private static String primitiveType(JsonNode schema) {
+        if (isRawData(schema)) return "Data";
         return switch (schema.path("dataType").asText()) {
             case "integer" -> "Integer";
             case "bytes" -> "ByteString";
@@ -2114,11 +2207,20 @@ public final class VerificationProjectGenerator {
             String runnerPlanSha256,
             VerificationProperty property,
             String propertySha256,
-            String generatedLeanSha256) throws IOException {
+            String generatedLeanSha256,
+            DslContractLoader.Loaded loaded,
+            List<String> records) throws IOException {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schemaVersion", 1);
         root.put("generatedBy", "julc verify init");
         root.put("julcVersion", JulcVersionProvider.VERSION);
+        if (loaded != null) {
+            root.put("blueprintSha256", loaded.blueprintSha256());
+            root.put("compilerTarget", loaded.compilerTarget());
+            root.put("optimizationProfile", loaded.optimizationProfile());
+            root.put("costProfile", loaded.costProfile());
+            root.put("verificationRecordRoots", records.stream().sorted().toList());
+        }
         JsonNode compiler = blueprint.path("preamble").path("compiler");
         root.put("boundarySemantics", DataBoundarySemantics.fromCompilerIdentity(
                 compiler.path("name").asText(), compiler.path("version").asText(null)));
@@ -3824,11 +3926,11 @@ public final class VerificationProjectGenerator {
             out.append("""
                     def redeemerStrictlyDecodes (ctx : ScriptContext) : Bool :=
                       match (IsData.fromData ctx.scriptContextRedeemer :
-                          Option JulcGenerated.Schemas.%s) with
+                          Option %s) with
                       | some _ => true
                       | none => false
 
-                    """.formatted(redeemerType));
+                    """.formatted(qualifiedSchemaType(redeemerType)));
         }
         boolean structurallyTyped = true;
         boolean structurallyLedgerTyped = true;
@@ -4117,7 +4219,8 @@ public final class VerificationProjectGenerator {
             if (datumType == null) throw new IllegalArgumentException(
                     "schema-1 datum dependency has no generated Lean type");
             out.append("def typedDatum (ctx : ScriptContext) : Option ")
-                    .append("JulcGenerated.Schemas.").append(datumType).append(" :=\n")
+                    .append(qualifiedSchemaType(datumType))
+                    .append(" :=\n")
                     .append("  match ctx.scriptContextScriptInfo with\n")
                     .append("  | .SpendingScript _ (some datumData) => IsData.fromData datumData\n")
                     .append("  | _ => none\n\n");
@@ -4126,7 +4229,8 @@ public final class VerificationProjectGenerator {
             if (redeemerType == null) throw new IllegalArgumentException(
                     "schema-1 redeemer dependency has no generated Lean type");
             out.append("def typedRedeemer (ctx : ScriptContext) : Option ")
-                    .append("JulcGenerated.Schemas.").append(redeemerType).append(" :=\n")
+                    .append(qualifiedSchemaType(redeemerType))
+                    .append(" :=\n")
                     .append("  IsData.fromData ctx.scriptContextRedeemer\n\n");
         }
         if (needsRewardingCredential) {

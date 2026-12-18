@@ -8,6 +8,7 @@ import picocli.CommandLine.Parameters;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 @Command(name = "dsl-init",
@@ -20,6 +21,10 @@ public final class VerifyDslInitCommand implements Callable<Integer> {
     @Option(names = "--purpose",
             description = "Required for a multi-validator: ${COMPLETION-CANDIDATES}")
     private VerificationPurpose purpose;
+    @Option(names = "--include-type", description = "Compiler record ID for strict inline decoding (repeatable)")
+    private List<String> records = List.of();
+    @Option(names = "--expected-cbor", description = "File containing the exact deployment script CBOR hex")
+    private Path expectedCbor;
     @Option(names = "--package", required = true)
     private String packageName;
     @Option(names = "--class", required = true)
@@ -36,9 +41,9 @@ public final class VerifyDslInitCommand implements Callable<Integer> {
                 throw new IllegalArgumentException(
                         "Refusing to overwrite generated metamodel: " + target);
             }
-            var loaded = DslContractLoader.load(projectDir, validator, purpose);
+            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor);
             String source = ContractMetamodelGenerator.generate(
-                    loaded.schema(), packageName, className);
+                    loaded.schema(), packageName, className, records);
             if (target.getParent() != null) Files.createDirectories(target.getParent());
             Files.writeString(target, source);
             System.out.println("Generated verification DSL metamodel (API v"

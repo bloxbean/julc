@@ -129,6 +129,13 @@ public record Blueprint(Preamble preamble, List<ValidatorEntry> validators,
         sb.append('\n').append(pad).append("}");
     }
 
+    /** Serialize one schema with the same JSON references and field order as the blueprint. */
+    public static String schemaJson(SchemaGenerator.Schema schema) {
+        var result = new StringBuilder();
+        writeSchema(result, schema, 0);
+        return result.toString();
+    }
+
     private static void writeSchema(StringBuilder sb, SchemaGenerator.Schema schema, int indent) {
         String pad = "  ".repeat(indent);
         sb.append("{\n");

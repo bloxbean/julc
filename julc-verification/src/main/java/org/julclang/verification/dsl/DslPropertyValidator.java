@@ -7,6 +7,7 @@ import org.julclang.verification.dsl.type.*;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
 /** Authoritative post-worker validation against compiler-owned contract types. */
@@ -22,21 +23,27 @@ public final class DslPropertyValidator {
 
     public static DslPropertySet validateAndNormalize(
             DslPropertySet propertySet, ContractSchema schema, int maxNodes) {
-        validateInternal(propertySet, schema, maxNodes);
+        return validateAndNormalize(propertySet, schema, maxNodes, List.of());
+    }
+
+    public static DslPropertySet validateAndNormalize(
+            DslPropertySet propertySet, ContractSchema schema, int maxNodes, List<String> records) {
+        var projection = ContractTypeProjection.project(schema, records);
+        validateInternal(propertySet, schema, maxNodes, projection);
         DslPropertySet normalized = DslPropertyCanonicalizer.normalize(propertySet);
-        if (normalized != propertySet) validateInternal(normalized, schema, maxNodes);
+        if (normalized != propertySet) validateInternal(normalized, schema, maxNodes, projection);
         return normalized;
     }
 
     private static void validateInternal(
-            DslPropertySet propertySet, ContractSchema schema, int maxNodes) {
+            DslPropertySet propertySet, ContractSchema schema, int maxNodes,
+            ProjectedContractTypes projection) {
         boolean composition = true;
         ContractSchema.Purpose expectedPurpose = contractPurpose(propertySet.purpose());
         if (schema.purpose() != expectedPurpose) {
             throw new IllegalArgumentException("DSL schema " + propertySet.schemaVersion()
                     + " requires a " + expectedPurpose + " contract interface");
         }
-        ProjectedContractTypes projection = ContractTypeProjection.project(schema);
         TypeAuthority typeAuthority = new TypeAuthority(
                 projection, true, true, true, true, true, propertySet.purpose());
         String expectedHash = ContractTypeProjection.sha256(projection);
