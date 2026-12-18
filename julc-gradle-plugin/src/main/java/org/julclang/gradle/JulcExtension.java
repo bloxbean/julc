@@ -49,7 +49,7 @@ public class JulcExtension {
         target = objects.property(String.class)
                 .convention("plutus-v3-pv11-uplc-1.1.0");
         optimization = objects.property(String.class)
-                .convention(OptimizationLevel.DEFAULT_PROFILE_ID);
+                .convention(OptimizationLevel.DEFAULT_SELECTOR);
         costProfile = objects.property(String.class);
         frontend = objects.property(String.class);
     }
@@ -81,7 +81,7 @@ public class JulcExtension {
         return target;
     }
 
-    /** Exact optimizer rollout ID. Defaults to reviewed {@code pv11-safe}. */
+    /** Optimization level, defaulting to {@code safe}. Use {@code compact} for smaller scripts. */
     public Property<String> getOptimization() {
         return optimization;
     }

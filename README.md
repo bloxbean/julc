@@ -150,21 +150,29 @@ julc {
 }
 ```
 
-The reviewed `pv11-safe` optimization profile is the default and may change
-newly compiled script bytes. Select `baseline` explicitly when reproducing the
-pre-optimization lowering. See the
-[release notes](docs/src/content/docs/reference/release-notes.md) for the
-enabled rules, configuration options, measured costs, and hash migration.
+### Choosing an optimization level
 
-The [compact preview](adr/079-whole-program-script-size.md) starts from
-`PV11_SAFE` and adds script-size rewrites, including shared boundary checks.
-Select `OptimizationLevel.PV11_COMPACT` in Java or set
-`julc { optimization = 'pv11-compact-preview1' }` in Gradle. Source-map builds
-skip the compact rewrites. Neither profile enables the
-[direct recursion experiment](adr/082-compact-loop-experiments.md) on its own.
-Changing the profile can change the script hash and address.
+Use **`safe`** (default) for the reviewed optimizations or **`compact`** to try
+additional script-size rewrites. Both use the compiler target selected above.
+Compact starts with the safe result and keeps it on a tie, when the candidate
+is ineligible or when source maps are requested.
 
-Compilation requires no cost model, including at the opt-in `pv11-costed` level.
+| Interface | Default | Smaller scripts |
+| --- | --- | --- |
+| Java | `OptimizationLevel.SAFE` | `OptimizationLevel.COMPACT` |
+| Gradle | `julc { optimization = 'safe' }` | `julc { optimization = 'compact' }` |
+| CLI | `julc build --optimization safe` | `julc build --optimization compact` |
+| javac | `-Ajulc.optimization=safe` | `-Ajulc.optimization=compact` |
+
+The [compact preview](adr/079-whole-program-script-size.md) includes shared
+boundary checks. [Direct recursion](adr/082-compact-loop-experiments.md) still
+requires an explicit Java experiment. Switching levels can change the script
+hash, address and execution budget. Retain the script and the resolved profile
+ID when [reproducing a build](docs/src/content/docs/reference/hash-stability.md).
+The [release notes](docs/src/content/docs/reference/release-notes.md) cover
+migration and advanced settings.
+
+Compilation requires no cost model.
 Benchmarks pin `plutus-v3-pv11-costs-v1`; transaction evaluation uses parameters
 supplied by the caller or integration. See the
 [cost model profile catalog](docs/src/content/docs/reference/cost-model-profiles.md)

@@ -192,7 +192,7 @@ public final class DataMatchRecognizer {
         }
         List<TagBranch> branches = new ArrayList<>();
         Term rest = body;
-        // ADR-041 O5: PV11_SAFE dispatch is a single integer Case on the tag binder, one
+        // ADR-041 O5: SAFE dispatch is a single integer Case on the tag binder, one
         // branch per constructor in tag order. Any other tag fails at selection, which the
         // reconstruction renders as the residual Builtins.error() of the equality chain.
         if (body instanceof Term.Case c && c.branches().size() >= 2

@@ -71,7 +71,7 @@ class O11BlsTypesTest {
             Map.entry("VALIDATE_ONCE/infinity", "Error term encountered"),
             Map.entry("VALIDATE_ONCE/invalid-encoding", "Bls12_381_G1_uncompress"));
     /**
-     * PV11_SAFE size and script hash of the #240 fixtures (ADR-047 Amendment 1 evidence), so a
+     * SAFE size and script hash of the #240 fixtures (ADR-047 Amendment 1 evidence), so a
      * lowering change shows up here and not only in the printed artifact lines.
      * <p>
      * ADR-076 D2 moved every pin but G2_CONS: each binds a repeated forced builtin or fixpoint combinator once at the
@@ -99,7 +99,7 @@ class O11BlsTypesTest {
             "CONS_SWITCH", "327 31b391b946bdd0b081e68310afbf25d836355fc301bfb8b6edfe2ad6",
             "CAST_VIEWS", "168 b55df08bb69f59b0edd4ba5cc66ff2adec38bdc811f26099aa0f47fd");
 
-    /** ADR-043 (O9) promotes the repeatedly indexed boundary list at PV11_COSTED, so the chain's own get fails as IndexArray there. */
+    /** ADR-043 (O9) promotes the repeatedly indexed boundary list at COSTED, so the chain's own get fails as IndexArray there. */
     private static final Map<String, String> COSTED_FAILURE_PREFIX = Map.of(
             "FROM_LISTS/one-scalar", "IndexArray: index 1 out of bounds for array of size 1",
             "POINTS_FROM_DATA/empty", "IndexArray: index 0 out of bounds for array of size 0");
@@ -129,7 +129,7 @@ class O11BlsTypesTest {
                             assertEquals(Term.const_(Constant.bool(input.value())), success.resultTerm(), inputLabel);
                         } else if (!provider.equals("Scalus")) {
                             var key = fixture.name() + "/" + input.name();
-                            var prefix = level == OptimizationLevel.PV11_COSTED && COSTED_FAILURE_PREFIX.containsKey(key)
+                            var prefix = level == OptimizationLevel.COSTED && COSTED_FAILURE_PREFIX.containsKey(key)
                                     ? COSTED_FAILURE_PREFIX.get(key) : FAILURE_PREFIX.get(key);
                             var error = ((EvalResult.Failure) evaluated).error();
                             assertNotNull(prefix, inputLabel + " has no pinned failure text: " + error);
@@ -142,13 +142,13 @@ class O11BlsTypesTest {
                         }
                         if (provider.equals("Java")) javaResult = evaluated;
                         else assertEquals(javaResult.budgetConsumed(), evaluated.budgetConsumed(), inputLabel);
-                        if (level == OptimizationLevel.PV11_SAFE && provider.equals("Java")) {
+                        if (level == OptimizationLevel.SAFE && provider.equals("Java")) {
                             System.out.println("BLS_TYPED_COST " + fixture.name() + " " + input + " " + evaluated.budgetConsumed()
                                     + (evaluated instanceof EvalResult.Failure f ? " " + f.error() : ""));
                         }
                     }
                 }
-                if (level == OptimizationLevel.PV11_SAFE) {
+                if (level == OptimizationLevel.SAFE) {
                     var artifact = bytes.length + " " + JulcScriptAdapter.scriptHash(result.program());
                     System.out.println("BLS_TYPED_ARTIFACT " + fixture.name() + " " + artifact);
                     if (CONS_ARTIFACTS.containsKey(fixture.name())) {

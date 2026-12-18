@@ -26,7 +26,7 @@ import java.util.Objects;
  * CompilationContext#candidate() context of its own}, and only the chosen one's rules, report, diagnostics and log lines
  * reach the compilation.
  * <p>
- * The candidates, in the order a tie goes: {@code PV11_SAFE}'s program and the compact rules' (the first lowering, which
+ * The candidates, in the order a tie goes: {@code SAFE}'s program and the compact rules' (the first lowering, which
  * chooses between those two itself), then the rules with D3. The first's O16 and O17 selections are given to the D3
  * candidate, whose O17 shares exactly the values of it that its census still finds there (I5). The D3 candidate is taken
  * only if the compact rules applied to it, if O16 and O17 report that they shared as given, and if it is smaller. A candidate that
@@ -52,10 +52,10 @@ public final class BoundaryFork {
         var first = context.candidate();
         var safe = PirBackend.lower(term, first, positions, true, provenance, bindings);
         var safeReport = safe.compactReport();
-        // An ineligible PV11_SAFE result is emitted whatever the others are (ADR-079's eligible program, per candidate),
+        // An ineligible SAFE result is emitted whatever the others are (ADR-079's eligible program, per candidate),
         // before any of D3's forms is built.
         boolean safeIneligible = safeReport == null || safeReport.safe() == null
-                || safeReport.emitted() == CompactReport.Emitted.PV11_SAFE && !CompactPhase.eligible(safe.program(), first);
+                || safeReport.emitted() == CompactReport.Emitted.SAFE && !CompactPhase.eligible(safe.program(), first);
         if (safeIneligible) {
             context.adopt(first);
             return safe;
@@ -98,7 +98,7 @@ public final class BoundaryFork {
             if (context.compactReport() != result.compactReport()) throw new IllegalStateException("the report adopted is another candidate's");
             return result;
         }
-        // D11: the emitted program against PV11_SAFE's, D3's step first, and the rules' size without D3.
+        // D11: the emitted program against SAFE's, D3's step first, and the rules' size without D3.
         boolean rules = d3Report.emitted() == CompactReport.Emitted.COMPACT;
         var steps = new ArrayList<CompactReport.Step>();
         steps.add(new CompactReport.Step(CompactPhase.BOUNDARY_FUNCTIONS_RULE, forms.sites(term), d3Report.safe().flatBytes()));

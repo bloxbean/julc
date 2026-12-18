@@ -197,7 +197,7 @@ public abstract class CompileJulcTask extends DefaultTask {
             }
             pendingOutputs.add(new PendingOutput(
                     validatorName, validatorFile.file().getName(), output.toJson(),
-                    sourceMapJson, scriptHash, sizeStr));
+                    sourceMapJson, scriptHash, sizeStr, result.optimizationReport().compilerVersion()));
 
             if (blueprintEnabled) {
                 compiledList.add(new BlueprintGenerator.CompiledValidator(
@@ -226,10 +226,10 @@ public abstract class CompileJulcTask extends DefaultTask {
                         outDir.toPath().resolve(pending.validatorName() + ".sourcemap.json"),
                         pending.sourceMapJson());
             }
-            getLogger().lifecycle("Compiled {} → {}.json (target: {}, optimization: {}, hash: {}, size: {})",
+            getLogger().lifecycle("Compiled {} → {}.json (target: {}, optimization: {}, compiler: {}, hash: {}, size: {})",
                     pending.sourceFileName(), pending.validatorName(),
                     compilerTarget.profileId(), options.getOptimizationLevel().profileId(),
-                    pending.scriptHash(), pending.size());
+                    pending.compilerVersion(), pending.scriptHash(), pending.size());
         }
         cleanupStaleOutputs(outDir, pendingOutputs);
 
@@ -279,7 +279,8 @@ public abstract class CompileJulcTask extends DefaultTask {
             String outputJson,
             String sourceMapJson,
             String scriptHash,
-            String size) {}
+            String size,
+            String compilerVersion) {}
 
     private void cleanupStaleOutputs(File outDir, List<PendingOutput> pendingOutputs)
             throws IOException {

@@ -2,6 +2,7 @@ package org.julclang.compiler;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -15,20 +16,22 @@ public enum OptimizationLevel {
     BASELINE("baseline", true, false, false),
 
     /** Baseline plus reviewed PV11 rules that do not depend on input-size costs. */
-    PV11_SAFE("pv11-safe", true, true, false),
+    SAFE("pv11-safe", true, true, false),
 
-    /** PV11_SAFE plus opt-in structural rules supported by pinned benchmark evidence. */
-    PV11_COSTED("pv11-costed", true, true, true),
+    /** SAFE plus opt-in structural rules supported by pinned benchmark evidence. */
+    COSTED("pv11-costed", true, true, true),
 
     /**
-     * PV11_SAFE plus the script-size rules of ADR-079, opt-in. It is a preview: a release may change what this level
-     * emits, and then its identifier takes a new number. A script of this level has another hash, and so another
-     * address, than the same script at PV11_SAFE.
+     * SAFE plus the script-size rules of ADR-079, opt-in. A new preview receives a new profile ID
+     * when its rules change. A smaller script has a different hash and address.
      */
-    PV11_COMPACT("pv11-compact-preview1", true, true, false);
+    COMPACT("pv11-compact-preview1", true, true, false);
 
     /** Default rollout selected when a public compiler entry point omits the level. */
-    public static final OptimizationLevel DEFAULT = PV11_SAFE;
+    public static final OptimizationLevel DEFAULT = SAFE;
+
+    /** Compile-time constant for annotation defaults. */
+    public static final String DEFAULT_SELECTOR = "safe";
 
     /** Stable profile identifier corresponding to {@link #DEFAULT}. */
     public static final String DEFAULT_PROFILE_ID = "pv11-safe";
@@ -49,12 +52,27 @@ public enum OptimizationLevel {
         this.pv11CostedRulesEnabled = pv11CostedRulesEnabled;
     }
 
-    /** Whether the script-size rules of ADR-079 are enabled. They run after everything PV11_SAFE does. */
+    /** Whether the script-size rules of ADR-079 are enabled. They run after everything SAFE does. */
     public boolean pv11CompactRulesEnabled() {
-        return this == PV11_COMPACT;
+        return this == COMPACT;
     }
 
-    /** Stable, exact identifier used by public compiler entry points. */
+    /** Protocol-independent build setting (ADR-083). */
+    public String selector() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Resolve a build setting or a pin to an available profile. Never guess a version. */
+    public static OptimizationLevel forSelection(String selection) {
+        Objects.requireNonNull(selection, "selection");
+        return Arrays.stream(values())
+                .filter(level -> level.selector().equals(selection) || level.profileId.equals(selection))
+                .findFirst()
+                .orElseThrow(() -> CompilerTargetDiagnostics.unsupportedOptimizationLevel(
+                        selection, Arrays.stream(values()).map(OptimizationLevel::selector).toList()));
+    }
+
+    /** Exact profile identifier for provenance on the supported PV11 target. */
     public String profileId() {
         return profileId;
     }

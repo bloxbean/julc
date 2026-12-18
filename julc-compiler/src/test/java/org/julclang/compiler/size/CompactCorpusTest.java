@@ -33,8 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ADR-079's corpus gate (V8), for the corpus that {@code adr/evidence/079/README.md} pins by commit and that is not in the
  * repository:
  * <pre>./gradlew :julc-compiler:compactCorpus -Padr079.corpus=&lt;dir&gt; [-Padr079.out=&lt;file.tsv&gt;]</pre>
- * Each validator is compiled at {@code PV11_SAFE}, at the compact level, and there with all of its rules off, which must give
- * {@code PV11_SAFE}'s bytes. The compact result must be eligible, no larger, and what its report says. The sizes are FLAT,
+ * Each validator is compiled at {@code SAFE}, at the compact level, and there with all of its rules off, which must give
+ * {@code SAFE}'s bytes. The compact result must be eligible, no larger, and what its report says. The sizes are FLAT,
  * and CBOR wrapped once and twice, as a script is hashed and as a transaction carries it.
  */
 @Tag("adr079-corpus")
@@ -64,7 +64,7 @@ class CompactCorpusTest {
         totals.forEach((set, total) -> System.out.printf("%-9s %3d programs %7d -> %7d FLAT bytes (%.2f%%), smaller %d, larger 0%n",
                 set, total[0], total[1], total[2], 100.0 * (total[2] - total[1]) / total[1], total[3]));
         assertEquals(133, totals.get("ALL")[0], "the pinned corpus");
-        assertEquals(733_114, totals.get("ALL")[1], "the pinned corpus at PV11_SAFE");
+        assertEquals(733_114, totals.get("ALL")[1], "the pinned corpus at SAFE");
         if (System.getProperty("adr079.out") != null) Files.write(Path.of(System.getProperty("adr079.out")), rows);
     }
 
@@ -84,14 +84,14 @@ class CompactCorpusTest {
     private void program(String set, String name, String source, List<String> libraries) {
         Timed safe;
         try {
-            safe = timed(source, libraries, OptimizationLevel.PV11_SAFE, false);
+            safe = timed(source, libraries, OptimizationLevel.SAFE, false);
         } catch (CompilerException e) {
             // Ten of the sources use what this compiler does not accept, at any level; the count below is of the others.
             System.out.println("not compiled: " + set + "." + name + ": " + e.getMessage().lines().limit(2).toList());
             return;
         }
-        var compact = timed(source, libraries, OptimizationLevel.PV11_COMPACT, false);
-        var off = compile(source, libraries, OptimizationLevel.PV11_COMPACT, true);
+        var compact = timed(source, libraries, OptimizationLevel.COMPACT, false);
+        var off = compile(source, libraries, OptimizationLevel.COMPACT, true);
         var label = set + "." + name;
         byte[] safeFlat = UplcFlatEncoder.encodeProgram(safe.result().program());
         byte[] compactFlat = UplcFlatEncoder.encodeProgram(compact.result().program());

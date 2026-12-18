@@ -40,8 +40,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * ADR-043 (O9): the costed list-to-array promotion pass. Every fixture in
  * {@link O9ListIndexFixtures} is compiled at every level with source maps off and on and
  * compared with the golden bytes captured at the base commit
- * ({@code optimization/o9-pre-change-bytes.txt}): NONE, BASELINE and PV11_SAFE stay
- * byte-identical for every fixture, PV11_COSTED stays byte-identical for fixtures without a
+ * ({@code optimization/o9-pre-change-bytes.txt}): NONE, BASELINE and SAFE stay
+ * byte-identical for every fixture, COSTED stays byte-identical for fixtures without a
  * promotable binding, and promoted programs are observationally equivalent on Java, Truffle and
  * Scalus for every input up to the documented out-of-range failure text. Direct-PIR cases pin
  * the eligibility and placement rules shape by shape, and the break-even is derived from the
@@ -74,7 +74,7 @@ class O9ListIndexPromotionTest {
                             .contains(ListIndexPromotionPass.RULE), label);
                     assertEquals(expectRule ? fixture.arrays() : 0, countArrayBindings(compiled.pirTerm()), label);
                     if (expectRule) {
-                        int sitesBefore = countRecursiveGets(compile(fixture.source(), fixture.method(), OptimizationLevel.PV11_SAFE, maps).pirTerm());
+                        int sitesBefore = countRecursiveGets(compile(fixture.source(), fixture.method(), OptimizationLevel.SAFE, maps).pirTerm());
                         assertEquals(fixture.sitesLeft(), countRecursiveGets(compiled.pirTerm()), label);
                         assertEquals(sitesBefore - fixture.sitesLeft(), countIndexArray(compiled.pirTerm()) - manualIndexArraySites(fixture), label);
                     }
@@ -116,7 +116,7 @@ class O9ListIndexPromotionTest {
                             if (provider.equals("Java")) javaResult = after;
                             // Truffle and Scalus charge exactly what the Java VM charges.
                             if (!provider.equals("Java")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), inputLabel);
-                            if (level == OptimizationLevel.PV11_COSTED && !maps && provider.equals("Java")) {
+                            if (level == OptimizationLevel.COSTED && !maps && provider.equals("Java")) {
                                 System.out.println("LIST_TO_ARRAY_COST " + fixture.name() + " " + input + " "
                                         + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
@@ -127,7 +127,7 @@ class O9ListIndexPromotionTest {
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_COSTED && !maps) {
+                    if (level == OptimizationLevel.COSTED && !maps) {
                         System.out.println("LIST_TO_ARRAY_ARTIFACT " + fixture.name() + " "
                                 + UplcFlatEncoder.encodeProgram(old).length + " -> " + bytes.length + " "
                                 + JulcScriptAdapter.scriptHash(old) + " -> " + JulcScriptAdapter.scriptHash(program));
@@ -176,15 +176,15 @@ class O9ListIndexPromotionTest {
         assertEquals("TWO", two.name());
         assertEquals("MANUAL", manual.name());
         for (boolean maps : List.of(false, true)) {
-            var automatic = compile(two.source(), two.method(), OptimizationLevel.PV11_COSTED, maps);
-            var handWritten = compile(manual.source(), manual.method(), OptimizationLevel.PV11_COSTED, maps);
+            var automatic = compile(two.source(), two.method(), OptimizationLevel.COSTED, maps);
+            var handWritten = compile(manual.source(), manual.method(), OptimizationLevel.COSTED, maps);
             assertArrayEquals(UplcFlatEncoder.encodeProgram(handWritten.program()),
                     UplcFlatEncoder.encodeProgram(automatic.program()), "maps=" + maps);
             assertTrue(automatic.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
             assertFalse(handWritten.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
             // The manual form is the same at the safe profile: arrays are a source-level feature there.
             assertArrayEquals(UplcFlatEncoder.encodeProgram(handWritten.program()), UplcFlatEncoder.encodeProgram(
-                    compile(manual.source(), manual.method(), OptimizationLevel.PV11_SAFE, maps).program()), "maps=" + maps);
+                    compile(manual.source(), manual.method(), OptimizationLevel.SAFE, maps).program()), "maps=" + maps);
         }
     }
 
@@ -204,7 +204,7 @@ class O9ListIndexPromotionTest {
         assertEquals(1, recognised[0], "the registry no longer emits the shape the pass recognises");
 
         for (var fixture : FIXTURES) {
-            var compiled = compile(fixture.source(), fixture.method(), OptimizationLevel.PV11_COSTED, false);
+            var compiled = compile(fixture.source(), fixture.method(), OptimizationLevel.COSTED, false);
             var arrays = new java.util.HashSet<String>();
             walk(compiled.pirTerm(), term -> {
                 if (term instanceof PirTerm.Let let && let.name().startsWith("#array-")) {
@@ -236,14 +236,14 @@ class O9ListIndexPromotionTest {
 
         // Let-bound list with two sites: bound once, both sites rewritten; other levels are the identity.
         var letBound = new PirTerm.Let("xs", list(EIGHT), pair);
-        var promoted = assertInstanceOf(PirTerm.Let.class, lower(letBound, OptimizationLevel.PV11_COSTED));
+        var promoted = assertInstanceOf(PirTerm.Let.class, lower(letBound, OptimizationLevel.COSTED));
         assertEquals("xs", promoted.name());
         var array = assertInstanceOf(PirTerm.Let.class, promoted.body());
         assertEquals("#array-0", array.name());
         assertEquals(new PirTerm.App(new PirTerm.Builtin(DefaultFun.ListToArray), xs), array.value());
         assertEquals(0, countRecursiveGets(promoted));
         assertEquals(2, countIndexArray(promoted));
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             assertSame(letBound, lower(letBound, level), level.toString());
         }
         assertEquivalent(letBound, 1);
@@ -253,7 +253,7 @@ class O9ListIndexPromotionTest {
         // Parameter chain: the binding sinks through the curried parameters to the branch that indexes.
         var chained = new PirTerm.Lam("xs", LIST_INT, new PirTerm.Lam("flag", new PirType.BoolType(),
                 new PirTerm.IfThenElse(new PirTerm.Var("flag", new PirType.BoolType()), pair, new PirTerm.Const(Constant.integer(-1)))));
-        var loweredChain = assertInstanceOf(PirTerm.Lam.class, lower(chained, OptimizationLevel.PV11_COSTED));
+        var loweredChain = assertInstanceOf(PirTerm.Lam.class, lower(chained, OptimizationLevel.COSTED));
         var flagLam = assertInstanceOf(PirTerm.Lam.class, loweredChain.body());
         var ite = assertInstanceOf(PirTerm.IfThenElse.class, flagLam.body());
         assertInstanceOf(PirTerm.Let.class, ite.thenBranch());
@@ -265,7 +265,7 @@ class O9ListIndexPromotionTest {
         // Exclusive branches with one site each count statically: bound above the conditional.
         var exclusive = new PirTerm.Let("xs", list(EIGHT), new PirTerm.IfThenElse(
                 new PirTerm.Const(Constant.bool(true)), get(xs, 0), get(xs, 1)));
-        var loweredExclusive = assertInstanceOf(PirTerm.Let.class, lower(exclusive, OptimizationLevel.PV11_COSTED));
+        var loweredExclusive = assertInstanceOf(PirTerm.Let.class, lower(exclusive, OptimizationLevel.COSTED));
         var exclusiveArray = assertInstanceOf(PirTerm.Let.class, loweredExclusive.body());
         assertEquals("#array-0", exclusiveArray.name());
         assertInstanceOf(PirTerm.IfThenElse.class, exclusiveArray.body());
@@ -275,13 +275,13 @@ class O9ListIndexPromotionTest {
         var callback = new PirTerm.Let("xs", list(EIGHT), new PirTerm.App(
                 new PirTerm.Var("f", new PirType.FunType(new PirType.FunType(INT, INT), INT)),
                 new PirTerm.Lam("y", INT, add(new PirTerm.Var("y", INT), get(xs, 0)))));
-        assertSame(callback, lower(callback, OptimizationLevel.PV11_COSTED));
+        assertSame(callback, lower(callback, OptimizationLevel.COSTED));
 
         // Two sites inside a callback lambda: the binding wraps the lambda, built once, not per call.
         var callbackPair = new PirTerm.Let("xs", list(EIGHT), new PirTerm.App(
                 new PirTerm.Var("f", new PirType.FunType(new PirType.FunType(INT, INT), INT)),
                 new PirTerm.Lam("y", INT, add(new PirTerm.Var("y", INT), pair))));
-        var loweredCallback = assertInstanceOf(PirTerm.Let.class, lower(callbackPair, OptimizationLevel.PV11_COSTED));
+        var loweredCallback = assertInstanceOf(PirTerm.Let.class, lower(callbackPair, OptimizationLevel.COSTED));
         var application = assertInstanceOf(PirTerm.App.class, loweredCallback.body());
         var wrapped = assertInstanceOf(PirTerm.Let.class, application.argument());
         assertEquals("#array-0", wrapped.name());
@@ -296,7 +296,7 @@ class O9ListIndexPromotionTest {
                 add(get(xs, i), new PirTerm.App(go, app2(DefaultFun.AddInteger, i, new PirTerm.Const(Constant.integer(1)))))));
         var loop = new PirTerm.Let("xs", list(EIGHT), new PirTerm.LetRec(List.of(new PirTerm.Binding("go", loopBody)),
                 new PirTerm.App(go, new PirTerm.Const(Constant.integer(0)))));
-        var loweredLoop = assertInstanceOf(PirTerm.Let.class, lower(loop, OptimizationLevel.PV11_COSTED));
+        var loweredLoop = assertInstanceOf(PirTerm.Let.class, lower(loop, OptimizationLevel.COSTED));
         var loopArray = assertInstanceOf(PirTerm.Let.class, loweredLoop.body());
         assertEquals("#array-0", loopArray.name());
         assertInstanceOf(PirTerm.LetRec.class, loopArray.body());
@@ -307,7 +307,7 @@ class O9ListIndexPromotionTest {
         // inner single site stays, and the inner site reads the inner list (7, not 0).
         var rebound = new PirTerm.Let("xs", list(EIGHT), new PirTerm.Let("ys", list(ints(7)),
                 add(pair, new PirTerm.Let("xs", ys, get(xs, 0)))));
-        var loweredRebound = lower(rebound, OptimizationLevel.PV11_COSTED);
+        var loweredRebound = lower(rebound, OptimizationLevel.COSTED);
         assertEquals(1, countRecursiveGets(loweredRebound));
         assertEquals(2, countIndexArray(loweredRebound));
         assertEquals(10 + 7, integerResult(rebound, 1));
@@ -318,7 +318,7 @@ class O9ListIndexPromotionTest {
         var matched = new PirTerm.Let("d", new PirTerm.Const(Constant.data(holder)), new PirTerm.DataMatch(
                 new PirTerm.Var("d", DATA), List.of(new PirTerm.MatchBranch("Holder", List.of("items", "n"),
                         List.of(LIST_INT, INT), add(get(items, 0), get(items, 1))))));
-        var loweredMatch = assertInstanceOf(PirTerm.Let.class, lower(matched, OptimizationLevel.PV11_COSTED));
+        var loweredMatch = assertInstanceOf(PirTerm.Let.class, lower(matched, OptimizationLevel.COSTED));
         var match = assertInstanceOf(PirTerm.DataMatch.class, loweredMatch.body());
         assertInstanceOf(PirTerm.Let.class, match.branches().getFirst().body());
         assertEquals(10, integerResult(matched, 1));
@@ -326,7 +326,7 @@ class O9ListIndexPromotionTest {
         // The index of one site holds a site of another list: both lists are promoted.
         var crossed = new PirTerm.Let("xs", list(EIGHT), new PirTerm.Let("ys", list(ints(3, 5)),
                 add(get(xs, get(ys, 0)), add(get(xs, get(ys, 1)), get(ys, 1)))));
-        var loweredCrossed = lower(crossed, OptimizationLevel.PV11_COSTED);
+        var loweredCrossed = lower(crossed, OptimizationLevel.COSTED);
         assertEquals(0, countRecursiveGets(loweredCrossed));
         assertEquals(2, countArrayBindings(loweredCrossed));
         assertEquals(30 + 50 + 5, integerResult(crossed, 2));
@@ -334,7 +334,7 @@ class O9ListIndexPromotionTest {
         // A trace before the sites stays first: the binding lands inside the trace body.
         var traced = new PirTerm.Let("xs", list(EIGHT),
                 new PirTerm.Trace(new PirTerm.Const(Constant.string("first")), pair));
-        var loweredTrace = assertInstanceOf(PirTerm.Let.class, lower(traced, OptimizationLevel.PV11_COSTED));
+        var loweredTrace = assertInstanceOf(PirTerm.Let.class, lower(traced, OptimizationLevel.COSTED));
         var trace = assertInstanceOf(PirTerm.Trace.class, loweredTrace.body());
         assertInstanceOf(PirTerm.Let.class, trace.body());
         assertEquivalent(traced, 1);
@@ -343,7 +343,7 @@ class O9ListIndexPromotionTest {
         // An error in one branch: the binding sinks into the indexing branch, the error path is untouched.
         var guardedByError = new PirTerm.Let("xs", list(EIGHT), new PirTerm.IfThenElse(
                 new PirTerm.Var("flag", new PirType.BoolType()), new PirTerm.Error(INT), pair));
-        var loweredError = assertInstanceOf(PirTerm.Let.class, lower(guardedByError, OptimizationLevel.PV11_COSTED));
+        var loweredError = assertInstanceOf(PirTerm.Let.class, lower(guardedByError, OptimizationLevel.COSTED));
         var errorBranch = assertInstanceOf(PirTerm.IfThenElse.class, loweredError.body());
         assertInstanceOf(PirTerm.Error.class, errorBranch.thenBranch());
         assertInstanceOf(PirTerm.Let.class, errorBranch.elseBranch());
@@ -356,7 +356,7 @@ class O9ListIndexPromotionTest {
         var aliased = new PirTerm.Let("xs", list(EIGHT), add(
                 new PirTerm.LetRec(List.of(new PirTerm.Binding("go", loopBody)), new PirTerm.App(go, new PirTerm.Const(Constant.integer(6)))),
                 new PirTerm.Let("xs", xs, pair)));
-        var loweredAlias = lower(aliased, OptimizationLevel.PV11_COSTED);
+        var loweredAlias = lower(aliased, OptimizationLevel.COSTED);
         assertEquals(1, countArrayBindings(loweredAlias));
         assertEquals(0, countRecursiveGets(loweredAlias));
         assertEquals(60 + 70 + 10, integerResult(aliased, 1));
@@ -368,12 +368,12 @@ class O9ListIndexPromotionTest {
         var castChain = new PirTerm.Let("d", new PirTerm.Const(Constant.data(PlutusData.integer(5))),
                 new PirTerm.Let("xs", d, new PirTerm.IfThenElse(new PirTerm.Var("flag", new PirType.BoolType()),
                         pair, new PirTerm.Const(Constant.integer(-1)))));
-        assertSame(castChain, lower(castChain, OptimizationLevel.PV11_COSTED));
+        assertSame(castChain, lower(castChain, OptimizationLevel.COSTED));
         assertEquivalent(new PirTerm.Let("flag", new PirTerm.Const(Constant.bool(false)), castChain), 0);
         var decodedChain = new PirTerm.Let("d", new PirTerm.Const(Constant.data(EIGHT)),
                 new PirTerm.Let("xs", new PirTerm.App(new PirTerm.Builtin(DefaultFun.UnListData), d),
                         new PirTerm.IfThenElse(new PirTerm.Var("flag", new PirType.BoolType()), pair, new PirTerm.Const(Constant.integer(-1)))));
-        assertEquals(1, countArrayBindings(lower(decodedChain, OptimizationLevel.PV11_COSTED)));
+        assertEquals(1, countArrayBindings(lower(decodedChain, OptimizationLevel.COSTED)));
     }
 
     /**
@@ -408,13 +408,13 @@ class O9ListIndexPromotionTest {
         var castAliasChain = new PirTerm.Let("d", five, new PirTerm.Let("xs", d,
                 new PirTerm.Let("ys", xs, new PirTerm.Let("zs", ys, behindFlag.apply(add(get(zs, 0), get(zs, 1)))))));
         for (var unproven : List.of(castSelfAlias, castAlias, castAliasChain)) {
-            assertSame(unproven, lower(unproven, OptimizationLevel.PV11_COSTED));
+            assertSame(unproven, lower(unproven, OptimizationLevel.COSTED));
             assertEquals(-1, integerResult(flagOff.apply(unproven), 0));
         }
 
         // The same aliases of a proven list promote, with the array bound below the alias.
         var aliasOfParam = new PirTerm.Lam("xs", LIST_INT, new PirTerm.Let("ys", xs, pairOnYs));
-        var loweredParamAlias = assertInstanceOf(PirTerm.Lam.class, lower(aliasOfParam, OptimizationLevel.PV11_COSTED));
+        var loweredParamAlias = assertInstanceOf(PirTerm.Lam.class, lower(aliasOfParam, OptimizationLevel.COSTED));
         var aliasLet = assertInstanceOf(PirTerm.Let.class, loweredParamAlias.body());
         assertEquals("ys", aliasLet.name());
         var arrayLet = assertInstanceOf(PirTerm.Let.class, aliasLet.body());
@@ -423,18 +423,18 @@ class O9ListIndexPromotionTest {
         assertEquals(10, integerResult(new PirTerm.App(aliasOfParam, list(EIGHT)), 1));
 
         var selfAliasOfParam = new PirTerm.Lam("xs", LIST_INT, new PirTerm.Let("xs", xs, pairOnXs));
-        assertEquals(1, countArrayBindings(lower(selfAliasOfParam, OptimizationLevel.PV11_COSTED)));
+        assertEquals(1, countArrayBindings(lower(selfAliasOfParam, OptimizationLevel.COSTED)));
         assertEquals(10, integerResult(new PirTerm.App(selfAliasOfParam, list(EIGHT)), 1));
 
         var decodedChain = new PirTerm.Let("d", new PirTerm.Const(Constant.data(EIGHT)),
                 new PirTerm.Let("xs", new PirTerm.App(new PirTerm.Builtin(DefaultFun.UnListData), d),
                         new PirTerm.Let("ys", xs, new PirTerm.Let("zs", ys, add(get(zs, 0), get(zs, 1))))));
-        assertEquals(1, countArrayBindings(lower(decodedChain, OptimizationLevel.PV11_COSTED)));
+        assertEquals(1, countArrayBindings(lower(decodedChain, OptimizationLevel.COSTED)));
         assertEquals(10, integerResult(decodedChain, 1));
 
         var tailAlias = new PirTerm.ListMatch(list(ints(5, 7, 9)), "head", "tail", new PirTerm.Const(Constant.integer(0)),
                 new PirTerm.Let("ys", new PirTerm.Var("tail", LIST_INT), pairOnYs));
-        assertEquals(1, countArrayBindings(lower(tailAlias, OptimizationLevel.PV11_COSTED)));
+        assertEquals(1, countArrayBindings(lower(tailAlias, OptimizationLevel.COSTED)));
         assertEquals(7 + 9, integerResult(tailAlias, 1));
 
         // Binders that are not lists by construction shadow an outer proven name: a copy of
@@ -456,7 +456,7 @@ class O9ListIndexPromotionTest {
                         new PirTerm.Lam("i", INT, new PirTerm.Var("i", INT)))), copied)));
         for (var shadow : shadows) {
             var term = new PirTerm.Lam("xs", LIST_INT, shadow.body());
-            assertSame(term, lower(term, OptimizationLevel.PV11_COSTED), shadow.name());
+            assertSame(term, lower(term, OptimizationLevel.COSTED), shadow.name());
         }
 
         // A callback lambda's list-typed parameter is not a list by construction: the list
@@ -464,18 +464,18 @@ class O9ListIndexPromotionTest {
         // while the same lambda as a method (the root, or a recursive binding) promotes.
         var callbackWithSites = new PirTerm.Lam("xs", LIST_INT, behindFlag.apply(pairOnXs));
         var asCallback = new PirTerm.App(new PirTerm.Var("f", new PirType.FunType(new PirType.FunType(LIST_INT, INT), INT)), callbackWithSites);
-        assertSame(asCallback, lower(asCallback, OptimizationLevel.PV11_COSTED));
+        assertSame(asCallback, lower(asCallback, OptimizationLevel.COSTED));
         var asHelper = new PirTerm.LetRec(List.of(new PirTerm.Binding("helper", callbackWithSites)),
                 new PirTerm.App(new PirTerm.Var("helper", new PirType.FunType(LIST_INT, INT)), list(EIGHT)));
-        assertEquals(1, countArrayBindings(lower(asHelper, OptimizationLevel.PV11_COSTED)));
-        assertEquals(1, countArrayBindings(lower(callbackWithSites, OptimizationLevel.PV11_COSTED)));
+        assertEquals(1, countArrayBindings(lower(asHelper, OptimizationLevel.COSTED)));
+        assertEquals(1, countArrayBindings(lower(callbackWithSites, OptimizationLevel.COSTED)));
         assertEquals(10, integerResult(new PirTerm.Let("flag", new PirTerm.Const(Constant.bool(true)), asHelper), 1));
 
         // The CAST_LOOP_ALIAS fixture exercises the generated shape: the loop lowering really
         // does rebind the cast local as a list-typed self-alias after the loop, so the fixture's
         // byte-identity at the costed level rests on this rule and not on the alias being absent.
         var fixture = FIXTURES.stream().filter(f -> f.name().equals("CAST_LOOP_ALIAS")).findFirst().orElseThrow();
-        var pir = compile(fixture.source(), fixture.method(), OptimizationLevel.PV11_SAFE, false).pirTerm();
+        var pir = compile(fixture.source(), fixture.method(), OptimizationLevel.SAFE, false).pirTerm();
         int[] selfAliases = {0};
         walk(pir, t -> {
             if (t instanceof PirTerm.Let let && let.name().equals("xs")
@@ -519,7 +519,7 @@ class O9ListIndexPromotionTest {
                         new PirTerm.Lam("i", INT, new PirTerm.Var("i", INT)))), get(xs, 0)), null));
         for (var shape : shapes) {
             var outerPair = new PirTerm.Let("xs", list(EIGHT), add(pair, shape.inner()));
-            var lowered = lower(outerPair, OptimizationLevel.PV11_COSTED);
+            var lowered = lower(outerPair, OptimizationLevel.COSTED);
             assertEquals(1, countArrayBindings(lowered), shape.name());
             assertEquals(1, countRecursiveGets(lowered), shape.name() + ": inner site must stay recursive");
             assertEquals(2, countIndexArray(lowered), shape.name());
@@ -530,10 +530,10 @@ class O9ListIndexPromotionTest {
                 // the same text, after the promoted pair succeeded.
                 assertEquivalent(outerPair, 1);
                 assertInstanceOf(EvalResult.Failure.class,
-                        evaluate(compileDirect(outerPair, OptimizationLevel.PV11_COSTED), List.of(), "Java"), shape.name());
+                        evaluate(compileDirect(outerPair, OptimizationLevel.COSTED), List.of(), "Java"), shape.name());
             }
             var outerSingle = new PirTerm.Let("xs", list(EIGHT), add(single, shape.inner()));
-            assertSame(outerSingle, lower(outerSingle, OptimizationLevel.PV11_COSTED), shape.name() + ": one outer site is not a repeat");
+            assertSame(outerSingle, lower(outerSingle, OptimizationLevel.COSTED), shape.name() + ": one outer site is not a repeat");
         }
     }
 
@@ -555,8 +555,8 @@ class O9ListIndexPromotionTest {
                     }
                 }
                 """;
-        var safe = compileValidator(validator, OptimizationLevel.PV11_SAFE);
-        var costed = compileValidator(validator, OptimizationLevel.PV11_COSTED);
+        var safe = compileValidator(validator, OptimizationLevel.SAFE);
+        var costed = compileValidator(validator, OptimizationLevel.COSTED);
         assertTrue(costed.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
         for (long index : List.of(7L, 8L, 99L, -1L)) {
             // V3 script context: [txInfo, redeemer, Spending(txOutRef, NoDatum)]; the strict
@@ -692,7 +692,7 @@ class O9ListIndexPromotionTest {
                         new PirTerm.Let("helper", guardedHelper, new PirTerm.App(helper, d)),
                         new PirTerm.Let("helper", new PirTerm.Lam("ys", LIST_INT, behindFlag.apply(pairOnYs)), new PirTerm.App(helper, eight))))), 1, 10));
         for (var c : cases) {
-            var lowered = lower(c.term(), OptimizationLevel.PV11_COSTED);
+            var lowered = lower(c.term(), OptimizationLevel.COSTED);
             assertEquals(c.arrays(), countArrayBindings(lowered), c.name());
             if (c.arrays() == 0) assertSame(c.term(), lowered, c.name());
             assertEquals(c.result(), integerResult(c.term(), c.arrays()), c.name());
@@ -729,8 +729,8 @@ class O9ListIndexPromotionTest {
                     }
                 }
                 """;
-        var safe = compileValidator(viaCallback, OptimizationLevel.PV11_SAFE);
-        var costed = compileValidator(viaCallback, OptimizationLevel.PV11_COSTED);
+        var safe = compileValidator(viaCallback, OptimizationLevel.SAFE);
+        var costed = compileValidator(viaCallback, OptimizationLevel.COSTED);
         // On javac the calling convention decodes the callback's element (ADR-068 F1042), so the helper's parameter is
         // a proven list and the rule applies; acceptance and answers stay those of the safe artifact.
         assertTrue(costed.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
@@ -758,8 +758,8 @@ class O9ListIndexPromotionTest {
                     }
                 }
                 """;
-        var typedSafe = compileValidator(typed, OptimizationLevel.PV11_SAFE);
-        var typedCosted = compileValidator(typed, OptimizationLevel.PV11_COSTED);
+        var typedSafe = compileValidator(typed, OptimizationLevel.SAFE);
+        var typedCosted = compileValidator(typed, OptimizationLevel.COSTED);
         assertTrue(typedCosted.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
         assertEquals(1, countArrayBindings(typedCosted.pirTerm()));
         assertEquals(0, countRecursiveGets(typedCosted.pirTerm()));
@@ -879,7 +879,7 @@ class O9ListIndexPromotionTest {
                 }
                 """;
         var baseline = compile(source, "firstTwo", OptimizationLevel.BASELINE, false);
-        var costed = compile(source, "firstTwo", OptimizationLevel.PV11_COSTED, false);
+        var costed = compile(source, "firstTwo", OptimizationLevel.COSTED, false);
         assertFalse(baseline.hasErrors(), baseline.diagnostics().toString());
         assertFalse(costed.hasErrors(), costed.diagnostics().toString());
         assertTrue(costed.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE));
@@ -907,7 +907,7 @@ class O9ListIndexPromotionTest {
         }
         for (var fixture : FIXTURES) {
             if (!fixture.promotes()) continue;
-            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+            for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
                 var compiled = compile(fixture.source(), fixture.method(), level, false);
                 assertFalse(compiled.optimizationReport().appliedRules().contains(ListIndexPromotionPass.RULE),
                         fixture.name() + "/" + level);
@@ -962,8 +962,8 @@ class O9ListIndexPromotionTest {
             PirTerm body = null;
             for (int index : indices) body = body == null ? getAt(xs, index) : add(body, getAt(xs, index));
             var program = new PirTerm.Let("xs", list(tens(n)), body);
-            return cpu(compileDirect(program, OptimizationLevel.PV11_COSTED), "Java")
-                    - cpu(compileDirect(program, OptimizationLevel.PV11_SAFE), "Java");
+            return cpu(compileDirect(program, OptimizationLevel.COSTED), "Java")
+                    - cpu(compileDirect(program, OptimizationLevel.SAFE), "Java");
         }
 
         /**
@@ -1026,7 +1026,7 @@ class O9ListIndexPromotionTest {
 
         /** The safe profile is the "before" of every promotion, so constants are measured there. */
         private static Program direct(PirTerm term) {
-            return compileDirect(term, OptimizationLevel.PV11_SAFE);
+            return compileDirect(term, OptimizationLevel.SAFE);
         }
 
         private static ExBudget budget(Program program) {
@@ -1090,15 +1090,15 @@ class O9ListIndexPromotionTest {
     /** The Java-VM integer result at the costed profile, after asserting equivalence with the safe profile. */
     private static long integerResult(PirTerm term, int arrays) {
         assertEquivalent(term, arrays);
-        var result = assertInstanceOf(EvalResult.Success.class, evaluate(compileDirect(term, OptimizationLevel.PV11_COSTED), List.of(), "Java"));
+        var result = assertInstanceOf(EvalResult.Success.class, evaluate(compileDirect(term, OptimizationLevel.COSTED), List.of(), "Java"));
         return ((Constant.IntegerConst) ((Term.Const) result.resultTerm()).value()).value().longValueExact();
     }
 
     /** Safe versus costed on the three providers: same outcome, traces and result; failures up to the O9 substitution. */
     private static void assertEquivalent(PirTerm term, int arrays) {
-        var safe = compileDirect(term, OptimizationLevel.PV11_SAFE);
-        var costed = compileDirect(term, OptimizationLevel.PV11_COSTED);
-        assertEquals(arrays, countArrayBindings(lower(term, OptimizationLevel.PV11_COSTED)));
+        var safe = compileDirect(term, OptimizationLevel.SAFE);
+        var costed = compileDirect(term, OptimizationLevel.COSTED);
+        assertEquals(arrays, countArrayBindings(lower(term, OptimizationLevel.COSTED)));
         EvalResult javaResult = null;
         for (String provider : PROVIDERS) {
             var before = evaluate(safe, List.of(), provider);
@@ -1186,7 +1186,7 @@ class O9ListIndexPromotionTest {
     }
 
     private static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + level + "-" + maps;
+        String id = fixture + "-" + HistoricalLevels.key(level) + "-" + maps;
         try (var input = O9ListIndexPromotionTest.class.getResourceAsStream("/optimization/o9-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()

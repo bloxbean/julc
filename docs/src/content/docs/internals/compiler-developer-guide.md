@@ -146,7 +146,7 @@ on `VALUE_CONSTANTS` instead of `CASE_ON_BUILTIN_CONSTANTS`; rule provenance is
 
 `ListIndexPromotionPass` (ADR-043, O9) runs between the two passes above and is
 the first costed-only rule: its gate is the exact PV11 target,
-`OptimizationLevel.pv11CostedRulesEnabled()` (the opt-in `PV11_COSTED` level,
+`OptimizationLevel.pv11CostedRulesEnabled()` (the opt-in `COSTED` level,
 independent of cost profiles), `ARRAY_CONSTANTS`, and both array builtins on the resolved feature
 profile. For a `Let`, lambda-parameter or match-field binding of a list variable
 whose scope holds the recursive `JulcList.get` lowering
@@ -179,7 +179,7 @@ and so is every alias of it, including the loop lowering's post-loop
 `let xs = xs`, and so is every helper parameter or result such a value reaches.
 `ListToArray` is total and pure on a list, so placement is a budget decision; an
 out-of-range index fails at `IndexArray` instead of inside the traversal (the
-ADR-043 failure contract, costed profile only). Rule provenance is `pv11.o9.list-to-array`; NONE/BASELINE/PV11_SAFE keep
+ADR-043 failure contract, costed profile only). Rule provenance is `pv11.o9.list-to-array`; NONE/BASELINE/SAFE keep
 their bytes, and `MultiIndexArray` is never emitted.
 
 ADR-044 (O15) generalises `ValueConversionSharingPass` from one unit class to

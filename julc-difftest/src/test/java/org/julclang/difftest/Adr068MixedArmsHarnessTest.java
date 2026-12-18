@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ADR-068 M5, the review of M5a (F1, F2): a conditional or a {@code switch} whose arms do not have one Java type is
  * {@code JULC0012} on {@code frontend=JAVAC}, wherever it stands: bound to a {@code var}, nested, in a lambda, a list, a map, an
  * {@code Optional}, a diamond {@code Tuple2} or {@code Tuple3}, a comparison. The programs are the review's, each run against the
- * JVM at NONE, BASELINE, PV11_SAFE and PV11_COSTED for every input: the JVM answers, and {@code JAVAC} rejects at every level.
+ * JVM at NONE, BASELINE, SAFE and COSTED for every input: the JVM answers, and {@code JAVAC} rejects at every level.
  * The reference's answers are the review's (it fails or answers {@code true} where Java answers {@code false} on these); a
  * control of arms of one type agrees with the JVM on both frontends.
  */

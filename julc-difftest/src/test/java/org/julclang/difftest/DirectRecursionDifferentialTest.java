@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** ADR-082. Run the emitted experiment on the exact inputs used by the standard JVM/UPLC matrix. */
 class DirectRecursionDifferentialTest {
     private static final String RULE = "pv11.direct-recursion.v1";
-    private static final DiffConfig COMPACT = new DiffConfig(OptimizationLevel.PV11_COMPACT, "Java");
+    private static final DiffConfig COMPACT = new DiffConfig(OptimizationLevel.COMPACT, "Java");
     private static final String SOURCE = """
             import java.math.BigInteger;
             import org.julclang.stdlib.Builtins;

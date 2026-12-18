@@ -76,7 +76,7 @@ public final class CompileTool {
                     },
                     "optimization": {
                       "type": "string",
-                      "description": "Exact optimizer rollout ID. Defaults to pv11-safe."
+                      "description": "Optimization level: safe (default), compact, costed, baseline or none."
                     },
                     "costProfile": {
                       "type": "string",
@@ -208,10 +208,10 @@ public final class CompileTool {
             Map<String, Object> args,
             org.julclang.compiler.CompilerTarget target) {
         Object optimizationObj = args.getOrDefault(
-                "optimization", OptimizationLevel.DEFAULT_PROFILE_ID);
+                "optimization", OptimizationLevel.DEFAULT_SELECTOR);
         if (!(optimizationObj instanceof String optimization) || optimization.isBlank()) {
             throw new IllegalArgumentException(
-                    "'optimization' must be a non-empty optimizer rollout ID.");
+                    "'optimization' must be a non-empty optimization level.");
         }
         Object costObj = args.get("costProfile");
         if (costObj != null && (!(costObj instanceof String) || ((String) costObj).isBlank())) {
@@ -227,6 +227,7 @@ public final class CompileTool {
     static Map<String, Object> renderOptimization(CompileResult result) {
         var report = result.optimizationReport();
         var rendered = new LinkedHashMap<String, Object>();
+        rendered.put("selector", report.level().selector());
         rendered.put("level", report.level().profileId());
         rendered.put("compilerVersion", report.compilerVersion());
         if (report.costProfileId() != null) {
@@ -241,7 +242,7 @@ public final class CompileTool {
     /** What the script-size rules did, which {@code appliedRules} does not list: those are of the result they start from. */
     private static Map<String, Object> renderCompact(CompactReport report) {
         var rendered = new LinkedHashMap<String, Object>();
-        rendered.put("emitted", report.emitted() == CompactReport.Emitted.COMPACT ? "compact" : "pv11-safe");
+        rendered.put("emitted", report.emitted() == CompactReport.Emitted.COMPACT ? "compact" : "safe");
         if (report.ineligible() != null) rendered.put("notEligible", report.ineligible());
         if (report.safe() != null) rendered.put("safeFlatBytes", report.safe().flatBytes());
         if (report.compact() != null) rendered.put("compactFlatBytes", report.compact().flatBytes());

@@ -52,7 +52,7 @@ class Adr070CompatibilityPinsTest {
         for (var level : HistoricalLevels.LEVELS) {
             var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level))
                     .compileMethod(source, "m", List.of());
-            FrozenReference.assertSame("adr070 pir|" + source + "|" + level, result.pirFormatted());
+            FrozenReference.assertSame("adr070 pir|" + source + "|" + HistoricalLevels.key(level), result.pirFormatted());
         }
     }
 

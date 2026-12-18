@@ -62,7 +62,7 @@ class ConstructorDispatchTest {
 
     @Test
     void recognizesIntegerCaseDispatchOnTheTagBinderOnly() {
-        // ADR-041: PV11_SAFE dispatch is `case tag [b0 .. bn-1]` on the tag binder (index 2 under
+        // ADR-041: SAFE dispatch is `case tag [b0 .. bn-1]` on the tag binder (index 2 under
         // the fields binder). One TagBranch per branch, tags 0..n-1, Error as the residual.
         var dispatch = Term.case_(Term.var(2), integer(10), integer(20), trace("third", integer(30)));
         for (Term producer : List.of(nativeMatch(data(PlutusData.constr(2)), dispatch),
@@ -209,7 +209,7 @@ class ConstructorDispatchTest {
     }
 
     /**
-     * ADR-041 O5: the original PV11_SAFE program dispatches with an integer Case, while the
+     * ADR-041 O5: the original SAFE program dispatches with an integer Case, while the
      * reconstruction is re-lowered at BASELINE with the legacy equality chain. On a malformed
      * constructor tag both fail at the same point; only the failure text differs, and only in
      * exactly this way (Java/Truffle wording first, Scalus wording second).

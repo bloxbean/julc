@@ -45,7 +45,7 @@ class ProjectionSharingDecompileTest {
         // Three source projections of b.amount(); since ADR-068 M1 the compareTo comparison evaluates its receiver
         // once (#146), so BASELINE projects three times where it projected four.
         var expectedProjections = List.of(3, 1);
-        var levels = List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+        var levels = List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
         for (int i = 0; i < levels.size(); i++) {
             var level = levels.get(i);
             var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(),
@@ -57,7 +57,7 @@ class ProjectionSharingDecompileTest {
             assertNotNull(decompiled.hir(), level.toString());
             assertNotNull(decompiled.javaSource(), level.toString());
             // BASELINE inlines the projection at every site; the safe profile binds it once as a local.
-            assertEquals(level == OptimizationLevel.PV11_SAFE,
+            assertEquals(level == OptimizationLevel.SAFE,
                     SHARED_BINDING.matcher(decompiled.javaSource()).find(), decompiled.javaSource());
         }
     }

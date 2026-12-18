@@ -57,7 +57,7 @@ import java.util.function.Function;
  * {@link ProtocolCapability#ARRAY_CONSTANTS} and both array builtins available. The break-even
  * (ADR-043) depends on list length and index values known only at run time, so the rule is a
  * structural opt-in decision backed by pinned benchmarks, with no numeric cost-model
- * input to compilation: NONE, BASELINE and PV11_SAFE keep their bytes.
+ * input to compilation: NONE, BASELINE and SAFE keep their bytes.
  */
 public final class ListIndexPromotionPass {
     public static final String RULE = "pv11.o9.list-to-array";

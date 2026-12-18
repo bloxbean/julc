@@ -575,7 +575,7 @@ class BoundaryFunctionsTest {
     }
 
     /**
-     * A spending validator of Boolean datum and redeemer: PV11_SAFE's program shares the fixpoint combinator, which D3's
+     * A spending validator of Boolean datum and redeemer: SAFE's program shares the fixpoint combinator, which D3's
      * program no longer uses. I5 asks only that the values that still occur are shared, so D3's smaller program is taken
      * (Codex's case: 145 bytes against 96).
      */
@@ -587,8 +587,8 @@ class BoundaryFunctionsTest {
         var program = new FrontendProgram(term, type, CompilerTarget.PLUTUS_V3_PV11,
                 new FrontendProgram.Entrypoint("bools", FrontendProgram.Purpose.SPEND, "julc-strict-v1"), Map.of());
         var backend = new CompilerBackend();
-        var withD3 = backend.compile(program, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
-        var withoutD3 = backend.compile(program, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT)
+        var withD3 = backend.compile(program, new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
+        var withoutD3 = backend.compile(program, new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT)
                 .disableOptimizationRule(CompactPhase.BOUNDARY_FUNCTIONS_RULE));
         int with = UplcFlatEncoder.encodeProgram(withD3.program()).length;
         int without = UplcFlatEncoder.encodeProgram(withoutD3.program()).length;

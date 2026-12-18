@@ -177,12 +177,12 @@ class CompactPhaseTest {
             var safe = Program.plutusV3(term);
             var context = context();
             assertSame(safe, CompactPhase.run(safe, context), term::toString);
-            assertEquals(CompactReport.Emitted.PV11_SAFE, context.compactReport().emitted());
+            assertEquals(CompactReport.Emitted.SAFE, context.compactReport().emitted());
             assertTrue(context.compactReport().ineligible() != null && context.compactReport().steps().isEmpty());
         }
     }
 
-    /** The chosen program is eligible, smaller than PV11_SAFE's, and what the report says. */
+    /** The chosen program is eligible, smaller than SAFE's, and what the report says. */
     @Test
     void theChosenProgramIsTheSmaller() {
         int chosen = 0;
@@ -243,6 +243,6 @@ class CompactPhaseTest {
     }
 
     private static CompilationContext context() {
-        return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+        return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
     }
 }

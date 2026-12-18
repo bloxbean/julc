@@ -64,7 +64,7 @@ class BuilderBinderHygieneTest {
     }
 
     private static void decides(String body, PlutusData accepted, PlutusData rejected) {
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             assertTrue(accepts(body, accepted, level), "must accept at " + level + ": " + body);
             assertFalse(accepts(body, rejected, level), "must reject at " + level + ": " + body);
         }
@@ -181,7 +181,7 @@ class BuilderBinderHygieneTest {
                 """;
         var found = PlutusData.list(PlutusData.list(value), PlutusData.list(policy, token));
         var missing = PlutusData.list(PlutusData.list(value), PlutusData.list(token, policy));
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             assertTrue(accepts(body, found, level), "must accept at " + level);
             assertFalse(accepts(body, missing, level), "must reject at " + level);
         }

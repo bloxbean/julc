@@ -105,11 +105,11 @@ class PairDestructuringPassTest {
         var projectionLocation = new SourceLocation("Pair.java", 12, 3, "first projection");
         locations.put(term, rootLocation);
         locations.put(fst, projectionLocation);
-        var result = new PairDestructuringPass(context(OptimizationLevel.PV11_SAFE), locations).lower(term);
+        var result = new PairDestructuringPass(context(OptimizationLevel.SAFE), locations).lower(term);
         var match = assertInstanceOf(PirTerm.PairMatch.class, result.term());
         assertEquals(rootLocation, result.positions().get(match));
         assertEquals(projectionLocation, result.positions().get(((PirTerm.Let) match.body()).body()));
-        var generator = new UplcGenerator(context(OptimizationLevel.PV11_SAFE), result.positions());
+        var generator = new UplcGenerator(context(OptimizationLevel.SAFE), result.positions());
         var uplc = generator.generate(match);
         assertEquals(rootLocation, generator.getUplcPositions().get(uplc));
         assertTrue(generator.getUplcPositions().containsValue(projectionLocation));
@@ -155,18 +155,18 @@ class PairDestructuringPassTest {
         var body = call2(DefaultFun.SubtractInteger, new PirTerm.Var("first", INT), new PirTerm.Var("second", INT));
         for (String provider : List.of("Java", "Truffle", "Scalus")) {
             var match = new PirTerm.PairMatch(trace("scrutinee", nativePair), type, "first", "second", trace("body", body));
-            var result = evaluate(match, OptimizationLevel.PV11_SAFE, provider);
+            var result = evaluate(match, OptimizationLevel.SAFE, provider);
             assertEquals(Term.const_(Constant.integer(-6)), ((EvalResult.Success) result).resultTerm());
             assertEquals(List.of("scrutinee", "body"), result.traces());
             var failed = new PirTerm.PairMatch(new PirTerm.Error(type), type, "first", "second", trace("body", integer(7)));
-            var failure = evaluate(failed, OptimizationLevel.PV11_SAFE, provider);
+            var failure = evaluate(failed, OptimizationLevel.SAFE, provider);
             assertInstanceOf(EvalResult.Failure.class, failure);
             assertEquals(List.of(), failure.traces());
             // Scalus language-only evaluation accepts additional Case shapes; it is not
             // the ledger oracle for this deliberately invalid native-pair precondition.
             if (!provider.equals("Scalus")) {
                 var dataPair = new PirTerm.PairMatch(data(), type, "first", "second", integer(7));
-                assertInstanceOf(EvalResult.Failure.class, evaluate(dataPair, OptimizationLevel.PV11_SAFE, provider), provider);
+                assertInstanceOf(EvalResult.Failure.class, evaluate(dataPair, OptimizationLevel.SAFE, provider), provider);
             }
         }
     }
@@ -174,7 +174,7 @@ class PairDestructuringPassTest {
     @Test
     void publicPirEntryPointAppliesTheSameTypedPass() {
         var term = binding(data(), add(first(P), call(DefaultFun.UnIData, call(DefaultFun.HeadList, second(P)))));
-        var compiler = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE));
+        var compiler = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         var program = compiler.compilePirToProgram(term);
         var result = CompilerTestVm.pv11("Java").evaluate(program,
                 CompilerTarget.PLUTUS_V3_PV11.ledgerTarget(), null, EvalOptions.DEFAULT);
@@ -188,7 +188,7 @@ class PairDestructuringPassTest {
         EvalResult javaResult = null;
         for (String provider : List.of("Java", "Truffle", "Scalus")) {
             var old = evaluate(term, OptimizationLevel.BASELINE, provider);
-            var now = evaluate(lowered, OptimizationLevel.PV11_SAFE, provider);
+            var now = evaluate(lowered, OptimizationLevel.SAFE, provider);
             assertEquals(old.getClass(), now.getClass(), provider);
             assertEquals(old.traces(), now.traces(), provider);
             if (old instanceof EvalResult.Success success) assertEquals(success.resultTerm(), ((EvalResult.Success) now).resultTerm(), provider);
@@ -208,7 +208,7 @@ class PairDestructuringPassTest {
     private static CompilationContext context(OptimizationLevel level) {
         return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(level));
     }
-    private static PirTerm lower(PirTerm term) { return new PairDestructuringPass(context(OptimizationLevel.PV11_SAFE), Map.of()).lower(term).term(); }
+    private static PirTerm lower(PirTerm term) { return new PairDestructuringPass(context(OptimizationLevel.SAFE), Map.of()).lower(term).term(); }
     private static PirTerm binding(PirTerm data, PirTerm body) { return new PirTerm.Let("p", call(DefaultFun.UnConstrData, data), body); }
     private static PirTerm data() { return new PirTerm.Const(Constant.data(PlutusData.constr(3, PlutusData.integer(9)))); }
     private static PirTerm integer(long value) { return new PirTerm.Const(Constant.integer(value)); }

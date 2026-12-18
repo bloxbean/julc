@@ -73,7 +73,7 @@ class O8ValueSharingTest {
                             .contains(ValueConversionSharingPass.RULE), label);
                     assertEquals(expectRule ? fixture.conversionsAfter() : fixture.conversionsBefore(),
                             countConversions(compiled.pirTerm()), label);
-                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.PV11_SAFE : level, maps);
+                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.SAFE : level, maps);
                     // Its bytes are those of the program ADR-079's rules read; what they made of it is run below.
                     var lowered = !level.pv11CompactRulesEnabled() ? program : new JulcCompiler(StdlibRegistry.defaultRegistry(),
                             PairCaseLoweringTest.withoutAdr079(options(level, maps))).compileMethod(fixture.source(), fixture.method()).program();
@@ -108,7 +108,7 @@ class O8ValueSharingTest {
                             }
                             if (provider.equals("Java")) javaResult = after;
                             if (provider.equals("Truffle")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), inputLabel);
-                            if (level == OptimizationLevel.PV11_SAFE && !maps && provider.equals("Java")) {
+                            if (level == OptimizationLevel.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("VALUE_SHARING_COST " + fixture.name() + " " + input + " "
                                         + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
@@ -126,7 +126,7 @@ class O8ValueSharingTest {
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_SAFE && !maps) {
+                    if (level == OptimizationLevel.SAFE && !maps) {
                         System.out.println("VALUE_SHARING_ARTIFACT " + fixture.name() + " "
                                 + UplcFlatEncoder.encodeProgram(old).length + " -> " + bytes.length + " "
                                 + JulcScriptAdapter.scriptHash(old) + " -> " + JulcScriptAdapter.scriptHash(program));
@@ -142,7 +142,7 @@ class O8ValueSharingTest {
         var shared = FIXTURES.get(1);
         assertEquals("REPEATED", repeated.name());
         assertEquals("SHARED", shared.name());
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
             for (boolean maps : List.of(false, true)) {
                 var automatic = compile(repeated.source(), repeated.method(), level, maps);
                 var manual = compile(shared.source(), shared.method(), level, maps);
@@ -157,7 +157,7 @@ class O8ValueSharingTest {
     @Test
     void sharedBindingsAreConversionsOfAVariableAndNeverWrapALambda() {
         for (var fixture : FIXTURES) {
-            var compiled = compile(fixture.source(), fixture.method(), OptimizationLevel.PV11_SAFE, false);
+            var compiled = compile(fixture.source(), fixture.method(), OptimizationLevel.SAFE, false);
             int[] bindings = {0};
             walk(compiled.pirTerm(), term -> {
                 if (term instanceof PirTerm.Let let && let.name().startsWith("#value-")) {
@@ -180,7 +180,7 @@ class O8ValueSharingTest {
 
         // Leading pair (both spellings) shares once; NONE/BASELINE are the identity.
         var pair = add(lookup(conversion), lookup(raw));
-        var shared = lower(pair, OptimizationLevel.PV11_SAFE);
+        var shared = lower(pair, OptimizationLevel.SAFE);
         var let = assertInstanceOf(PirTerm.Let.class, shared);
         assertEquals("#value-0", let.name());
         assertSame(conversion, let.value());
@@ -194,21 +194,21 @@ class O8ValueSharingTest {
 
         // A saturated call in front blocks; the pair behind it is still shared at its own scope.
         var blocked = add(lookup(ofY), add(lookup(conversion), lookup(raw)));
-        assertEquals(2, countConversions(lower(blocked, OptimizationLevel.PV11_SAFE)));
-        assertInstanceOf(PirTerm.App.class, lower(blocked, OptimizationLevel.PV11_SAFE));
+        assertEquals(2, countConversions(lower(blocked, OptimizationLevel.SAFE)));
+        assertInstanceOf(PirTerm.App.class, lower(blocked, OptimizationLevel.SAFE));
         assertEquivalent(blocked, VALID, VALID, 2);
         assertEquivalent(blocked, NOT_A_MAP, ZERO_QUANTITY, 2);
         assertEquivalent(blocked, ZERO_QUANTITY, NOT_A_MAP, 2);
 
         // Trace and error are opaque roots: nothing is hoisted above them.
         var traced = new PirTerm.Trace(new PirTerm.Const(Constant.string("t")), add(lookup(conversion), lookup(raw)));
-        var loweredTrace = assertInstanceOf(PirTerm.Trace.class, lower(traced, OptimizationLevel.PV11_SAFE));
+        var loweredTrace = assertInstanceOf(PirTerm.Trace.class, lower(traced, OptimizationLevel.SAFE));
         assertInstanceOf(PirTerm.Let.class, loweredTrace.body());
         assertEquivalent(traced, VALID, VALID, 1);
         assertEquivalent(traced, ZERO_QUANTITY, VALID, 1);
         var sequenced = new PirTerm.Let("_", new PirTerm.Trace(new PirTerm.Const(Constant.string("first")),
                 new PirTerm.Const(Constant.unit())), add(lookup(conversion), lookup(raw)));
-        var loweredSequence = assertInstanceOf(PirTerm.Let.class, lower(sequenced, OptimizationLevel.PV11_SAFE));
+        var loweredSequence = assertInstanceOf(PirTerm.Let.class, lower(sequenced, OptimizationLevel.SAFE));
         assertEquals("_", loweredSequence.name());
         assertInstanceOf(PirTerm.Let.class, loweredSequence.body());
         assertEquivalent(sequenced, NOT_A_MAP, VALID, 1);
@@ -216,7 +216,7 @@ class O8ValueSharingTest {
         // Rebinding x between the scope and a use excludes that use; a LetRec binder is opaque.
         var inner = new PirTerm.Let("x", y, add(lookup(conversion), lookup(raw)));
         var outer = add(lookup(raw), inner);
-        var loweredOuter = assertInstanceOf(PirTerm.App.class, lower(outer, OptimizationLevel.PV11_SAFE));
+        var loweredOuter = assertInstanceOf(PirTerm.App.class, lower(outer, OptimizationLevel.SAFE));
         assertEquals(2, countConversions(loweredOuter));
         assertInstanceOf(PirTerm.Let.class, ((PirTerm.Let) loweredOuter.argument()).body());
         assertEquivalent(outer, VALID, O8ValueSharingFixtures.DIFFERENT, 2);
@@ -224,39 +224,39 @@ class O8ValueSharingTest {
         assertEquivalent(outer, VALID, ZERO_QUANTITY, 2);
         var recursive = add(lookup(raw), new PirTerm.LetRec(List.of(new PirTerm.Binding("x", y)),
                 add(lookup(conversion), lookup(raw))));
-        var loweredRecursive = assertInstanceOf(PirTerm.App.class, lower(recursive, OptimizationLevel.PV11_SAFE));
+        var loweredRecursive = assertInstanceOf(PirTerm.App.class, lower(recursive, OptimizationLevel.SAFE));
         assertEquals(2, countConversions(loweredRecursive));
         assertInstanceOf(PirTerm.Let.class, ((PirTerm.LetRec) loweredRecursive.argument()).body());
 
         // A lambda is never wrapped: the binding lands inside its body.
         var lambda = new PirTerm.Lam("p", INT, add(lookup(conversion), lookup(raw)));
-        var loweredLambda = assertInstanceOf(PirTerm.Lam.class, lower(lambda, OptimizationLevel.PV11_SAFE));
+        var loweredLambda = assertInstanceOf(PirTerm.Lam.class, lower(lambda, OptimizationLevel.SAFE));
         assertInstanceOf(PirTerm.Let.class, loweredLambda.body());
 
         // Conditionals: only a leading condition shares above; exclusive branches never do.
         var flag = new PirTerm.Var("flag", new PirType.BoolType());
         var bothBranches = new PirTerm.IfThenElse(flag, lookup(conversion), lookup(raw));
-        assertInstanceOf(PirTerm.IfThenElse.class, lower(bothBranches, OptimizationLevel.PV11_SAFE));
-        assertEquals(2, countConversions(lower(bothBranches, OptimizationLevel.PV11_SAFE)));
+        assertInstanceOf(PirTerm.IfThenElse.class, lower(bothBranches, OptimizationLevel.SAFE));
+        assertEquals(2, countConversions(lower(bothBranches, OptimizationLevel.SAFE)));
         var pairAfterBranch = new PirTerm.Let("r", bothBranches, add(new PirTerm.Var("r", INT), lookup(raw)));
-        assertInstanceOf(PirTerm.Let.class, lower(pairAfterBranch, OptimizationLevel.PV11_SAFE));
-        assertEquals(3, countConversions(lower(pairAfterBranch, OptimizationLevel.PV11_SAFE)));
+        assertInstanceOf(PirTerm.Let.class, lower(pairAfterBranch, OptimizationLevel.SAFE));
+        assertEquals(3, countConversions(lower(pairAfterBranch, OptimizationLevel.SAFE)));
         assertEquivalent(pairAfterBranch, VALID, VALID, 3);
         var leadingCondition = new PirTerm.IfThenElse(
                 new PirTerm.App(new PirTerm.App(new PirTerm.Builtin(DefaultFun.EqualsInteger), lookup(conversion)),
                         new PirTerm.Const(Constant.integer(0))),
                 lookup(raw), new PirTerm.Const(Constant.integer(-1)));
-        assertInstanceOf(PirTerm.Let.class, lower(leadingCondition, OptimizationLevel.PV11_SAFE));
+        assertInstanceOf(PirTerm.Let.class, lower(leadingCondition, OptimizationLevel.SAFE));
         var saturatedCondition = new PirTerm.IfThenElse(
                 new PirTerm.App(new PirTerm.App(new PirTerm.Builtin(DefaultFun.EqualsInteger), lookup(ofY)),
                         new PirTerm.Const(Constant.integer(0))),
                 lookup(conversion), lookup(raw));
-        assertInstanceOf(PirTerm.IfThenElse.class, lower(saturatedCondition, OptimizationLevel.PV11_SAFE));
+        assertInstanceOf(PirTerm.IfThenElse.class, lower(saturatedCondition, OptimizationLevel.SAFE));
 
         // The wrapper alias counts only when it is bound exactly once with the exact shape.
         var rebound = closed(new PirTerm.Let(FROM_DATA, new PirTerm.Lam("d", DATA, new PirTerm.Var("d", DATA)),
                 add(lookup(conversion), lookup(conversion))), VALID, VALID);
-        assertSame(rebound, lowerClosed(rebound, OptimizationLevel.PV11_SAFE));
+        assertSame(rebound, lowerClosed(rebound, OptimizationLevel.SAFE));
     }
 
     /**
@@ -276,7 +276,7 @@ class O8ValueSharingTest {
 
         // Let rebinding: the inner let supplies a lead, the outer sites supply the count.
         var letRebinding = add(new PirTerm.Let("x", y, pair), pair);
-        var loweredLet = assertInstanceOf(PirTerm.App.class, lower(letRebinding, OptimizationLevel.PV11_SAFE));
+        var loweredLet = assertInstanceOf(PirTerm.App.class, lower(letRebinding, OptimizationLevel.SAFE));
         assertEquals(2, countConversions(loweredLet));
         assertEquivalent(letRebinding, NOT_A_MAP, ZERO_QUANTITY, 2);
         assertEquivalent(letRebinding, ZERO_QUANTITY, NOT_A_MAP, 2);
@@ -284,21 +284,21 @@ class O8ValueSharingTest {
 
         // Lam rebinding: the lambda's x is y's value (lookup 0), the outer x is VALID (42 twice).
         var lamRebinding = add(add(lookup(raw), lookup(raw)), new PirTerm.App(new PirTerm.Lam("x", DATA, lookup(raw)), y));
-        assertEquals(2, countConversions(lower(lamRebinding, OptimizationLevel.PV11_SAFE)));
+        assertEquals(2, countConversions(lower(lamRebinding, OptimizationLevel.SAFE)));
         assertEquals(84, integerResult(lamRebinding, VALID, O8ValueSharingFixtures.DIFFERENT, 2));
         assertEquivalent(lamRebinding, VALID, NOT_A_MAP, 2);
 
         // DataMatch field binder named x: the field is the constructor's payload, not the outer x.
         var fieldRebinding = add(add(lookup(raw), lookup(raw)), new PirTerm.DataMatch(y, List.of(
                 new PirTerm.MatchBranch("A", List.of("x"), List.of(DATA), lookup(raw)))));
-        assertEquals(2, countConversions(lower(fieldRebinding, OptimizationLevel.PV11_SAFE)));
+        assertEquals(2, countConversions(lower(fieldRebinding, OptimizationLevel.SAFE)));
         assertEquals(84, integerResult(fieldRebinding, VALID, constrOfDifferent, 2));
         assertEquivalent(fieldRebinding, VALID, PlutusData.constr(0, NOT_A_MAP), 2);
 
         // A saturated partial builtin in front blocks; the pair behind it shares at its own scope.
         var bytes = PlutusData.bytes(O8ValueSharingFixtures.TOKEN);
         var partialPrefix = new PirTerm.Let("_", new PirTerm.App(new PirTerm.Builtin(DefaultFun.UnBData), y), pair);
-        var loweredPartial = assertInstanceOf(PirTerm.Let.class, lower(partialPrefix, OptimizationLevel.PV11_SAFE));
+        var loweredPartial = assertInstanceOf(PirTerm.Let.class, lower(partialPrefix, OptimizationLevel.SAFE));
         assertEquals("_", loweredPartial.name());
         assertInstanceOf(PirTerm.Let.class, loweredPartial.body());
         assertEquivalent(partialPrefix, VALID, bytes, 1);
@@ -308,7 +308,7 @@ class O8ValueSharingTest {
         // A saturated total builtin in front blocks too (the broadening is deliberately not taken).
         var totalPrefix = new PirTerm.Let("_", new PirTerm.App(new PirTerm.App(new PirTerm.Builtin(DefaultFun.AddInteger),
                 new PirTerm.Const(Constant.integer(1))), new PirTerm.Const(Constant.integer(2))), pair);
-        var loweredTotal = assertInstanceOf(PirTerm.Let.class, lower(totalPrefix, OptimizationLevel.PV11_SAFE));
+        var loweredTotal = assertInstanceOf(PirTerm.Let.class, lower(totalPrefix, OptimizationLevel.SAFE));
         assertEquals("_", loweredTotal.name());
         assertInstanceOf(PirTerm.Let.class, loweredTotal.body());
         assertEquivalent(totalPrefix, NOT_A_MAP, VALID, 1);
@@ -339,7 +339,7 @@ class O8ValueSharingTest {
             var letBound = new PirTerm.Let("x", new PirTerm.Const(Constant.data(data)), libraries);
             var lambdaBound = new PirTerm.App(new PirTerm.Lam("x", DATA, libraries), new PirTerm.Const(Constant.data(data)));
             for (var program : List.of(letBound, lambdaBound)) {
-                var lowered = lowerClosed(program, OptimizationLevel.PV11_SAFE);
+                var lowered = lowerClosed(program, OptimizationLevel.SAFE);
                 assertEquals(java.util.Set.of(), org.julclang.compiler.pir.PirSubstitution.collectFreeVarNames(lowered));
                 assertEquals(1, countConversions(lowered));
                 // The binding sits directly under the wrapper let, above lookupCoin/policy/token.
@@ -352,7 +352,7 @@ class O8ValueSharingTest {
                 assertTrue(shared.name().startsWith("#value-"), shared.name());
                 var baseline = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE))
                         .compilePirToProgram(program);
-                var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+                var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))
                         .compilePirToProgram(program);
                 for (String provider : List.of("Java", "Truffle", "Scalus")) {
                     var before = evaluate(baseline, List.of(), provider);
@@ -408,7 +408,7 @@ class O8ValueSharingTest {
         }
         for (var data : List.of(VALID, NOT_A_MAP, ZERO_QUANTITY)) {
             var baseline = compile(source, "same", OptimizationLevel.BASELINE, false);
-            var safe = compile(source, "same", OptimizationLevel.PV11_SAFE, false);
+            var safe = compile(source, "same", OptimizationLevel.SAFE, false);
             assertFalse(baseline.hasErrors(), baseline.diagnostics().toString());
             assertFalse(safe.hasErrors(), safe.diagnostics().toString());
             assertEquals(2, countConversions(baseline.pirTerm()));
@@ -508,7 +508,7 @@ class O8ValueSharingTest {
     /** The Java-VM integer result of the closed program at the safe profile, after asserting equivalence. */
     private static long integerResult(PirTerm body, PlutusData x, PlutusData y, int conversionsAfter) {
         assertEquivalent(body, x, y, conversionsAfter);
-        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))
                 .compilePirToProgram(closed(body, x, y));
         var result = assertInstanceOf(EvalResult.Success.class, evaluate(safe, List.of(), "Java"));
         return ((Constant.IntegerConst) ((Term.Const) result.resultTerm()).value()).value().longValueExact();
@@ -518,9 +518,9 @@ class O8ValueSharingTest {
         var term = closed(body, x, y);
         var baseline = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE))
                 .compilePirToProgram(term);
-        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))
                 .compilePirToProgram(term);
-        assertEquals(conversionsAfter, countConversions(lowerClosed(term, OptimizationLevel.PV11_SAFE)));
+        assertEquals(conversionsAfter, countConversions(lowerClosed(term, OptimizationLevel.SAFE)));
         EvalResult javaResult = null;
         for (String provider : List.of("Java", "Truffle", "Scalus")) {
             var before = evaluate(baseline, List.of(), provider);
@@ -593,7 +593,7 @@ class O8ValueSharingTest {
     }
 
     private static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + level + "-" + maps;
+        String id = fixture + "-" + HistoricalLevels.key(level) + "-" + maps;
         try (var input = O8ValueSharingTest.class.getResourceAsStream("/optimization/o8-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()

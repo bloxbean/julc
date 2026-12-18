@@ -118,7 +118,7 @@ public final class OptimizationEvidenceMain {
             """;
     /**
      * The WingRiders pool-validator shape (ADR-043): three lists indexed once each inside a
-     * loop driven by a redeemer index list. Every list is promoted at PV11_COSTED.
+     * loop driven by a redeemer index list. Every list is promoted at COSTED.
      */
     private static final String O9_REQUEST_LOOP_SOURCE = O9_IMPORTS + """
             class ListIndexRequestLoop {
@@ -407,7 +407,7 @@ public final class OptimizationEvidenceMain {
     public static OptimizationBenchmarkRunner.Comparison o1DropListComparison() {
         return OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                 o1DropListFixture(),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -422,7 +422,7 @@ public final class OptimizationEvidenceMain {
                                 input("zero-then-two", sampleList(), 0, 2),
                                 input("over-then-one", sampleList(), 5, 1),
                                 input("negative-then-one", sampleList(), -1, 1))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -442,13 +442,13 @@ public final class OptimizationEvidenceMain {
                         O1_DROP_LIST_SOURCE,
                         "drop",
                         cases),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
     /**
      * O7 establishes a typed representation boundary rather than an optimizer
-     * rewrite, so BASELINE and PV11_SAFE must remain byte- and cost-identical.
+     * rewrite, so BASELINE and SAFE must remain byte- and cost-identical.
      */
     public static OptimizationBenchmarkRunner.Comparison o7NativeValueComparison() {
         byte[] policy = new byte[] {1, 2, 3};
@@ -473,7 +473,7 @@ public final class OptimizationEvidenceMain {
                                 OptimizationBenchmarkRunner.InputCase.of(
                                         "malformed-data", PlutusData.integer(1),
                                         PlutusData.bytes(policy), PlutusData.bytes(token)))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -490,7 +490,7 @@ public final class OptimizationEvidenceMain {
                                 boolInput("false-unselected-error", false, 1),
                                 boolInput("true-selected-error", true, 1),
                                 boolInput("false-selected-error", false, 2))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -606,17 +606,17 @@ public final class OptimizationEvidenceMain {
         return OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o8-native-value-sharing", O8_REPEATED_SOURCE, "repeated", o8Cases()),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
                 candidateTuning);
     }
 
-    /** The manual-sharing control: BASELINE and PV11_SAFE of {@code shared} carry no O8 rule. */
+    /** The manual-sharing control: BASELINE and SAFE of {@code shared} carry no O8 rule. */
     public static OptimizationBenchmarkRunner.Comparison o8ManualSharingControlComparison() {
         return OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o8-native-value-shared-control", O8_SHARED_SOURCE, "shared", o8Cases()),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -633,16 +633,16 @@ public final class OptimizationEvidenceMain {
     }
 
     /**
-     * O9 (ADR-043): the request loop indexes three lists once each per iteration; PV11_COSTED
-     * converts each list to an array once before the loop. Measured against PV11_SAFE so the
+     * O9 (ADR-043): the request loop indexes three lists once each per iteration; COSTED
+     * converts each list to an array once before the loop. Measured against SAFE so the
      * delta is the promotion alone. Inputs are valid so results, traces and failures agree.
      */
     public static OptimizationBenchmarkRunner.Comparison o9RequestLoopComparison() {
         return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-request-loop", O9_REQUEST_LOOP_SOURCE, "requests", o9LoopCases()),
-                OptimizationLevel.PV11_SAFE,
-                OptimizationLevel.PV11_COSTED,
+                OptimizationLevel.SAFE,
+                OptimizationLevel.COSTED,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -651,17 +651,17 @@ public final class OptimizationEvidenceMain {
         return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-two-sites", O9_TWO_SITES_SOURCE, "twoSites", o9TwoSiteCases()),
-                OptimizationLevel.PV11_SAFE,
-                OptimizationLevel.PV11_COSTED,
+                OptimizationLevel.SAFE,
+                OptimizationLevel.COSTED,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
-    /** ADR-044 (O15): PV11_SAFE with projection sharing off versus on, so the delta is O15 alone. */
+    /** ADR-044 (O15): SAFE with projection sharing off versus on, so the delta is O15 alone. */
     public static OptimizationBenchmarkRunner.Comparison o15ProjectionSharingComparison() {
         return OptimizationBenchmarkRunner.compareRuleWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o15-projection-sharing", O15_REPEATED_SOURCE, "repeated", o15BoxCases()),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o15.projection-sharing",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
@@ -671,7 +671,7 @@ public final class OptimizationEvidenceMain {
         return OptimizationBenchmarkRunner.compareRuleWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o15-projection-manual-control", O15_MANUAL_SOURCE, "manual", o15BoxCases()),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o15.projection-sharing",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
@@ -685,12 +685,12 @@ public final class OptimizationEvidenceMain {
                                         txInfoData(PlutusData.constr(0), PlutusData.constr(0))),
                                 OptimizationBenchmarkRunner.InputCase.of("no-outputs", txInfoData()),
                                 OptimizationBenchmarkRunner.InputCase.of("not-a-record", PlutusData.integer(1)))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o15.projection-sharing",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
-    /** ADR-045 (O14): PV11_SAFE with the literal fold off versus on, so the delta is O14 alone. */
+    /** ADR-045 (O14): SAFE with the literal fold off versus on, so the delta is O14 alone. */
     public static OptimizationBenchmarkRunner.Comparison o14LiteralRequirementComparison() {
         var policy = new byte[28];
         for (int i = 0; i < 28; i++) policy[i] = (byte) (i + 1);
@@ -711,7 +711,7 @@ public final class OptimizationEvidenceMain {
                                 OptimizationBenchmarkRunner.InputCase.of("insufficient", insufficient),
                                 OptimizationBenchmarkRunner.InputCase.of("unsorted", unsorted),
                                 OptimizationBenchmarkRunner.InputCase.of("not-a-map", PlutusData.integer(1)))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o14.value-literal-fold",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
@@ -722,12 +722,12 @@ public final class OptimizationEvidenceMain {
                 new OptimizationBenchmarkRunner.Fixture(
                         "o14-value-literal-only", O14_LITERAL_ONLY_SOURCE, "total", List.of(
                                 OptimizationBenchmarkRunner.InputCase.of("run"))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o14.value-literal-fold",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
-    /** ADR-046 (O10): PV11_SAFE with the array literal fold off versus on, so the delta is O10 alone. */
+    /** ADR-046 (O10): SAFE with the array literal fold off versus on, so the delta is O10 alone. */
     public static OptimizationBenchmarkRunner.Comparison o10ArrayTableComparison() {
         return OptimizationBenchmarkRunner.compareRuleWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
@@ -736,7 +736,7 @@ public final class OptimizationEvidenceMain {
                                 OptimizationBenchmarkRunner.InputCase.of("tier-2", PlutusData.integer(2)),
                                 OptimizationBenchmarkRunner.InputCase.of("tier-3", PlutusData.integer(3)),
                                 OptimizationBenchmarkRunner.InputCase.of("negative", PlutusData.integer(-1)))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o10.array-literal-fold",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
@@ -747,7 +747,7 @@ public final class OptimizationEvidenceMain {
                 new OptimizationBenchmarkRunner.Fixture(
                         "o10-array-literal-only", O10_LITERAL_ONLY_SOURCE, "middle", List.of(
                                 OptimizationBenchmarkRunner.InputCase.of("run"))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 "pv11.o10.array-literal-fold",
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
@@ -952,13 +952,13 @@ public final class OptimizationEvidenceMain {
                 PlutusData.map(), PlutusData.list(), PlutusData.constr(1), PlutusData.constr(1));
     }
 
-    /** The manual array control: PV11_SAFE and PV11_COSTED of {@code manualArray} carry no O9 rule. */
+    /** The manual array control: SAFE and COSTED of {@code manualArray} carry no O9 rule. */
     public static OptimizationBenchmarkRunner.Comparison o9ManualArrayControlComparison() {
         return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-manual-array-control", O9_MANUAL_ARRAY_SOURCE, "manualArray", o9TwoSiteCases()),
-                OptimizationLevel.PV11_SAFE,
-                OptimizationLevel.PV11_COSTED,
+                OptimizationLevel.SAFE,
+                OptimizationLevel.COSTED,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -1009,7 +1009,7 @@ public final class OptimizationEvidenceMain {
                         O13_EXP_MOD_LITERAL_SOURCE,
                         "literals",
                         List.of(OptimizationBenchmarkRunner.InputCase.of("literal-suite"))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
                 candidateTuning);
     }
@@ -1021,7 +1021,7 @@ public final class OptimizationEvidenceMain {
                         O13_EXP_MOD_INVALID_LITERAL_SOURCE,
                         "zeroModulus",
                         List.of(OptimizationBenchmarkRunner.InputCase.of("zero-modulus"))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -1039,7 +1039,7 @@ public final class OptimizationEvidenceMain {
                                         "negative-modulus", PlutusData.integer(1)),
                                 OptimizationBenchmarkRunner.InputCase.of(
                                         "non-invertible", PlutusData.integer(2)))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -1064,7 +1064,7 @@ public final class OptimizationEvidenceMain {
                                 input("malformed-list", PlutusData.integer(1), 0, 5),
                                 input("malformed-head", PlutusData.list(
                                         PlutusData.bytes(new byte[] {1})), 0, 5))),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
                 candidateTuning);
     }

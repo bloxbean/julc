@@ -198,7 +198,7 @@ public final class CompilationContext {
         }
         for (var id : effectiveOptions.getCompactExperiments()) {
             if (!optimizationLevel.pv11CompactRulesEnabled()) {
-                throw new IllegalArgumentException("Compact experiment " + id + " requires PV11_COMPACT");
+                throw new IllegalArgumentException("Compact experiment " + id + " requires COMPACT");
             }
             if (!CompactPhase.EXPERIMENTS.contains(id)) {
                 throw CompilerTargetDiagnostics.unknownOptimizationRule(id, CompactPhase.EXPERIMENTS);
@@ -285,11 +285,11 @@ public final class CompilationContext {
     }
 
     /**
-     * The level that lowering follows. At the compact level that is {@code PV11_SAFE}, whose result the rules of ADR-079 start
+     * The level that lowering follows. At the compact level that is {@code SAFE}, whose result the rules of ADR-079 start
      * from: whatever asks for the level lowers as it does there. {@link #requestedOptimizationLevel()} is what was asked for.
      */
     public OptimizationLevel optimizationLevel() {
-        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.PV11_SAFE : optimizationLevel;
+        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.SAFE : optimizationLevel;
     }
 
     /** The level this compilation was asked for, which its report names. */

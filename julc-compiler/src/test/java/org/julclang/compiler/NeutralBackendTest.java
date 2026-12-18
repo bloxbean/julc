@@ -412,7 +412,7 @@ class NeutralBackendTest {
 
     @Test
     void recursiveGroupsPreserveOuterCapturesUnderShadowingParameters() {
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE)) {
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
             for (int size : List.of(2, 3, 4)) {
                 var function = new PirType.FunType(INT, INT);
                 var definitions = new LinkedHashMap<String, PirTerm>();

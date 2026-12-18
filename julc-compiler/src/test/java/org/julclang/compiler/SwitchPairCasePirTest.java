@@ -168,7 +168,7 @@ class SwitchPairCasePirTest {
         for (var target : List.of(new CompilerTarget(LedgerEvaluationTarget.pv10(PlutusLanguage.PLUTUS_V3), UplcVersion.V1_1_0),
                 new CompilerTarget(CompilerTarget.PLUTUS_V3_PV11.ledgerTarget(), UplcVersion.V1_0_0))) {
             assertThrows(CompilerException.class, () -> CompilationContext.resolve(
-                    new CompilerOptions().setTarget(target).setOptimizationLevel(OptimizationLevel.PV11_SAFE)));
+                    new CompilerOptions().setTarget(target).setOptimizationLevel(OptimizationLevel.SAFE)));
         }
     }
 
@@ -176,7 +176,7 @@ class SwitchPairCasePirTest {
         EvalResult javaResult = null;
         for (String provider : List.of("Java", "Truffle", "Scalus")) {
             var before = evaluate(Program.plutusV3(new UplcGenerator(context(OptimizationLevel.BASELINE), null).generate(term)), provider);
-            var after = evaluate(Program.plutusV3(new UplcGenerator(context(OptimizationLevel.PV11_SAFE), null).generate(term)), provider);
+            var after = evaluate(Program.plutusV3(new UplcGenerator(context(OptimizationLevel.SAFE), null).generate(term)), provider);
             SwitchPairCaseLoweringTest.assertEquivalent(before, after, provider);
             if (provider.equals("Java")) javaResult = after;
             if (provider.equals("Truffle")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed());

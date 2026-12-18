@@ -163,7 +163,7 @@ public final class ListCaseEvidence {
             String method, Consumer<CompilerOptions> candidateTuning, List<OptimizationBenchmarkRunner.InputCase> inputs) {
         return OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                 new OptimizationBenchmarkRunner.Fixture("o3-for-each-" + method, sourceFor(method), method, inputs),
-                OptimizationLevel.PV11_SAFE,
+                OptimizationLevel.SAFE,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
                 candidateTuning);
     }

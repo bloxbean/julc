@@ -112,7 +112,7 @@ class O5IntegerCaseLoweringTest {
                     // Deterministic bytes for identical inputs.
                     assertArrayEquals(bytes, UplcFlatEncoder.encodeProgram(
                             PairCaseLoweringTest.compile(source, level, maps).program()));
-                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.PV11_SAFE : level, maps);
+                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.SAFE : level, maps);
                     boolean dispatches = constructors >= 2;
                     assertEquals(level.pv11SafeRulesEnabled() && dispatches,
                             compiled.optimizationReport().appliedRules().contains(UplcGenerator.PV11_CASE_INTEGER_RULE),
@@ -159,13 +159,13 @@ class O5IntegerCaseLoweringTest {
                                 assertTrue(plain.budgetConsumed().memoryUnits() <= before.budgetConsumed().memoryUnits(), label);
                                 Adr076Sharing.assertBudgetWithin(after.budgetConsumed(), plain.budgetConsumed(), shared, label);
                             }
-                            if (level == OptimizationLevel.PV11_SAFE && !maps && provider.equals("Java")) {
+                            if (level == OptimizationLevel.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("INTEGER_CASE_COST " + i + " " + input + " "
                                         + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_SAFE && !maps) {
+                    if (level == OptimizationLevel.SAFE && !maps) {
                         System.out.println("INTEGER_CASE_ARTIFACT " + i + " " + UplcFlatEncoder.encodeProgram(old).length
                                 + " -> " + bytes.length + " " + JulcScriptAdapter.scriptHash(old)
                                 + " -> " + JulcScriptAdapter.scriptHash(program));
@@ -183,7 +183,7 @@ class O5IntegerCaseLoweringTest {
         var expectedBranches = List.of(List.of(2), List.of(3), List.of(5), List.of(2, 3), List.<Integer>of());
         for (int i = 0; i < O5IntegerCaseFixtures.SOURCES.size(); i++) {
             boolean dispatches = O5IntegerCaseFixtures.OUTER_CONSTRUCTORS.get(i) >= 2;
-            var safe = PairCaseLoweringTest.compile(O5IntegerCaseFixtures.SOURCES.get(i), OptimizationLevel.PV11_SAFE, false);
+            var safe = PairCaseLoweringTest.compile(O5IntegerCaseFixtures.SOURCES.get(i), OptimizationLevel.SAFE, false);
             var baseline = PairCaseLoweringTest.compile(O5IntegerCaseFixtures.SOURCES.get(i), OptimizationLevel.BASELINE, false);
             var safeSites = dispatchBodies(safe.program().term());
             var baselineSites = dispatchBodies(baseline.program().term());
@@ -250,7 +250,7 @@ class O5IntegerCaseLoweringTest {
                 }
                 """;
         var baseline = PairCaseLoweringTest.compile(source, OptimizationLevel.BASELINE, false);
-        var safe = PairCaseLoweringTest.compile(source, OptimizationLevel.PV11_SAFE, false);
+        var safe = PairCaseLoweringTest.compile(source, OptimizationLevel.SAFE, false);
         assertFalse(baseline.hasErrors(), baseline.diagnostics().toString());
         assertFalse(safe.hasErrors(), safe.diagnostics().toString());
         assertTrue(safe.optimizationReport().appliedRules().contains(UplcGenerator.PV11_CASE_INTEGER_RULE));
@@ -340,7 +340,7 @@ class O5IntegerCaseLoweringTest {
         var baseline = new JulcCompiler(StdlibRegistry.defaultRegistry(),
                 new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE)).compileMethod(source, "which");
         var safe = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE)).compileMethod(source, "which");
+                new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)).compileMethod(source, "which");
         assertFalse(baseline.hasErrors(), baseline.diagnostics().toString());
         assertFalse(safe.hasErrors(), safe.diagnostics().toString());
         assertTrue(safe.optimizationReport().appliedRules().contains(UplcGenerator.PV11_CASE_INTEGER_RULE));
@@ -381,7 +381,7 @@ class O5IntegerCaseLoweringTest {
             var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(level));
             assertThrows(CompilerException.class, () -> new UplcGenerator(context, null).generate(wrapped), level.toString());
         }
-        var safeContext = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE));
+        var safeContext = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         var generated = new UplcGenerator(safeContext, null).generate(wrapped);
         assertTrue(generated.toString().contains("Case"), generated.toString());
     }
@@ -444,7 +444,7 @@ class O5IntegerCaseLoweringTest {
     }
 
     static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + level + "-" + maps;
+        String id = fixture + "-" + HistoricalLevels.key(level) + "-" + maps;
         try (var input = O5IntegerCaseLoweringTest.class.getResourceAsStream("/optimization/o5-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()

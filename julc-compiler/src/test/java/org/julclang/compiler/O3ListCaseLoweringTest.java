@@ -74,7 +74,7 @@ class O3ListCaseLoweringTest {
             }
         }
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()).compileMethod(SOURCE, "sum");
-        assertArrayEquals(bytes(defaults), bytes(compile("sum", OptimizationLevel.PV11_SAFE, false)));
+        assertArrayEquals(bytes(defaults), bytes(compile("sum", OptimizationLevel.SAFE, false)));
         assertTrue(countBuiltin(defaults.program().term(), DefaultFun.NullList) > 0);
         assertEquals(0, countBuiltin(defaults.program().term(), DefaultFun.HeadList));
         assertEquals(0, countBuiltin(defaults.program().term(), DefaultFun.TailList));
@@ -90,13 +90,14 @@ class O3ListCaseLoweringTest {
             for (var line : lines) {
                 var parts = line.split("=", 2);
                 var key = parts[0].split(":");
-                var result = compile(key[0], OptimizationLevel.valueOf(key[2]), Boolean.parseBoolean(key[1]));
-                if (!key[2].equals("PV11_SAFE")) {
+                var level = HistoricalLevels.level(key[2]);
+                var result = compile(key[0], level, Boolean.parseBoolean(key[1]));
+                if (level != OptimizationLevel.SAFE) {
                     assertEquals(parts[1], HexFormat.of().formatHex(bytes(result)), parts[0]);
                 } else {
                     // O3 is held to its own size and budget guarantees without ADR-076's sharing, and the program
                     // with it to ADR-076's.
-                    var unshared = compileWithoutAdr076(key[0], OptimizationLevel.PV11_SAFE, Boolean.parseBoolean(key[1]));
+                    var unshared = compileWithoutAdr076(key[0], OptimizationLevel.SAFE, Boolean.parseBoolean(key[1]));
                     int shared = Adr076Sharing.assertSharesOnlyClosedValues(result, unshared, parts[0]);
                     var oldBytes = HexFormat.of().parseHex(parts[1]);
                     assertTrue(bytes(unshared).length <= oldBytes.length,
@@ -153,7 +154,7 @@ class O3ListCaseLoweringTest {
             for (boolean maps : List.of(false, true)) {
                 for (var method : List.of("sum", "first", "unused", "multi")) {
                     var baseline = compile(method, OptimizationLevel.BASELINE, maps);
-                    var safe = compile(method, OptimizationLevel.PV11_SAFE, maps);
+                    var safe = compile(method, OptimizationLevel.SAFE, maps);
                     for (var input : inputs) {
                         // Scalus is deliberately a language-only cross-check, not certified ledger evaluation.
                         var before = vm.evaluateWithArgs(baseline.program(), List.of(input));
@@ -168,10 +169,10 @@ class O3ListCaseLoweringTest {
                     }
                 }
             }
-            var first = compile("first", OptimizationLevel.PV11_SAFE, false);
+            var first = compile("first", OptimizationLevel.SAFE, false);
             var result = vm.evaluateWithArgs(first.program(), List.of(PlutusData.list(PlutusData.integer(7), bad)));
             assertEquals(Term.const_(Constant.integer(7)), assertInstanceOf(EvalResult.Success.class, result).resultTerm());
-            var unused = compile("unused", OptimizationLevel.PV11_SAFE, false);
+            var unused = compile("unused", OptimizationLevel.SAFE, false);
             assertFalse(vm.evaluateWithArgs(unused.program(), List.of(PlutusData.list(bad))).isSuccess(),
                     "An unused item must still be decoded");
         }

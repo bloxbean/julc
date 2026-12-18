@@ -102,12 +102,14 @@ as a new pinned profile after its ledger baseline, compiler lowerings,
 optimizations, and conformance tests are reviewed. Adding it will not change
 the no-option default automatically.
 
-Optimization rollout is selected independently with `--optimization`. Its
-default is `pv11-safe`, which enables the reviewed ADR-032 rules. Select
-`baseline` explicitly to reproduce the pre-ADR-032 generated program. The
-`pv11-costed` level needs no cost profile: its list-to-array rule is structural.
-`pv11-compact-preview1` is an opt-in preview level for smaller scripts: a script
-it makes smaller has another hash there, and a later release may change it.
+Use `julc build --optimization compact` to try smaller scripts. The default
+is `safe`. Compact starts with the safe rules and keeps the safe program when
+there is no eligible size improvement or source maps are requested. Changing
+the level may change the script hash, address and budget. The build reports
+the resolved profile ID and compiler version alongside the target.
+
+Advanced settings are `baseline` for pre-ADR-032 lowering, `none` to disable
+optimizer rewrites and `costed` for structural list-to-array promotion.
 The optional `--cost-profile plutus-v3-pv11-costs-v1` remains accepted for
 compatibility, but does not affect compilation or configure evaluation. The
 legacy ID is also accepted. All identifiers are case-sensitive and fail closed.

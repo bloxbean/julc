@@ -127,7 +127,7 @@ class JavacCastsTest {
     })
     void aCastInRangeHasNoWrapAtAnyLevel(String members) {
         for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSame("a cast in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
+            FrozenReference.assertSame("a cast in range|" + members + "|" + HistoricalLevels.key(level), HexFormat.of().formatHex(bytesOf(members, level)));
         }
     }
 
@@ -153,7 +153,7 @@ class JavacCastsTest {
     void aCastNotShownInRangeKeepsItsWrap(String members) {
         for (var level : HistoricalLevels.LEVELS) {
             // At M6 these bytes differ from the reference's erasure, which Adr068NarrowingHarnessTest holds to the JVM.
-            FrozenReference.assertSame("a cast not in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
+            FrozenReference.assertSame("a cast not in range|" + members + "|" + HistoricalLevels.key(level), HexFormat.of().formatHex(bytesOf(members, level)));
         }
     }
 
@@ -318,7 +318,7 @@ class JavacCastsTest {
                 }
                 """;
         for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("a Value's own view|" + level,
+            FrozenReference.assertSameBytes("a Value's own view|" + HistoricalLevels.key(level),
                     new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)).compileMethod(values, "m").program());
         }
     }

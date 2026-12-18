@@ -40,7 +40,7 @@ class JavacWalkingSkeletonTest {
     @Test
     void returnTrueCompilesToTheReferencesBytesAtEveryLevel() {
         for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("return true|" + level, compile(RETURN_TRUE, level).program());
+            FrozenReference.assertSameBytes("return true|" + HistoricalLevels.key(level), compile(RETURN_TRUE, level).program());
         }
     }
 

@@ -79,7 +79,7 @@ class BooleanProofPropertyTest {
     void aProvenTermIsABooleanOrProducesNoValue(@ForAll("terms") PirTerm term) {
         if (!BooleanProof.proves(term, Scope.EMPTY)) return;
         for (var optimize : List.of(false, true)) {
-            var result = evaluate(term, OptimizationLevel.PV11_SAFE, optimize);
+            var result = evaluate(term, OptimizationLevel.SAFE, optimize);
             assertNotEquals(Outcome.OTHER_VALUE, outcome(result),
                     () -> "proven, yet it produced a value that is not a boolean\n  term: " + term + "\n  result: " + result);
         }
@@ -101,7 +101,7 @@ class BooleanProofPropertyTest {
         } catch (CompilerException unsupportedAtThisLevel) {
             return;
         }
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
             for (var optimize : List.of(false, true)) {
                 var result = evaluate(conditional, level, optimize);
                 if (outcome(baseline) == Outcome.EXHAUSTED || outcome(result) == Outcome.EXHAUSTED) continue;
@@ -125,8 +125,8 @@ class BooleanProofPropertyTest {
     void aTermAgreesWithItselfUnderStrictConditions(@ForAll("terms") PirTerm term) {
         var reference = strictConditions(term);
         for (var optimize : List.of(false, true)) {
-            var expected = evaluate(reference, OptimizationLevel.PV11_SAFE, optimize);
-            var actual = evaluate(term, OptimizationLevel.PV11_SAFE, optimize);
+            var expected = evaluate(reference, OptimizationLevel.SAFE, optimize);
+            var actual = evaluate(term, OptimizationLevel.SAFE, optimize);
             if (outcome(expected) == Outcome.EXHAUSTED || outcome(actual) == Outcome.EXHAUSTED) continue;
             assertEquals(expected.isSuccess(), actual.isSuccess(),
                     () -> "term: " + term + "\n  reference: " + expected + "\n  actual: " + actual);
@@ -186,7 +186,7 @@ class BooleanProofPropertyTest {
         var generator = new Generator(random);
         for (int i = 0; i < 30_000; i++) {
             var term = generator.term(5, List.of());
-            var result = evaluate(term, OptimizationLevel.PV11_SAFE, false);
+            var result = evaluate(term, OptimizationLevel.SAFE, false);
             var tally = BooleanProof.proves(term, Scope.EMPTY) ? proven : unproven;
             tally.merge(outcome(result), 1, Integer::sum);
             if (tally == unproven && result instanceof EvalResult.Success s) {

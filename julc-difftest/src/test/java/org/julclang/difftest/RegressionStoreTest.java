@@ -75,16 +75,16 @@ class RegressionStoreTest {
         RegressionStore.write(file, CASE, expectation, null, Map.of(), null);
         var saved = RegressionStore.read(file);
         assertEquals(expectation, saved.expectation());
-        assertEquals(expectation, saved.expectationFor(OptimizationLevel.PV11_SAFE));
+        assertEquals(expectation, saved.expectationFor(OptimizationLevel.SAFE));
     }
 
     @Test
     void perLevelPinsOverrideTheDefault(@TempDir Path dir) throws IOException {
         Path file = write(dir, "expect: DIVERGE T12 Value/Value\njvm: Value 01 []\nuplc: Value 01 [\"checked\"]\n"
-                + "uplc.PV11_SAFE: Value 01 [\"other\"]\n");
+                + "uplc.SAFE: Value 01 [\"other\"]\n");
         var saved = RegressionStore.read(file);
         assertEquals(value(1, "checked"), saved.expectationFor(OptimizationLevel.NONE).uplc());
-        assertEquals(value(1, "other"), saved.expectationFor(OptimizationLevel.PV11_SAFE).uplc());
+        assertEquals(value(1, "other"), saved.expectationFor(OptimizationLevel.SAFE).uplc());
     }
 
     @Test

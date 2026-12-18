@@ -27,7 +27,7 @@ class MethodNamespaceTest {
             class Names {
             """;
     private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
 
     private static void returns(Term expected, String members, PlutusData... args) {
         for (var level : LEVELS) {

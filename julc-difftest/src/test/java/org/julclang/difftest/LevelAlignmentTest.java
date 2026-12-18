@@ -25,7 +25,7 @@ class LevelAlignmentTest {
 
     private static List<String> differences(Observation none, Observation safe, Observation compact) {
         var results = new LinkedHashMap<DiffConfig, DiffRunner.Result>();
-        Map.of(OptimizationLevel.NONE, none, OptimizationLevel.PV11_SAFE, safe, OptimizationLevel.PV11_COMPACT, compact)
+        Map.of(OptimizationLevel.NONE, none, OptimizationLevel.SAFE, safe, OptimizationLevel.COMPACT, compact)
                 .forEach((level, observation) -> results.put(new DiffConfig(level, "Java"),
                         new DiffRunner.Result(ONE, observation, Verdict.compare(ONE, observation))));
         return LevelAlignment.differences(results);
@@ -51,7 +51,7 @@ class LevelAlignmentTest {
         }
     }
 
-    /** A failure's text is PV11_SAFE's (I4); from NONE the optimizer may change it, and nothing else. */
+    /** A failure's text is SAFE's (I4); from NONE the optimizer may change it, and nothing else. */
     @Test
     void aFailuresTextIsPv11Safes() {
         var text = new Observation.Failure("another text", List.of("a"));
@@ -78,13 +78,13 @@ class LevelAlignmentTest {
         var same = new DiffRunner(DiffConfig.allLevels(), 10_000).run(diffCase);
         assertTrue(same.all(Verdict.Kind.AGREE), same::describe);
         // The last level of the matrix is the compact one: its result, and no other, is replaced.
-        assertEquals(OptimizationLevel.PV11_COMPACT, DiffConfig.allLevels().getLast().level());
+        assertEquals(OptimizationLevel.COMPACT, DiffConfig.allLevels().getLast().level());
         var calls = new int[1];
         var executor = new UplcExecutor(term -> ++calls[0] == DiffConfig.allLevels().size()
                 ? org.julclang.core.Term.const_(org.julclang.core.Constant.integer(7)) : term);
         var error = assertThrows(DiffRunner.LevelDifference.class,
                 () -> new DiffRunner(DiffConfig.allLevels(), 10_000, executor).run(diffCase));
-        assertTrue(error.getMessage().contains("PV11_COMPACT differs from") && error.getMessage().contains("PV11_SAFE"),
+        assertTrue(error.getMessage().contains("COMPACT differs from") && error.getMessage().contains("SAFE"),
                 error.getMessage());
     }
 }

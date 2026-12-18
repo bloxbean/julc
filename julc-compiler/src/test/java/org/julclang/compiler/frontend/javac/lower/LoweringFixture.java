@@ -62,19 +62,19 @@ public final class LoweringFixture {
     public static void assertSameAsReference(String source, List<String> libraries, StdlibLookup stdlib) {
         for (var level : HistoricalLevels.LEVELS) {
             for (boolean sourceMap : List.of(false, true)) {
-                FrozenReference.assertSame(what("validator", source, libraries, stdlib) + "|" + level + "|" + sourceMap,
+                FrozenReference.assertSame(what("validator", source, libraries, stdlib) + "|" + HistoricalLevels.key(level) + "|" + sourceMap,
                         observed(validator(source, libraries, stdlib, level, sourceMap)));
             }
         }
         assertCompactWithoutRulesIsPv11Safe(options -> new JulcCompiler(stdlib, options).compile(source, libraries));
     }
 
-    /** ADR-079 I7: with its rules off, and in a source-map build with them on, the compact level is PV11_SAFE. */
+    /** ADR-079 I7: with its rules off, and in a source-map build with them on, the compact level is SAFE. */
     private static void assertCompactWithoutRulesIsPv11Safe(Function<CompilerOptions, CompileResult> compile) {
         for (boolean sourceMap : List.of(false, true)) {
-            var options = options(OptimizationLevel.PV11_COMPACT, sourceMap);
+            var options = options(OptimizationLevel.COMPACT, sourceMap);
             if (!sourceMap) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
-            assertEquals(observed(compile.apply(options(OptimizationLevel.PV11_SAFE, sourceMap))), observed(compile.apply(options)),
+            assertEquals(observed(compile.apply(options(OptimizationLevel.SAFE, sourceMap))), observed(compile.apply(options)),
                     "with a source map: " + sourceMap);
         }
     }
@@ -93,7 +93,7 @@ public final class LoweringFixture {
     public static void assertSameMethodAsReference(String source, String name, List<String> libraries, StdlibLookup stdlib) {
         for (var level : HistoricalLevels.LEVELS) {
             for (boolean sourceMap : List.of(false, true)) {
-                FrozenReference.assertSame(what("method " + name, source, libraries, stdlib) + "|" + level + "|" + sourceMap,
+                FrozenReference.assertSame(what("method " + name, source, libraries, stdlib) + "|" + HistoricalLevels.key(level) + "|" + sourceMap,
                         observed(method(source, name, libraries, stdlib, level, sourceMap)));
             }
         }

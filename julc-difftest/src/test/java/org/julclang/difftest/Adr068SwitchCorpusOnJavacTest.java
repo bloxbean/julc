@@ -63,7 +63,7 @@ class Adr068SwitchCorpusOnJavacTest {
             if (program.source().contains("for (")) continue;
             for (var level : Adr068Ledger.LEVELS) {
                 String actual = answer(program.source(), level);
-                String expected = frozen.get(program.name() + "\t" + level);
+                String expected = frozen.get(program.name() + "\t" + Adr068Ledger.column(level));
                 rows++;
                 if (!actual.equals(expected)) problems.add(program.name() + " at " + level + ": " + expected + "\n    now " + actual);
                 if (actual.startsWith("rejected")) {

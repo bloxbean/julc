@@ -34,8 +34,8 @@ import java.util.stream.Stream;
  *                                  &lt;JVM kind&gt;/&lt;UPLC kind&gt;)
  * jvm: Value 01 []                 (DIVERGE only: the observation each side must produce)
  * uplc: Value 01 ["checked"]
- * expect.PV11_SAFE: AGREE          (optional, one line per optimization level that differs;
- * uplc.PV11_SAFE: ...               likewise for the UPLC observation)
+ * expect.SAFE: AGREE          (optional, one line per optimization level that differs;
+ * uplc.SAFE: ...               likewise for the UPLC observation)
  * note: free text, kept with the case
  * found.seed: 1234                 (optional provenance: found.by, found.seed, found.generator,
  *                                   found.plan, found.compiler)

@@ -17,7 +17,7 @@ class Pv11SafeAggregateBenchmarkTest {
                 .contains("pv11.o2.case-bool"));
         assertTrue(comparison.candidateArtifact().appliedRules()
                 .contains("pv11.o13.exp-mod-literal-fold"));
-        // The PV11_SAFE rules' size and budget against BASELINE are measured with ADR-076 off, and the real
+        // The SAFE rules' size and budget against BASELINE are measured with ADR-076 off, and the real
         // candidate held to ADR-076's bound against that one.
         var unshared = OptimizationEvidenceMain.aggregatePv11SafeComparison(Adr076Isolation.WITHOUT_ADR076);
         Adr076Isolation.assertWithinAdr076Bound(comparison, unshared);

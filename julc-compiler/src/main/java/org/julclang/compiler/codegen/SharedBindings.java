@@ -35,7 +35,7 @@ import java.util.Set;
  */
 public final class SharedBindings {
 
-    /** The switchable rule; it runs from {@code PV11_SAFE} up. */
+    /** The switchable rule; it runs from {@code SAFE} up. */
     public static final String RULE = UplcOptimizer.SHARED_HANDLER_BINDINGS_RULE;
 
     private SharedBindings() {
