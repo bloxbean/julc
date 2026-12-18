@@ -143,7 +143,7 @@ class EvaluateToolTest {
         var req = new McpSchema.CallToolRequest("julc_evaluate", Map.of(
                 "source", "class X { static long x() { return 1; } }",
                 "method", "x",
-                "optimization", "pv11-costed"));
+                "optimization", "costed"));
         var res = EvaluateTool.handle(req, jsonMapper);
         @SuppressWarnings("unchecked")
         var body = (Map<String, Object>) res.structuredContent();

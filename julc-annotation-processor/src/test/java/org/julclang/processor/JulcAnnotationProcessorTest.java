@@ -312,9 +312,9 @@ class JulcAnnotationProcessorTest {
                 """;
 
         for (var options : List.of(
-                List.of("-Ajulc.optimization=pv11-costed"),
-                List.of("-Ajulc.optimization=pv11-costed", "-Ajulc.costProfile=plutus-v3-pv11-costs-v1"),
-                List.of("-Ajulc.optimization=pv11-costed", "-Ajulc.costProfile=cardano-node-11.0.1-plutus-v3-pv11"))) {
+                List.of("-Ajulc.optimization=costed"),
+                List.of("-Ajulc.optimization=costed", "-Ajulc.costProfile=plutus-v3-pv11-costs-v1"),
+                List.of("-Ajulc.optimization=costed", "-Ajulc.costProfile=cardano-node-11.0.1-plutus-v3-pv11"))) {
             var success = compileWithProcessorAndOptions(source, "OptimizationValidator", options);
             assertTrue(success.success(), success.diagnostics().toString());
             assertTrue(success.diagnostics().stream().anyMatch(diagnostic ->
@@ -322,13 +322,13 @@ class JulcAnnotationProcessorTest {
         }
 
         var compact = compileWithProcessorAndOptions(source, "OptimizationValidator",
-                List.of("-Ajulc.optimization=pv11-compact-preview1"));
+                List.of("-Ajulc.optimization=compact"));
         assertTrue(compact.success(), compact.diagnostics().toString());
         assertTrue(compact.diagnostics().stream().anyMatch(diagnostic ->
                 diagnostic.getMessage(null).contains("optimization: pv11-compact-preview1")));
 
         var unknown = compileWithProcessorAndOptions(source, "OptimizationValidator",
-                List.of("-Ajulc.optimization=pv11-costed", "-Ajulc.costProfile=latest"));
+                List.of("-Ajulc.optimization=costed", "-Ajulc.costProfile=latest"));
         assertFalse(unknown.success());
         assertTrue(unknown.diagnostics().stream().anyMatch(d -> d.getMessage(null).contains("not supported")));
 

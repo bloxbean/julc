@@ -128,7 +128,7 @@ class JulcPluginTest {
                     id 'org.julclang.julc'
                 }
                 julc {
-                    optimization = 'pv11-costed'
+                    optimization = 'costed'
                     %s
                 }
                 """.formatted(profileOption));
@@ -138,13 +138,13 @@ class JulcPluginTest {
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'pv11-compact-preview1' }
+                julc { optimization = 'compact' }
                 """);
         assertTrue(createRunner("compileJulc").build().getOutput().contains("optimization: pv11-compact-preview1"));
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'pv11-costed'; costProfile = 'latest' }
+                julc { optimization = 'costed'; costProfile = 'latest' }
                 """);
         assertTrue(createRunner("compileJulc").buildAndFail().getOutput()
                 .contains("Optimization cost profile latest is not supported"));

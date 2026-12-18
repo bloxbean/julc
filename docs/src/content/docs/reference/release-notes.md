@@ -5,6 +5,31 @@ description: "JuLC release notes and migration guidance"
 
 Each section below is a release, newest first.
 
+## Unreleased
+
+### Optimization level names
+
+Recompile Java clients after renaming the preview enum constants. Use
+`OptimizationLevel.SAFE` (default) or `OptimizationLevel.COMPACT` for smaller
+scripts. `CompactReport.Emitted.PV11_SAFE` becomes `CompactReport.Emitted.SAFE`.
+MCP reports the short name in `optimization.selector` and the exact ID in
+`optimization.level`. The compact fallback label is now `safe`.
+
+| Previous Java constant | Java constant | Build setting | Resolved ID on PV11 |
+| --- | --- | --- | --- |
+| `PV11_SAFE` | `SAFE` | `safe` | `pv11-safe` |
+| `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview1` |
+| `PV11_COSTED` | `COSTED` | `costed` | `pv11-costed` |
+
+Gradle, CLI, MCP and javac accept the short settings and currently supported
+exact IDs. Migrate persisted enum names separately. The advanced `costed`
+setting opts into structural list-to-array promotion. Use `baseline` for
+pre-ADR-032 lowering or `none` to disable optimizer rewrites.
+
+This rename keeps the existing generated programs and default rules.
+Direct recursion still requires an explicit experiment. For reproducibility,
+keep the [original script and build settings](./hash-stability.md).
+
 ## 0.1.0-pre21
 
 ### Reference script hashes in the evaluator's context are the ledger's (#243)

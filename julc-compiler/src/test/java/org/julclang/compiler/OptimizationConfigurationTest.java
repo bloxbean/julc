@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +51,44 @@ class OptimizationConfigurationTest {
                 defaultResult.optimizationReport().level());
         assertEquals(defaultResult.optimizationReport(),
                 explicitResult.optimizationReport());
+    }
+
+    @Test
+    void selectorsAndPinsPreserveBytesAndProvenanceWithoutEnablingExperiments() {
+        assertEquals("safe", OptimizationLevel.DEFAULT_SELECTOR);
+        assertEquals(OptimizationLevel.DEFAULT, OptimizationLevel.forSelection(OptimizationLevel.DEFAULT_SELECTOR));
+        var pins = Map.of("none", "none", "baseline", "baseline", "safe", "pv11-safe",
+                "costed", "pv11-costed", "compact", "pv11-compact-preview1");
+        assertEquals(OptimizationLevel.values().length, pins.size());
+        pins.forEach((selector, id) -> {
+            var level = OptimizationLevel.forProfileId(id);
+            assertEquals(selector, level.selector());
+            var reference = compile(level, null);
+            for (String input : List.of(selector, id)) {
+                var options = OptimizationConfiguration.apply(new CompilerOptions(), input, null);
+                assertTrue(options.getCompactExperiments().isEmpty(), input);
+                var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileMethod(SOURCE, "validate");
+                assertEquals(reference.target(), result.target(), input);
+                assertEquals(id, result.optimizationReport().level().profileId(), input);
+                assertEquals(reference.optimizationReport(), result.optimizationReport(), input);
+                assertEquals(reference.compactReport(), result.compactReport(), input);
+                assertArrayEquals(UplcFlatEncoder.encodeProgram(reference.program()),
+                        UplcFlatEncoder.encodeProgram(result.program()), input);
+            }
+        });
+    }
+
+    @Test
+    void unknownSelectorsAndUnreleasedPinsFailClosed() {
+        for (String input : List.of("", " ", "SAFE", "PV11_COMPACT", "Compact", " compact", "safe ",
+                "latest", "pv11-compact", "pv11-compact-preview2", "pv12-safe")) {
+            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.NONE);
+            var error = assertThrows(CompilerException.class,
+                    () -> OptimizationConfiguration.apply(options, input, null), input);
+            assertEquals("JULC0039", error.diagnostics().getFirst().code(), input);
+            assertEquals(OptimizationLevel.NONE, options.getOptimizationLevel(), input);
+        }
+        assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId("compact"));
     }
 
     @Test

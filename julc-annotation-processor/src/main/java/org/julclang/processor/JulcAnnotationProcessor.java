@@ -109,7 +109,7 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
             var optimizationOptions = OptimizationConfiguration.apply(
                     new CompilerOptions().setTarget(compilerTarget),
                     processingEnv.getOptions().getOrDefault(
-                            "julc.optimization", OptimizationLevel.DEFAULT_PROFILE_ID),
+                            "julc.optimization", OptimizationLevel.DEFAULT_SELECTOR),
                     processingEnv.getOptions().get("julc.costProfile"));
             this.optimizationLevel = optimizationOptions.getOptimizationLevel();
             this.optimizationCostProfile = optimizationOptions.getOptimizationCostProfile();
@@ -355,7 +355,8 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                     "Compiled Plutus validator: " + className + " (target: "
                             + result.target().profileId() + ", optimization: "
-                            + result.optimizationReport().level().profileId() + ", hash: " + scriptHash
+                            + result.optimizationReport().level().profileId() + ", compiler: "
+                            + result.optimizationReport().compilerVersion() + ", hash: " + scriptHash
                             + ", size: " + sizeStr + ")" + libMsg,
                     element);
 

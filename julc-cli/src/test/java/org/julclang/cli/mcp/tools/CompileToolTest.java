@@ -200,6 +200,7 @@ class CompileToolTest {
         assertEquals("plutus-v3-pv11-uplc-1.1.0", body.get("compilerTarget"));
         @SuppressWarnings("unchecked")
         var optimization = (Map<String, Object>) body.get("optimization");
+        assertEquals("safe", optimization.get("selector"));
         assertEquals("pv11-safe", optimization.get("level"));
         assertFalse(((String) optimization.get("compilerVersion")).isBlank());
         assertFalse(optimization.containsKey("costProfile"));
@@ -209,7 +210,7 @@ class CompileToolTest {
         for (var profileId : List.of("", "plutus-v3-pv11-costs-v1", "cardano-node-11.0.1-plutus-v3-pv11")) {
             var args = new HashMap<String, Object>();
             args.put("source", src);
-            args.put("optimization", "pv11-costed");
+            args.put("optimization", "costed");
             args.put("includeUplc", true);
             if (!profileId.isEmpty()) args.put("costProfile", profileId);
             var costed = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile", args), jsonMapper);
@@ -226,7 +227,7 @@ class CompileToolTest {
         }
 
         var compact = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile",
-                Map.of("source", src, "optimization", "pv11-compact-preview1")), jsonMapper);
+                Map.of("source", src, "optimization", "compact")), jsonMapper);
         @SuppressWarnings("unchecked")
         var compactBody = (Map<String, Object>) compact.structuredContent();
         assertEquals(Boolean.TRUE, compactBody.get("ok"), compactBody.toString());
@@ -235,7 +236,7 @@ class CompileToolTest {
         var rules = (Map<?, ?>) ((Map<?, ?>) compactBody.get("optimization")).get("compact");
         int safeBytes = (Integer) rules.get("safeFlatBytes");
         int compactBytes = (Integer) rules.get("compactFlatBytes");
-        assertEquals(compactBytes < safeBytes ? "compact" : "pv11-safe", rules.get("emitted"));
+        assertEquals(compactBytes < safeBytes ? "compact" : "safe", rules.get("emitted"));
         assertEquals(compactBytes < safeBytes, !((List<?>) rules.get("rules")).isEmpty());
         assertFalse(rules.containsKey("notEligible"));
         assertFalse(optimization.containsKey("compact"));

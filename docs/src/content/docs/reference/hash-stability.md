@@ -12,6 +12,14 @@ parameters, compiler target, optimization level, rule switches and source-map op
 Keep the original script bytes, hash and compilation report. The same inputs must generate
 the same bytes. Out-of-band compiler-version metadata can differ without changing a script.
 
+The build settings `safe` (default), `compact` and `costed` select a policy.
+On PV11 they currently resolve to `pv11-safe`, `pv11-compact-preview1` and
+`pv11-costed` respectively. Retain the resolved ID from
+`result.optimizationReport().level().profileId()`, the compiler version,
+the target and any experiment IDs. A build can request a currently supported
+exact ID as a pin. An unavailable ID fails compilation. A new compact preview
+can change what `compact` selects.
+
 The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target, `pv11-safe`
 default and bounded rule set. `pv11-costed` remains opt-in and adds structural list-to-array
 promotion; it does not require or consume a numeric compiler cost model. `pv11-compact-preview1`

@@ -17,11 +17,11 @@ class BuildCommandTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void defaultsToPv11SafeOptimization() {
+    void defaultsToSafeOptimization() {
         var commandLine = new CommandLine(new BuildCommand());
         commandLine.parseArgs(".");
 
-        assertEquals("pv11-safe", commandLine.getCommandSpec()
+        assertEquals("safe", commandLine.getCommandSpec()
                 .findOption("--optimization").getValue());
     }
 
@@ -44,26 +44,30 @@ class BuildCommandTest {
         ProjectScaffolder.scaffold(project, "optimization-build");
 
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "pv11-safe"));
+                project.toString(), "--optimization", "safe"));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "PV11_SAFE"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "pv11-costed"));
+                project.toString(), "--optimization", "costed"));
         var artifact = ProjectLayout.plutusDir(project).resolve("AlwaysSucceeds.compiledCode.hex");
         var expected = Files.readString(artifact);
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "pv11-costed",
+                project.toString(), "--optimization", "costed",
                 "--cost-profile", "plutus-v3-pv11-costs-v1"));
         assertEquals(expected, Files.readString(artifact));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(),
-                "--optimization", "pv11-costed",
+                "--optimization", "costed",
                 "--cost-profile", "cardano-node-11.0.1-plutus-v3-pv11"));
         assertEquals(expected, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "pv11-costed", "--cost-profile", "latest"));
+                project.toString(), "--optimization", "costed", "--cost-profile", "latest"));
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "compact"));
+        var compact = Files.readString(artifact);
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-compact-preview1"));
+        assertEquals(compact, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-compact"));
     }

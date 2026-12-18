@@ -4,19 +4,19 @@ description: "Immutable cost snapshots for reproducible evaluation and benchmark
 ---
 
 Compilation does not require a cost model. Select the target and optimization
-level independently; `pv11-costed` enables the structural list-to-array rule
+level independently; `costed` enables the structural list-to-array rule
 without reading numeric costs. Its performance evidence is measured against a
 pinned model, but its benefit still depends on runtime list lengths and indexes.
 
 ```groovy
 julc {
-    optimization = 'pv11-costed'
+    optimization = 'costed'
 }
 ```
 
-Equivalent choices are `OptimizationLevel.PV11_COSTED` in Java,
-`julc build --optimization pv11-costed`, and `-Ajulc.optimization=pv11-costed`
-for the annotation processor. The default remains `pv11-safe`.
+Equivalent choices are `OptimizationLevel.COSTED` in Java,
+`julc build --optimization costed`, and `-Ajulc.optimization=costed`
+for the annotation processor. The default remains `safe`.
 
 ## Immutable profile catalog
 

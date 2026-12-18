@@ -782,7 +782,7 @@ public final class PirVerifier {
     private void requireBuiltinCase(String form) {
         if (!builtinCase)
             throw structure(form + " requires the PV11 safe lowering profile (capability "
-                    + BackendCapability.PIR_BUILTIN_CASE + "); select optimization level pv11-safe");
+                    + BackendCapability.PIR_BUILTIN_CASE + "); select optimization level safe");
     }
 
     // ---- scope ----
