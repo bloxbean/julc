@@ -24,8 +24,8 @@ import java.util.List;
  * A binding {@code [(\s. rest) v]} at the root, outermost first, where {@code v} is one of D9's kinds (a constant, a
  * {@code lam}, a {@code delay}, or a builtin forced exactly its type arity, which may be none), and {@code v} is closed
  * apart from references to the bindings peeled before it. A D9 value may read an earlier one: a shared {@code lam} can
- * read a shared constant. The first binding that is not of this form ends the chain, and it is left as it is, with the
- * rest of the term.
+ * read a shared constant. A guarded recursive helper (ADR-086) is also safe to substitute. The first other binding
+ * ends the chain and is left as it is with the rest of the term.
  *
  * <h2>Sequential substitution, without capture</h2>
  * The values are resolved in order: {@code r1 = v1}, and {@code ri} is {@code vi} with {@code r1 .. r(i-1)} in place of
@@ -94,7 +94,8 @@ public final class SharedRootBindings {
 
     /** Whether {@code value}, bound at the root after {@code peeled} bindings that are peeled, is peeled too. */
     static boolean peels(Term value, int peeled) {
-        return isSharedValue(value) && reach(value) <= peeled || isAlias(value, peeled);
+        boolean guarded = value instanceof Term.Apply(var fix, var step) && guardedHelper(fix, step);
+        return (isSharedValue(value) || guarded) && reach(value) <= peeled || isAlias(value, peeled);
     }
 
     /** {@code term}, under root binders of the closed {@code values}, outermost first, with each read made its value. */
@@ -210,7 +211,19 @@ public final class SharedRootBindings {
         int round = 1;
         long limit = limit(term);
         long peeled = 0; // in the round going on
-        while (peeled++ < limit && term instanceof Term.Apply(var function, var argument)) {
+        while (peeled++ < limit) {
+            // A returned helper becomes a root application itself after substitution.
+            if (term instanceof Term.Var(var name)) {
+                var bound = Scope.bound(scope, name.index());
+                if (bound == null || !(bound.value() instanceof Term.Apply)) break;
+                if (bound.round() == round) {
+                    if (++round > MAX_ROUNDS) break;
+                    peeled = 1;
+                }
+                term = bound.value();
+                scope = bound.read();
+            }
+            if (!(term instanceof Term.Apply(var function, var argument))) break;
             Term head = function;
             Scope headScope = scope;
             if (head instanceof Term.Var(var name)) {
@@ -234,7 +247,18 @@ public final class SharedRootBindings {
                 value = bound.value();
                 valueScope = bound.read();
             }
-            if (!isSharedValue(value) || reach(value) > Scope.size(valueScope)) break;
+            if (!isSharedValue(value)) {
+                // Substitution can expose either half of a guarded helper in the next round.
+                if (!(value instanceof Term.Apply(var fix, var step))) break;
+                var f = fix instanceof Term.Var(var name) ? Scope.bound(valueScope, name.index()) : null;
+                var s = step instanceof Term.Var(var name) ? Scope.bound(valueScope, name.index()) : null;
+                if (!guardedHelper(f == null ? fix : f.value(), s == null ? step : s.value())) break;
+                if ((f != null && f.round() == round) || (s != null && s.round() == round)) {
+                    if (++round > MAX_ROUNDS) break;
+                    peeled = 1;
+                }
+            }
+            if (reach(value) > Scope.size(valueScope)) break;
             scope = Scope.around(value, valueScope, round, headScope);
             term = body;
         }
@@ -305,6 +329,16 @@ public final class SharedRootBindings {
      */
     private static boolean isAlias(Term value, int peeled) {
         return value instanceof Term.Var(var name) && name.index() >= 1 && name.index() <= peeled;
+    }
+
+    /**
+     * Both Z step and (λf. f f) step reach a lambda without entering its body when step immediately
+     * returns a lambda. Never discard or duplicate an arbitrary application, even a closed one.
+     */
+    private static boolean guardedHelper(Term function, Term step) {
+        if (!(step instanceof Term.Lam(_, Term.Lam _))) return false;
+        return isZ(function) || function instanceof Term.Lam(_, Term.Apply(Term.Var(var left), Term.Var(var right)))
+                && left.index() == 1 && right.index() == 1;
     }
 
     private static boolean isSharedValue(Term value) {

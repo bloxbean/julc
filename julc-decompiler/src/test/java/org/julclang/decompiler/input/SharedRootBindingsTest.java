@@ -424,8 +424,12 @@ class SharedRootBindingsTest {
             sharesZ |= SharedRootBindings.isZ(value);
         }
         assertTrue(sharesZ, "the fixture shares the Z combinator");
-        assertArrayEquals(UplcFlatEncoder.encodeProgram(unshared), UplcFlatEncoder.encodeProgram(SharedRootBindings.inline(decoded)));
-        assertEquals(ScriptAnalyzer.estimatedArity(unshared), JulcDecompiler.disassemble(hex(shared)).stats().estimatedArity());
+        // Both forms bind the recursive helper. Normalize it on both sides of the byte comparison.
+        var plain = SharedRootBindings.inline(unshared);
+        assertArrayEquals(UplcFlatEncoder.encodeProgram(plain), UplcFlatEncoder.encodeProgram(SharedRootBindings.inline(decoded)));
+        // One leading lambda, then a strict list decode before the second argument.
+        assertEquals(1, ScriptAnalyzer.estimatedArity(plain));
+        assertEquals(1, JulcDecompiler.disassemble(hex(shared)).stats().estimatedArity());
     }
 
     @Test
