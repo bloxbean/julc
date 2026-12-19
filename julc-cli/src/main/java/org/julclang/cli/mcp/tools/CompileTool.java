@@ -76,8 +76,9 @@ public final class CompileTool {
                     },
                     "optimization": {
                       "type": "string",
-                      "description": "Optimization level: safe (default), compact, costed, baseline or none."
+                      "description": "Optimization level: safe (default), compact, baseline or none."
                     },
+                    "listToArrayPromotion": { "type": "boolean", "description": "Promote repeated list indexing on safe or compact. Defaults to false." },
                     "costProfile": {
                       "type": "string",
                       "description": "Optional compatibility profile ID, e.g. plutus-v3-pv11-costs-v1. Validated but unused by compilation; does not configure evaluation."
@@ -213,13 +214,16 @@ public final class CompileTool {
             throw new IllegalArgumentException(
                     "'optimization' must be a non-empty optimization level.");
         }
+        if (!(args.getOrDefault("listToArrayPromotion", false) instanceof Boolean promotion)) {
+            throw new IllegalArgumentException("'listToArrayPromotion' must be a boolean.");
+        }
         Object costObj = args.get("costProfile");
         if (costObj != null && (!(costObj instanceof String) || ((String) costObj).isBlank())) {
             throw new IllegalArgumentException(
                     "'costProfile' must be a non-empty pinned cost profile ID.");
         }
         return OptimizationConfiguration.apply(
-                new CompilerOptions().setTarget(target),
+                new CompilerOptions().setTarget(target).setListToArrayPromotion(promotion),
                 optimization,
                 (String) costObj);
     }
@@ -227,6 +231,7 @@ public final class CompileTool {
     static Map<String, Object> renderOptimization(CompileResult result) {
         var report = result.optimizationReport();
         var rendered = new LinkedHashMap<String, Object>();
+        rendered.put("listToArrayPromotion", report.listToArrayPromotion());
         rendered.put("selector", report.level().selector());
         rendered.put("level", report.level().profileId());
         rendered.put("compilerVersion", report.compilerVersion());

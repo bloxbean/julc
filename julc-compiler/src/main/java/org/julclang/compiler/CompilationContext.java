@@ -6,8 +6,6 @@ import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.frontend.javac.JavacProvenance;
 import org.julclang.compiler.pir.ArrayLiteralFoldPass;
 import org.julclang.compiler.pir.ListIndexPromotionPass;
-import org.julclang.compiler.pir.PirTerm;
-import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.pir.ValueLiteralFoldPass;
 import org.julclang.compiler.uplc.UplcOptimizer;
@@ -58,6 +56,7 @@ public final class CompilationContext {
     private final boolean verbose;
     private final boolean sourceMapEnabled;
     private final OptimizationLevel optimizationLevel;
+    private final boolean listToArrayPromotion;
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
     private final Set<String> compactExperiments;
@@ -83,6 +82,7 @@ public final class CompilationContext {
             boolean verbose,
             boolean sourceMapEnabled,
             OptimizationLevel optimizationLevel,
+            boolean listToArrayPromotion,
             OptimizationCostProfile optimizationCostProfile,
             Set<String> disabledOptimizationRules,
             Set<String> compactExperiments,
@@ -92,6 +92,7 @@ public final class CompilationContext {
         this.sourceMapEnabled = sourceMapEnabled;
         this.optimizationLevel = Objects.requireNonNull(
                 optimizationLevel, "optimizationLevel");
+        this.listToArrayPromotion = listToArrayPromotion;
         this.optimizationCostProfile = optimizationCostProfile;
         this.disabledOptimizationRules = Set.copyOf(disabledOptimizationRules);
         this.compactExperiments = Set.copyOf(compactExperiments);
@@ -105,6 +106,7 @@ public final class CompilationContext {
         this.verbose = parent.verbose;
         this.sourceMapEnabled = parent.sourceMapEnabled;
         this.optimizationLevel = parent.optimizationLevel;
+        this.listToArrayPromotion = parent.listToArrayPromotion;
         this.optimizationCostProfile = parent.optimizationCostProfile;
         this.disabledOptimizationRules = parent.disabledOptimizationRules;
         this.compactExperiments = parent.compactExperiments;
@@ -189,6 +191,7 @@ public final class CompilationContext {
     public static CompilationContext resolve(CompilerOptions options) {
         var effectiveOptions = options != null ? options : new CompilerOptions();
         var resolvedTarget = CompilerTargetRegistry.resolve(effectiveOptions.getTarget());
+        effectiveOptions.validateListToArrayPromotion();
         var optimizationLevel = effectiveOptions.getOptimizationLevel();
         var costProfile = effectiveOptions.getOptimizationCostProfile();
         if (costProfile != null
@@ -221,6 +224,7 @@ public final class CompilationContext {
                 effectiveOptions.isVerbose(),
                 effectiveOptions.isSourceMapEnabled(),
                 optimizationLevel,
+                effectiveOptions.isListToArrayPromotion(),
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
                 effectiveOptions.getCompactExperiments(),
@@ -302,6 +306,10 @@ public final class CompilationContext {
         return optimizationLevel.pv11CompactRulesEnabled() && !sourceMapEnabled;
     }
 
+    public boolean listToArrayPromotion() {
+        return listToArrayPromotion;
+    }
+
     public OptimizationCostProfile optimizationCostProfile() {
         return optimizationCostProfile;
     }
@@ -341,6 +349,7 @@ public final class CompilationContext {
     public OptimizationReport optimizationReport() {
         return OptimizationReport.of(
                 optimizationLevel,
+                listToArrayPromotion,
                 null, // No current compiler rule consumes numeric cost parameters (ADR-032 #153).
                 List.copyOf(appliedOptimizationRules));
     }

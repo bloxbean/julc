@@ -65,7 +65,7 @@ import java.util.stream.Collectors;
         "org.julclang.stdlib.annotation.ProposingValidator",
         "org.julclang.stdlib.annotation.MultiValidator"
 })
-@SupportedOptions({"julc.projectName", "julc.projectVersion", "julc.sourceMap", "julc.blueprint", "julc.target", "julc.optimization", "julc.costProfile", "julc.frontend"})
+@SupportedOptions({"julc.projectName", "julc.projectVersion", "julc.sourceMap", "julc.blueprint", "julc.target", "julc.optimization", "julc.listToArrayPromotion", "julc.costProfile", "julc.frontend"})
 public class JulcAnnotationProcessor extends AbstractProcessor {
 
     private Trees trees;
@@ -75,6 +75,7 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
     private boolean processingFailed;
     private CompilerTarget compilerTarget;
     private OptimizationLevel optimizationLevel;
+    private boolean listToArrayPromotion;
     private OptimizationCostProfile optimizationCostProfile;
 
     /** Accumulated compiled validators for CIP-57 blueprint generation. */
@@ -106,8 +107,13 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
         try {
             this.compilerTarget = CompilerTargetRegistry.targetForProfileId(targetProfile);
             CompilerOptions.requireJavacFrontend(processingEnv.getOptions().get("julc.frontend"));
+            var promotion = processingEnv.getOptions().getOrDefault("julc.listToArrayPromotion", "false");
+            if (!"true".equals(promotion) && !"false".equals(promotion)) {
+                throw new CompilerException("julc.listToArrayPromotion requires true or false.");
+            }
+            listToArrayPromotion = Boolean.parseBoolean(promotion);
             var optimizationOptions = OptimizationConfiguration.apply(
-                    new CompilerOptions().setTarget(compilerTarget),
+                    new CompilerOptions().setTarget(compilerTarget).setListToArrayPromotion(listToArrayPromotion),
                     processingEnv.getOptions().getOrDefault(
                             "julc.optimization", OptimizationLevel.DEFAULT_SELECTOR),
                     processingEnv.getOptions().get("julc.costProfile"));
@@ -277,7 +283,7 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
             // 3. Compile with JulcCompiler (multi-file if libraries found)
             var options = new CompilerOptions()
                     .setTarget(compilerTarget)
-                    .setOptimizationLevel(optimizationLevel);
+                    .setOptimizationLevel(optimizationLevel).setListToArrayPromotion(listToArrayPromotion);
             if (optimizationCostProfile != null) {
                 options.setOptimizationCostProfile(optimizationCostProfile);
             }
@@ -355,7 +361,8 @@ public class JulcAnnotationProcessor extends AbstractProcessor {
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                     "Compiled Plutus validator: " + className + " (target: "
                             + result.target().profileId() + ", optimization: "
-                            + result.optimizationReport().level().profileId() + ", compiler: "
+                            + result.optimizationReport().level().profileId() + ", listToArrayPromotion: "
+                            + result.optimizationReport().listToArrayPromotion() + ", compiler: "
                             + result.optimizationReport().compilerVersion() + ", hash: " + scriptHash
                             + ", size: " + sizeStr + ")" + libMsg,
                     element);

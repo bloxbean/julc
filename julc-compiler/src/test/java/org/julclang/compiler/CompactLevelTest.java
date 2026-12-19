@@ -6,13 +6,11 @@ import org.julclang.compiler.backend.CompilerBackend;
 import org.julclang.compiler.backend.FrontendProgram;
 import org.julclang.compiler.backend.FunctionProgram;
 import org.julclang.compiler.backend.ValidatorProgram;
-import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.frontend.javac.JavacCompilation;
 import org.julclang.compiler.frontend.javac.JavacFrontend;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.pir.StdlibLookup;
-import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.schema.ContractSchema;
 import org.julclang.compiler.uplc.compact.CompactPhase;
 import org.julclang.core.Constant;
@@ -25,21 +23,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.StringJoiner;
 import java.util.TreeSet;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -84,7 +77,7 @@ class CompactLevelTest {
     void theLevelIsOptInAndHasAnExactPreviewIdentifier() {
         assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview1"));
         assertEquals(OptimizationLevel.SAFE, OptimizationLevel.DEFAULT);
-        assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-costed", "pv11-compact-preview1"),
+        assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-compact-preview1"),
                 OptimizationLevel.supportedProfileIds());
         for (var near : List.of("pv11-compact", "pv11-compact-preview", "PV11_COMPACT", "pv11-compact-preview2")) {
             assertEquals("JULC0039", assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId(near))
@@ -92,18 +85,19 @@ class CompactLevelTest {
         }
         var level = OptimizationLevel.COMPACT;
         assertTrue(level.pv11CompactRulesEnabled() && level.pv11SafeRulesEnabled() && level.baselineOptimizerEnabled());
-        assertFalse(level.pv11CostedRulesEnabled(), "O9 is not one of its rules");
-        for (var historical : HistoricalLevels.LEVELS) assertFalse(historical.pv11CompactRulesEnabled(), historical.name());
-        assertEquals(Set.of(OptimizationLevel.values()).size(), HistoricalLevels.LEVELS.size() + 1);
+        assertFalse(options(level).isListToArrayPromotion(), "O9 requires a separate opt-in");
+        for (var historical : TestOptimization.HISTORICAL) assertFalse(historical.base.pv11CompactRulesEnabled(), historical.name());
+        assertEquals(Set.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE, level),
+                Set.of(OptimizationLevel.values()));
     }
 
     @Test
     void itsRulesAreSwitchedAtThisLevelOnly() {
         for (var rule : CompactPhase.LEVEL_RULES) {
             CompilationContext.resolve(options(OptimizationLevel.COMPACT).disableOptimizationRule(rule));
-            for (var level : HistoricalLevels.LEVELS) {
+            for (var level : TestOptimization.HISTORICAL) {
                 var error = assertThrows(CompilerException.class,
-                        () -> CompilationContext.resolve(options(level).disableOptimizationRule(rule)));
+                        () -> CompilationContext.resolve(level.options().disableOptimizationRule(rule)));
                 assertEquals("JULC0043", error.diagnostics().getFirst().code(), level + " " + rule);
             }
         }

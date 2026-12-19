@@ -1,9 +1,7 @@
 package org.julclang.compiler.frontend.javac.lower;
 
-import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.stdlib.StdlibRegistry;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -49,10 +47,10 @@ class Adr070CompatibilityPinsTest {
     void aCastThatStaysAView(String members) {
         var source = source(members);
         LoweringFixture.assertSameMethodAsReference(source, "m", StdlibRegistry.defaultRegistry());
-        for (var level : HistoricalLevels.LEVELS) {
-            var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level))
+        for (var level : TestOptimization.HISTORICAL) {
+            var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options())
                     .compileMethod(source, "m", List.of());
-            FrozenReference.assertSame("adr070 pir|" + source + "|" + HistoricalLevels.key(level), result.pirFormatted());
+            FrozenReference.assertSame("adr070 pir|" + source + "|" + level.key(), result.pirFormatted());
         }
     }
 

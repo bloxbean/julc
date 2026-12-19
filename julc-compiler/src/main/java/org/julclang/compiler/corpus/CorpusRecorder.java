@@ -47,14 +47,15 @@ public interface CorpusRecorder {
      * @param sourceMap           whether a source map was requested
      * @param disabledRules       the disabled optimization rules, sorted
      * @param optimizationLevel   the optimization level
+     * @param listToArrayPromotion whether O9 was requested
      * @param compactExperiments  selected versioned experiments, sorted
      */
     record Options(String targetProfileId, String costProfile, boolean sourceMap, List<String> disabledRules,
-                   OptimizationLevel optimizationLevel, List<String> compactExperiments) {
+                   OptimizationLevel optimizationLevel, boolean listToArrayPromotion, List<String> compactExperiments) {
 
         public Options(String targetProfileId, String costProfile, boolean sourceMap, List<String> disabledRules,
                        OptimizationLevel optimizationLevel) {
-            this(targetProfileId, costProfile, sourceMap, disabledRules, optimizationLevel, List.of());
+            this(targetProfileId, costProfile, sourceMap, disabledRules, optimizationLevel, false, List.of());
         }
 
         public Options {
@@ -68,7 +69,7 @@ public interface CorpusRecorder {
             return new Options(context.target().profileId(),
                     profile == null ? null : profile.profileId() + " " + profile.parameterHash(),
                     context.isSourceMapEnabled(), List.copyOf(context.disabledOptimizationRules()),
-                    context.requestedOptimizationLevel(), List.copyOf(context.compactExperiments()));
+                    context.requestedOptimizationLevel(), context.listToArrayPromotion(), List.copyOf(context.compactExperiments()));
         }
 
         /** The options as they are now (for the cases the ledger builds; a compilation records its context). */
@@ -77,7 +78,7 @@ public interface CorpusRecorder {
             return new Options(options.getTarget().profileId(),
                     profile == null ? null : profile.profileId() + " " + profile.parameterHash(),
                     options.isSourceMapEnabled(), List.copyOf(options.getDisabledOptimizationRules()),
-                    options.getOptimizationLevel(), List.copyOf(options.getCompactExperiments()));
+                    options.getOptimizationLevel(), options.isListToArrayPromotion(), List.copyOf(options.getCompactExperiments()));
         }
     }
 

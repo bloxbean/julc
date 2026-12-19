@@ -21,6 +21,7 @@ public class CompilerOptions {
     private boolean sourceMapEnabled = false;
     private CompilerTarget target = CompilerTarget.PLUTUS_V3_PV11;
     private OptimizationLevel optimizationLevel = OptimizationLevel.DEFAULT;
+    private boolean listToArrayPromotion;
     private OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules = new LinkedHashSet<>();
     private final Set<String> compactExperiments = new LinkedHashSet<>();
@@ -56,6 +57,26 @@ public class CompilerOptions {
     }
 
     /**
+     * Opt into ADR-043 on SAFE or COMPACT. Repeated list indexing may become cheaper,
+     * but conversion costs depend on list length and out-of-range errors can name IndexArray.
+     */
+    public CompilerOptions setListToArrayPromotion(boolean enabled) {
+        listToArrayPromotion = enabled;
+        return this;
+    }
+
+    public boolean isListToArrayPromotion() {
+        return listToArrayPromotion;
+    }
+
+    /** Validate after both options have been set, independently of setter order. */
+    void validateListToArrayPromotion() {
+        if (listToArrayPromotion && !optimizationLevel.pv11SafeRulesEnabled()) {
+            throw new CompilerException("List-to-array promotion requires optimization level safe or compact.");
+        }
+    }
+
+    /**
      * Retain an optional pinned profile for configuration compatibility.
      * Current compiler rules do not read its numeric parameters; it is not required
      * by any optimization level and does not configure runtime evaluation.
@@ -79,8 +100,8 @@ public class CompilerOptions {
      * off individually; any other identifier fails when compilation begins rather than being
      * ignored. {@link OptimizationLevel#COMPACT} has rules of its own, which can be switched
      * off at that level only (ADR-079). The switch exists so that each rule can be reviewed, measured
-     * and, if necessary, excluded on its own (ADR-044); the level remains the supported way to choose
-     * a rollout.
+     * and, if necessary, excluded on its own (ADR-044). Disabling a rule takes precedence
+     * over enabling it through a level or {@link #setListToArrayPromotion(boolean)}.
      */
     public CompilerOptions disableOptimizationRule(String ruleId) {
         Objects.requireNonNull(ruleId, "ruleId");

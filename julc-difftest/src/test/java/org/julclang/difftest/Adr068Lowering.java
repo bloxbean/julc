@@ -178,7 +178,7 @@ final class Adr068Lowering {
         boolean debug = c.entry.equals("compileForDebug");
         if (!contract && !debug) return "-";
         if (!c.lookup.equals("none") && !c.lookup.equals(Adr068Corpus.STDLIB_LOOKUP)) return "unreplayable";
-        var levels = debug ? Adr068Ledger.LEVELS : List.of(OptimizationLevel.DEFAULT);
+        var levels = debug ? Adr068Ledger.LEVELS : List.of(Adr068Ledger.DEFAULT);
         var views = new ArrayList<String>();
         for (var level : levels) {
             var compiler = new JulcCompiler(Adr068Ledger.lookup(c.lookup), Adr068Ledger.options(c, level, debug || c.sourceMap));

@@ -117,7 +117,7 @@ class Adr060ByteSnapshotTest {
                     } catch (RuntimeException e) {
                         row = "ERROR";
                     }
-                    rows.put(entry.id() + "-" + HistoricalLevels.key(level) + "-" + maps, row);
+                    rows.put(entry.id() + "-" + level.key() + "-" + maps, row);
                 }
 
         String capture = System.getenv("JULC_ADR060_CAPTURE");

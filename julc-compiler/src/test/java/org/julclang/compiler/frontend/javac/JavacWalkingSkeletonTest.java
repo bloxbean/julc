@@ -1,13 +1,10 @@
 package org.julclang.compiler.frontend.javac;
 
 import org.julclang.compiler.CompileResult;
-import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.frontend.javac.lower.FrozenReference;
 import org.julclang.compiler.frontend.javac.lower.LoweringFixture;
-import org.julclang.core.flat.UplcFlatEncoder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,14 +36,14 @@ class JavacWalkingSkeletonTest {
 
     @Test
     void returnTrueCompilesToTheReferencesBytesAtEveryLevel() {
-        for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("return true|" + HistoricalLevels.key(level), compile(RETURN_TRUE, level).program());
+        for (var level : TestOptimization.HISTORICAL) {
+            FrozenReference.assertSameBytes("return true|" + level.key(), compile(RETURN_TRUE, level).program());
         }
     }
 
     @Test
     void theJavacFrontendRecordsWhatJavacSaw() {
-        var provenance = compile(RETURN_TRUE, OptimizationLevel.DEFAULT).javacProvenance();
+        var provenance = compile(RETURN_TRUE, TestOptimization.SAFE).javacProvenance();
         assertEquals(JavacProvenance.Outcome.ACCEPTED, provenance.outcome());
         assertEquals(JavacFrontend.javacVersion(), provenance.javacVersion());
         assertTrue(provenance.platformDigest() != null && provenance.stubsDigest() != null);
@@ -164,8 +161,8 @@ class JavacWalkingSkeletonTest {
                 """);
     }
 
-    private static CompileResult compile(String source, OptimizationLevel level) {
-        return new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(level))
+    private static CompileResult compile(String source, TestOptimization level) {
+        return new JulcCompiler(null, level.options())
                 .compile(source, List.of());
     }
 }

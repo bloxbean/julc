@@ -6,8 +6,6 @@ import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
 
-import java.util.Locale;
-
 /**
  * Configuration extension for the julc Gradle plugin.
  * <p>
@@ -35,6 +33,7 @@ public class JulcExtension {
     private final Property<Boolean> blueprint;
     private final Property<String> target;
     private final Property<String> optimization;
+    private final Property<Boolean> listToArrayPromotion;
     private final Property<String> costProfile;
     private final Property<String> frontend;
 
@@ -50,6 +49,7 @@ public class JulcExtension {
                 .convention("plutus-v3-pv11-uplc-1.1.0");
         optimization = objects.property(String.class)
                 .convention(OptimizationLevel.DEFAULT_SELECTOR);
+        listToArrayPromotion = objects.property(Boolean.class).convention(false);
         costProfile = objects.property(String.class);
         frontend = objects.property(String.class);
     }
@@ -84,6 +84,11 @@ public class JulcExtension {
     /** Optimization level, defaulting to {@code safe}. Use {@code compact} for smaller scripts. */
     public Property<String> getOptimization() {
         return optimization;
+    }
+
+    /** Opt into list-to-array promotion on safe or compact. Defaults to false. */
+    public Property<Boolean> getListToArrayPromotion() {
+        return listToArrayPromotion;
     }
 
     /** Optional compatibility ID (e.g. plutus-v3-pv11-costs-v1); unused by compilation. */

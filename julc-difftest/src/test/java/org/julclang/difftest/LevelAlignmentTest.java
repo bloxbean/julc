@@ -84,7 +84,7 @@ class LevelAlignmentTest {
                 ? org.julclang.core.Term.const_(org.julclang.core.Constant.integer(7)) : term);
         var error = assertThrows(DiffRunner.LevelDifference.class,
                 () -> new DiffRunner(DiffConfig.allLevels(), 10_000, executor).run(diffCase));
-        assertTrue(error.getMessage().contains("COMPACT differs from") && error.getMessage().contains("SAFE"),
+        assertTrue(error.getMessage().contains("COMPACT+O9 differs from") && error.getMessage().contains("SAFE"),
                 error.getMessage());
     }
 }

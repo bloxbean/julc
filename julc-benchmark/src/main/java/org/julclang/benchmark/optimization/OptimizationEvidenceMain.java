@@ -118,7 +118,7 @@ public final class OptimizationEvidenceMain {
             """;
     /**
      * The WingRiders pool-validator shape (ADR-043): three lists indexed once each inside a
-     * loop driven by a redeemer index list. Every list is promoted at COSTED.
+     * loop driven by a redeemer index list. Every list is promoted with O9.
      */
     private static final String O9_REQUEST_LOOP_SOURCE = O9_IMPORTS + """
             class ListIndexRequestLoop {
@@ -136,7 +136,7 @@ public final class OptimizationEvidenceMain {
                 }
             }
             """;
-    /** Two sites on one parameter; the costed bytes must equal the manual array form below. */
+    /** Two sites on one parameter; the promoted bytes must equal the manual array form below. */
     private static final String O9_TWO_SITES_SOURCE = O9_IMPORTS + """
             class ListIndexTwoSites {
                 static BigInteger twoSites(JulcList<BigInteger> items, BigInteger first, BigInteger second) {
@@ -633,26 +633,28 @@ public final class OptimizationEvidenceMain {
     }
 
     /**
-     * O9 (ADR-043): the request loop indexes three lists once each per iteration; COSTED
+     * O9 (ADR-043): the request loop indexes three lists once each per iteration. O9
      * converts each list to an array once before the loop. Measured against SAFE so the
      * delta is the promotion alone. Inputs are valid so results, traces and failures agree.
      */
     public static OptimizationBenchmarkRunner.Comparison o9RequestLoopComparison() {
-        return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
+        return o9RequestLoopComparison(OptimizationLevel.SAFE);
+    }
+
+    static OptimizationBenchmarkRunner.Comparison o9RequestLoopComparison(OptimizationLevel level) {
+        return OptimizationBenchmarkRunner.compareListPromotion(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-request-loop", O9_REQUEST_LOOP_SOURCE, "requests", o9LoopCases()),
-                OptimizationLevel.SAFE,
-                OptimizationLevel.COSTED,
+                level,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
-    /** Two sites on one list: the costed program must be the manual array program byte for byte. */
+    /** Two sites on one list: the promoted program must be the manual array program byte for byte. */
     public static OptimizationBenchmarkRunner.Comparison o9TwoSitesComparison() {
-        return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
+        return OptimizationBenchmarkRunner.compareListPromotion(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-two-sites", O9_TWO_SITES_SOURCE, "twoSites", o9TwoSiteCases()),
                 OptimizationLevel.SAFE,
-                OptimizationLevel.COSTED,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 
@@ -952,13 +954,12 @@ public final class OptimizationEvidenceMain {
                 PlutusData.map(), PlutusData.list(), PlutusData.constr(1), PlutusData.constr(1));
     }
 
-    /** The manual array control: SAFE and COSTED of {@code manualArray} carry no O9 rule. */
+    /** The manual array control: both compilations of {@code manualArray} carry no O9 rule. */
     public static OptimizationBenchmarkRunner.Comparison o9ManualArrayControlComparison() {
-        return OptimizationBenchmarkRunner.compareLevelsWithJavaAndTruffle(
+        return OptimizationBenchmarkRunner.compareListPromotion(
                 new OptimizationBenchmarkRunner.Fixture(
                         "o9-list-index-manual-array-control", O9_MANUAL_ARRAY_SOURCE, "manualArray", o9TwoSiteCases()),
                 OptimizationLevel.SAFE,
-                OptimizationLevel.COSTED,
                 OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
     }
 

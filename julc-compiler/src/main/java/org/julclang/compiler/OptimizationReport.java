@@ -12,6 +12,7 @@ import java.util.Objects;
  */
 public record OptimizationReport(
         OptimizationLevel level,
+        boolean listToArrayPromotion,
         String costProfileId,
         String costParameterHash,
         List<String> appliedRules) {
@@ -31,15 +32,17 @@ public record OptimizationReport(
     }
 
     public static OptimizationReport baseline() {
-        return new OptimizationReport(OptimizationLevel.BASELINE, null, null, List.of());
+        return new OptimizationReport(OptimizationLevel.BASELINE, false, null, null, List.of());
     }
 
     static OptimizationReport of(
             OptimizationLevel level,
+            boolean listToArrayPromotion,
             OptimizationCostProfile costProfile,
             List<String> appliedRules) {
         return new OptimizationReport(
                 level,
+                listToArrayPromotion,
                 costProfile != null ? costProfile.profileId() : null,
                 costProfile != null ? costProfile.parameterHash() : null,
                 appliedRules);

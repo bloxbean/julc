@@ -108,8 +108,13 @@ there is no eligible size improvement or source maps are requested. Changing
 the level may change the script hash, address and budget. The build reports
 the resolved profile ID and compiler version alongside the target.
 
-Advanced settings are `baseline` for pre-ADR-032 lowering, `none` to disable
-optimizer rewrites and `costed` for structural list-to-array promotion.
+To convert eligible repeatedly indexed lists to arrays, add
+`--list-to-array-promotion` to either level. For example, run
+`julc build --optimization compact --list-to-array-promotion`.
+The option defaults to off. The old `--optimization costed` becomes
+`--optimization safe --list-to-array-promotion`. Check the resulting budgets,
+especially on paths with no indexed reads. The advanced levels `baseline`
+and `none` reject this option.
 The optional `--cost-profile plutus-v3-pv11-costs-v1` remains accepted for
 compatibility, but does not affect compilation or configure evaluation. The
 legacy ID is also accepted. All identifiers are case-sensitive and fail closed.

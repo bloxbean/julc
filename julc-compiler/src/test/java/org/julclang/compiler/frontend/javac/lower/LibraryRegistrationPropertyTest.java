@@ -6,15 +6,12 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.HistoricalLevels;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
 import org.julclang.core.Program;
 import org.julclang.core.Constant;
 import org.julclang.core.PlutusData;
 import org.julclang.core.Term;
-import org.julclang.core.flat.UplcFlatEncoder;
 import org.julclang.stdlib.StdlibRegistry;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.JulcVm;
@@ -119,9 +116,9 @@ class LibraryRegistrationPropertyTest {
     }
 
     private static void compare(String source, List<String> pool, List<Body> bodies, int units) {
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.SAFE)) {
-            var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
-            String what = "registration|" + source + "|" + pool + "|" + HistoricalLevels.key(level);
+        for (var level : List.of(TestOptimization.NONE, TestOptimization.SAFE)) {
+            var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options());
+            String what = "registration|" + source + "|" + pool + "|" + level.key();
             Program program;
             try {
                 program = compiler.compileMethod(source, "f", pool).program();

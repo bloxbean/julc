@@ -90,7 +90,8 @@ class O3ListCaseLoweringTest {
             for (var line : lines) {
                 var parts = line.split("=", 2);
                 var key = parts[0].split(":");
-                var level = HistoricalLevels.level(key[2]);
+                var level = TestOptimization.HISTORICAL.stream().filter(row -> row.key().equals(key[2]))
+                        .findFirst().orElseThrow().base;
                 var result = compile(key[0], level, Boolean.parseBoolean(key[1]));
                 if (level != OptimizationLevel.SAFE) {
                     assertEquals(parts[1], HexFormat.of().formatHex(bytes(result)), parts[0]);

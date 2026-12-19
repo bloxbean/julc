@@ -3,20 +3,40 @@ title: "Cost model profiles"
 description: "Immutable cost snapshots for reproducible evaluation and benchmarks"
 ---
 
-Compilation does not require a cost model. Select the target and optimization
-level independently; `costed` enables the structural list-to-array rule
-without reading numeric costs. Its performance evidence is measured against a
-pinned model, but its benefit still depends on runtime list lengths and indexes.
+Compilation requires no numeric cost model. The compiler target, optimization
+level and list-to-array promotion setting are independent of the model used to
+measure a script.
+
+## List-to-array promotion (O9)
+
+On `safe` or `compact`, opt into converting an eligible list variable to an array
+when it is indexed at multiple sites or inside a loop. The option defaults to
+off. To reproduce the former `costed` setting, choose `safe` and enable promotion.
 
 ```groovy
 julc {
-    optimization = 'costed'
+    optimization = 'compact'
+    listToArrayPromotion = true
 }
 ```
 
-Equivalent choices are `OptimizationLevel.COSTED` in Java,
-`julc build --optimization costed`, and `-Ajulc.optimization=costed`
-for the annotation processor. The default remains `safe`.
+| Interface | Enable promotion |
+| --- | --- |
+| Java | `new CompilerOptions().setListToArrayPromotion(true)` |
+| CLI | `julc build --list-to-array-promotion` |
+| javac | `-Ajulc.listToArrayPromotion=true` |
+| MCP compile and evaluate | `"listToArrayPromotion": true` |
+
+The conversion costs CPU and memory proportional to the list length. It can pay
+off for repeated reads but cost more when a loop is empty, only one branch
+runs or the indexes are near the start of a long list. Out-of-range reads still
+fail after evaluating the index. The VM can now report `IndexArray` instead of
+`HeadList` or `TailList`. Measure the full validator before adopting the option.
+
+`result.optimizationReport().listToArrayPromotion()` records the requested
+setting. Look for `pv11.o9.list-to-array` in `appliedRules()` to check whether
+the pass rewrote any sites. Disabling that rule explicitly takes precedence.
+Source maps retain the PIR pass and skip the compact rewrites.
 
 ## Immutable profile catalog
 

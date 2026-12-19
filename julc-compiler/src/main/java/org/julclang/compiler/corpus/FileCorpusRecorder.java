@@ -57,7 +57,8 @@ public final class FileCorpusRecorder implements CorpusRecorder {
             String key = CorpusFiles.sha256(caseText);
             Path dir = root.resolve("cases").resolve(key);
             CorpusFiles.writeOnce(dir.resolve("case.txt"), caseText);
-            CorpusFiles.touch(dir.resolve("level-" + options.optimizationLevel().name()));
+            CorpusFiles.touch(dir.resolve("level-" + options.optimizationLevel().name()
+                    + (options.listToArrayPromotion() ? "+O9" : "")));
             writeOrigin(dir);
             return key;
         } catch (IOException e) {

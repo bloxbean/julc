@@ -164,10 +164,33 @@ is ineligible or when source maps are requested.
 | CLI | `julc build --optimization safe` | `julc build --optimization compact` |
 | javac | `-Ajulc.optimization=safe` | `-Ajulc.optimization=compact` |
 
+For repeated list indexing, either level accepts **list-to-array promotion**
+(O9). It defaults to off. To try it with compact scripts, run
+`julc build --optimization compact --list-to-array-promotion` or use
+
+```groovy
+julc {
+    optimization = 'compact'
+    listToArrayPromotion = true
+}
+```
+
+The equivalent Java configuration is
+
+```java
+var options = new CompilerOptions()
+        .setOptimizationLevel(OptimizationLevel.COMPACT)
+        .setListToArrayPromotion(true);
+```
+
+Conversion reads the entire list, even on some paths that skip all indexed
+reads. Measure budgets for short and empty loops as well as long ones. See the [option reference](docs/src/content/docs/reference/cost-model-profiles.md)
+for the failure behavior and migration from `costed`.
+
 The [compact preview](adr/079-whole-program-script-size.md) includes shared
 boundary checks. [Direct recursion](adr/082-compact-loop-experiments.md) still
 requires an explicit Java experiment. Switching levels can change the script
-hash, address and execution budget. Retain the script and the resolved profile
+hash, address and execution budget. Retain the script, promotion setting and resolved profile
 ID when [reproducing a build](docs/src/content/docs/reference/hash-stability.md).
 The [release notes](docs/src/content/docs/reference/release-notes.md) cover
 migration and advanced settings.

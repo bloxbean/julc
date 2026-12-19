@@ -120,7 +120,20 @@ class JulcPluginTest {
 
     @Test
     void optimizerPropertiesAreExactAndReported() throws IOException {
-        writeAlwaysTrueValidator();
+        Files.writeString(plutusSrcDir.resolve("Indexed.java"), """
+                import java.math.BigInteger;
+                import org.julclang.core.PlutusData;
+                import org.julclang.core.types.JulcList;
+                import org.julclang.ledger.ScriptContext;
+                import org.julclang.stdlib.annotation.*;
+
+                @SpendingValidator class Indexed {
+                    @Param static JulcList<BigInteger> allowed;
+                    @Entrypoint static boolean validate(PlutusData datum, BigInteger index, ScriptContext ctx) {
+                        return allowed.get(index.longValue()).add(allowed.get(0)).equals(BigInteger.TEN);
+                    }
+                }
+                """);
         for (var profileOption : List.of("", "costProfile = 'plutus-v3-pv11-costs-v1'",
                 "costProfile = 'cardano-node-11.0.1-plutus-v3-pv11'")) {
             Files.writeString(buildFile, """
@@ -128,30 +141,37 @@ class JulcPluginTest {
                     id 'org.julclang.julc'
                 }
                 julc {
-                    optimization = 'costed'
+                    listToArrayPromotion = true
                     %s
                 }
                 """.formatted(profileOption));
             var result = createRunner("compileJulc").build();
-            assertTrue(result.getOutput().contains("optimization: pv11-costed"));
+            assertTrue(result.getOutput().contains("optimization: pv11-safe, listToArrayPromotion: true"));
         }
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
                 julc { optimization = 'compact' }
                 """);
-        assertTrue(createRunner("compileJulc").build().getOutput().contains("optimization: pv11-compact-preview1"));
+        assertTrue(createRunner("compileJulc").build().getOutput()
+                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: false"));
+        var artifact = testProjectDir.resolve("build/plutus/Indexed.json");
+        var compact = Files.readString(artifact);
+        Files.writeString(buildFile, "julc { listToArrayPromotion = true }\n", java.nio.file.StandardOpenOption.APPEND);
+        assertTrue(createRunner("compileJulc").build().getOutput()
+                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: true"));
+        assertNotEquals(compact, Files.readString(artifact));
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'costed'; costProfile = 'latest' }
+                julc { listToArrayPromotion = true; costProfile = 'latest' }
                 """);
         assertTrue(createRunner("compileJulc").buildAndFail().getOutput()
                 .contains("Optimization cost profile latest is not supported"));
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'PV11_COSTED' }
+                julc { optimization = 'costed' }
                 """);
         var failure = createRunner("compileJulc").buildAndFail();
         assertTrue(failure.getOutput().contains("JULC0039")

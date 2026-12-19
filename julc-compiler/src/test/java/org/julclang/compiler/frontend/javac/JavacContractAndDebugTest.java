@@ -5,13 +5,11 @@ import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.schema.ContractCompileResult;
 import org.julclang.compiler.DebugCompileResult;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.schema.ContractSchema;
 import org.julclang.core.debug.DebugMetadata;
-import org.julclang.core.flat.UplcFlatEncoder;
 import org.julclang.core.source.SourceLocation;
 import org.julclang.stdlib.StdlibRegistry;
 import org.junit.jupiter.api.Test;
@@ -143,16 +141,16 @@ class JavacContractAndDebugTest {
             }
             """;
 
-    private static CompilerOptions options(OptimizationLevel level, boolean sourceMap) {
-        return new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(sourceMap);
+    private static CompilerOptions options(TestOptimization level, boolean sourceMap) {
+        return level.options().setSourceMapEnabled(sourceMap);
     }
 
-    private static ContractCompileResult contract(String source, OptimizationLevel level) {
+    private static ContractCompileResult contract(String source, TestOptimization level) {
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, false))
                 .compileContract(source, List.of());
     }
 
-    private static DebugCompileResult debug(String source, OptimizationLevel level) {
+    private static DebugCompileResult debug(String source, TestOptimization level) {
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, true))
                 .compileForDebug(source, List.of());
     }
@@ -160,19 +158,19 @@ class JavacContractAndDebugTest {
     // --- Contract schema ---
 
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
-    void aContractHasTheReferencesBytesAndSchema(OptimizationLevel level) {
+    @EnumSource(value = TestOptimization.class, names = {"COMPACT", "COMPACT_O9"}, mode = EnumSource.Mode.EXCLUDE)
+    void aContractHasTheReferencesBytesAndSchema(TestOptimization level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = contract(source, level);
-            FrozenReference.assertSameBytes("a contract's bytes|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
-            FrozenReference.assertSame("a contract's schema|" + source + "|" + HistoricalLevels.key(level),
+            FrozenReference.assertSameBytes("a contract's bytes|" + source + "|" + level.key(), javac.compileResult().program());
+            FrozenReference.assertSame("a contract's schema|" + source + "|" + level.key(),
                     view(javac.contractSchema()) + "|" + javac.contractSchema().namedDefinitions());
         }
     }
 
     @Test
     void theSchemaReadsTheOptionalDatumBareAndOrdersInterfacesByTag() {
-        var schema = contract(MULTI, OptimizationLevel.DEFAULT).contractSchema();
+        var schema = contract(MULTI, TestOptimization.SAFE).contractSchema();
         assertEquals(List.of(ContractSchema.Purpose.MINT, ContractSchema.Purpose.SPEND),
                 schema.interfaces().stream().map(ContractSchema.ValidatorInterface::purpose).toList());
         var spend = schema.interfaces().get(1);
@@ -185,11 +183,11 @@ class JavacContractAndDebugTest {
     @Test
     void manualDispatchHasNoSchemaOnEitherFrontend() {
         var javac = assertThrows(CompilerException.class, () -> contract(MANUAL,
-                OptimizationLevel.DEFAULT));
+                TestOptimization.SAFE));
         var first = javac.diagnostics().getFirst();
         FrozenReference.assertSame("a manual contract's rejection", first.message() + " @" + first.line() + ":" + first.column());
         // Without a schema the program compiles, on both frontends.
-        new JulcCompiler(StdlibRegistry.defaultRegistry(), options(OptimizationLevel.DEFAULT, false))
+        new JulcCompiler(StdlibRegistry.defaultRegistry(), options(TestOptimization.SAFE, false))
                 .compile(MANUAL, List.of());
     }
 
@@ -216,25 +214,25 @@ class JavacContractAndDebugTest {
     // --- Debug metadata ---
 
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
-    void debugMetadataIsTheReferences(OptimizationLevel level) {
+    @EnumSource(value = TestOptimization.class, names = {"COMPACT", "COMPACT_O9"}, mode = EnumSource.Mode.EXCLUDE)
+    void debugMetadataIsTheReferences(TestOptimization level) {
         for (var source : List.of(SPENDING, MINTING, MULTI)) {
             var javac = debug(source, level);
-            FrozenReference.assertSameBytes("a debug program|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
-            FrozenReference.assertSame("debug metadata|" + source + "|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
+            FrozenReference.assertSameBytes("a debug program|" + source + "|" + level.key(), javac.compileResult().program());
+            FrozenReference.assertSame("debug metadata|" + source + "|" + level.key(), view(javac.debugMetadata()));
         }
     }
 
     @Test
     void aMaterializedLocalIsAssociatedWithItsBinderAndAMutatingMethodsAreNot() {
-        var spending = debug(SPENDING, OptimizationLevel.NONE).debugMetadata();
+        var spending = debug(SPENDING, TestOptimization.NONE).debugMetadata();
         var materialized = spending.loweredBindings().stream().map(DebugMetadata.LoweredBinding::sourceBindingId)
                 .filter(id -> id != null).collect(Collectors.toSet());
         var names = spending.bindings().stream().filter(binding -> materialized.contains(binding.id()))
                 .map(DebugMetadata.Binding::name).collect(Collectors.toSet());
         assertTrue(names.containsAll(List.of("x", "limit", "admin")), names::toString);
 
-        var minting = debug(MINTING, OptimizationLevel.NONE).debugMetadata();
+        var minting = debug(MINTING, TestOptimization.NONE).debugMetadata();
         assertTrue(minting.loweredBindings().stream().allMatch(binding -> binding.sourceBindingId() == null
                         || minting.bindings().stream().noneMatch(source -> source.id().equals(binding.sourceBindingId())
                         && source.name().equals("total"))),
@@ -243,7 +241,7 @@ class JavacContractAndDebugTest {
 
     @Test
     void theDebugMetadataNamesTheReferencesIds() {
-        var javac = debug(SPENDING, OptimizationLevel.DEFAULT).debugMetadata();
+        var javac = debug(SPENDING, TestOptimization.SAFE).debugMetadata();
         FrozenReference.assertSame("debug ids", javac.bindings().stream().map(DebugMetadata.Binding::id).toList() + "|"
                 + javac.scopes().stream().map(DebugMetadata.Scope::id).toList());
         assertNotEquals(0, javac.bindings().size());
@@ -271,7 +269,7 @@ class JavacContractAndDebugTest {
                     }
                 }
                 """;
-        var metadata = debug(source, OptimizationLevel.NONE).debugMetadata();
+        var metadata = debug(source, TestOptimization.NONE).debugMetadata();
         var shown = metadata.loweredBindings().stream().map(DebugMetadata.LoweredBinding::sourceBindingId)
                 .filter(id -> id != null).collect(Collectors.toSet());
         var local = metadata.bindings().stream().filter(binding -> binding.name().equals("K")
@@ -337,12 +335,12 @@ class JavacContractAndDebugTest {
      * in an annotation's string or a comment, a type across a line break. Their ranges and spellings are the reference's.
      */
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
-    void declaratorsAreTheReferences(OptimizationLevel level) {
+    @EnumSource(value = TestOptimization.class, names = {"COMPACT", "COMPACT_O9"}, mode = EnumSource.Mode.EXCLUDE)
+    void declaratorsAreTheReferences(TestOptimization level) {
         for (var source : List.of(DECLARATIONS, EDGES)) {
             var javac = debug(source, level);
-            FrozenReference.assertSameBytes("a debug program|" + source + "|" + HistoricalLevels.key(level), javac.compileResult().program());
-            FrozenReference.assertSame("debug metadata|" + source + "|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
+            FrozenReference.assertSameBytes("a debug program|" + source + "|" + level.key(), javac.compileResult().program());
+            FrozenReference.assertSame("debug metadata|" + source + "|" + level.key(), view(javac.debugMetadata()));
         }
     }
 
@@ -353,15 +351,15 @@ class JavacContractAndDebugTest {
     @Test
     void aSourceOfLoneCarriageReturnsIsRefusedAsByTheReference() {
         String crlf = MINTING.replace("\n", "\r\n");
-        FrozenReference.assertSame("line endings|crlf", view(debug(crlf, OptimizationLevel.DEFAULT).debugMetadata()));
+        FrozenReference.assertSame("line endings|crlf", view(debug(crlf, TestOptimization.SAFE).debugMetadata()));
         String cr = MINTING.replace("\n", "\r");
-        var javac = assertThrows(RuntimeException.class, () -> debug(cr, OptimizationLevel.DEFAULT));
+        var javac = assertThrows(RuntimeException.class, () -> debug(cr, TestOptimization.SAFE));
         FrozenReference.assertSame("a lone CR", javac.getClass() + "|" + javac.getMessage());
         // A lone CR inside the source, which the reference compiles (review F6): the same metadata, offsets as it counts them.
         String inside = MINTING.replaceFirst("\n", "\n// c\r");
-        FrozenReference.assertSame("line endings|inside", view(debug(inside, OptimizationLevel.DEFAULT).debugMetadata()));
+        FrozenReference.assertSame("line endings|inside", view(debug(inside, TestOptimization.SAFE).debugMetadata()));
         String trailing = MINTING + "// end\r";
-        FrozenReference.assertSame("line endings|trailing", view(debug(trailing, OptimizationLevel.DEFAULT).debugMetadata()));
+        FrozenReference.assertSame("line endings|trailing", view(debug(trailing, TestOptimization.SAFE).debugMetadata()));
     }
 
     private static final String LIBRARY = """
@@ -396,12 +394,12 @@ class JavacContractAndDebugTest {
 
     /** A library the program reads is scanned under its own id, its scopes and bindings the reference's. */
     @ParameterizedTest
-    @EnumSource(value = OptimizationLevel.class, names = "COMPACT", mode = EnumSource.Mode.EXCLUDE)
-    void aLibraryTheProgramReadsIsTheReferences(OptimizationLevel level) {
+    @EnumSource(value = TestOptimization.class, names = {"COMPACT", "COMPACT_O9"}, mode = EnumSource.Mode.EXCLUDE)
+    void aLibraryTheProgramReadsIsTheReferences(TestOptimization level) {
         var javac = new JulcCompiler(StdlibRegistry.defaultRegistry(), options(level, true))
                 .compileForDebug(USES_LIBRARY, List.of(LIBRARY));
-        FrozenReference.assertSameBytes("a library's debug program|" + HistoricalLevels.key(level), javac.compileResult().program());
-        FrozenReference.assertSame("a library's debug metadata|" + HistoricalLevels.key(level), view(javac.debugMetadata()));
+        FrozenReference.assertSameBytes("a library's debug program|" + level.key(), javac.compileResult().program());
+        FrozenReference.assertSame("a library's debug metadata|" + level.key(), view(javac.debugMetadata()));
         assertTrue(javac.debugMetadata().bindings().stream().anyMatch(binding -> binding.id().startsWith("binding:library-0:")));
     }
 
@@ -415,7 +413,7 @@ class JavacContractAndDebugTest {
                 class Empty {
                 }
                 """;
-        var javac = assertThrows(CompilerException.class, () -> debug(source, OptimizationLevel.DEFAULT));
+        var javac = assertThrows(CompilerException.class, () -> debug(source, TestOptimization.SAFE));
         FrozenReference.assertSame("a debug rejection", javac.getMessage());
         assertTrue(javac.getMessage().contains("no method scopes"), javac::getMessage);
     }
@@ -432,7 +430,7 @@ class JavacContractAndDebugTest {
                     static BigInteger inc(BigInteger v) { return v.add(BigInteger.ONE); }
                 }
                 """;
-        var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), options(OptimizationLevel.DEFAULT, true));
+        var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), options(TestOptimization.SAFE, true));
         var sources = compiler.compileForDebug(MINTING, List.of(library)).debugMetadata().sources();
         assertEquals(List.of("Mint.java", "Lib.java"), sources.stream().map(source -> Path.of(source.uri()).getFileName().toString()).toList());
     }

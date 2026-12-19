@@ -207,9 +207,9 @@ class LoopBreakContinuationTest {
         for (var shape : SHAPES) {
             String source = source(shape);
             var classes = javac(source);
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 var program = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                        new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m").program();
+                        level.options()).compileMethod(source, "m").program();
                 for (int k = 0; k < INPUTS.length; k++) {
                     var xs = Arrays.stream(LISTS[k]).mapToObj(BigInteger::valueOf).toList();
                     // A fresh class for each input, so that a static field starts at its initial value.
@@ -276,15 +276,15 @@ class LoopBreakContinuationTest {
                 return s;""";
         var expected = Map.of(
                 "disjoint/NONE", "a0c1f552fbd130cb", "disjoint/BASELINE", "97c75d5ddaf913e2",
-                "disjoint/SAFE", "314f4b579a9a6350", "disjoint/COSTED", "314f4b579a9a6350",
+                "disjoint/SAFE", "314f4b579a9a6350", "disjoint/SAFE_O9", "314f4b579a9a6350",
                 "after/NONE", "f5a4ad03d0f3d243", "after/BASELINE", "a51808d15ca04423",
-                "after/SAFE", "d1cb3ef2459d6926", "after/COSTED", "d1cb3ef2459d6926");
+                "after/SAFE", "d1cb3ef2459d6926", "after/SAFE_O9", "d1cb3ef2459d6926");
         for (var fixture : Map.of("disjoint", disjoint, "after", after).entrySet()) {
             String source = source(new String[]{"", fixture.getValue()}).replace(
                     "import org.julclang.core.types.JulcList;", "import org.julclang.core.types.JulcList;\nimport org.julclang.core.types.JulcArray;");
-            for (var level : HistoricalLevels.LEVELS) {
+            for (var level : TestOptimization.HISTORICAL) {
                 var bytes = UplcFlatEncoder.encodeProgram(new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                        new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m").program());
+                        level.options()).compileMethod(source, "m").program());
                 var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 16);
                 assertEquals(expected.get(fixture.getKey() + "/" + level), sha, fixture.getKey() + " at " + level);
             }

@@ -5,6 +5,7 @@ import io.modelcontextprotocol.json.McpJsonMapperSupplier;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.julclang.compiler.CompilerTarget;
 
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompileToolTest {
 
     private static McpJsonMapper jsonMapper;
+
+    @Test
+    void rejectsNonBooleanPromotion() {
+        var error = assertThrows(IllegalArgumentException.class, () -> CompileTool.optimizationOptions(
+                Map.of("listToArrayPromotion", "true"), CompilerTarget.PLUTUS_V3_PV11));
+        assertTrue(error.getMessage().contains("listToArrayPromotion"));
+    }
 
     @BeforeAll
     static void loadMapper() {
@@ -200,6 +208,7 @@ class CompileToolTest {
         assertEquals("plutus-v3-pv11-uplc-1.1.0", body.get("compilerTarget"));
         @SuppressWarnings("unchecked")
         var optimization = (Map<String, Object>) body.get("optimization");
+        assertEquals(false, optimization.get("listToArrayPromotion"));
         assertEquals("safe", optimization.get("selector"));
         assertEquals("pv11-safe", optimization.get("level"));
         assertFalse(((String) optimization.get("compilerVersion")).isBlank());
@@ -210,20 +219,21 @@ class CompileToolTest {
         for (var profileId : List.of("", "plutus-v3-pv11-costs-v1", "cardano-node-11.0.1-plutus-v3-pv11")) {
             var args = new HashMap<String, Object>();
             args.put("source", src);
-            args.put("optimization", "costed");
+            args.put("listToArrayPromotion", true);
             args.put("includeUplc", true);
             if (!profileId.isEmpty()) args.put("costProfile", profileId);
-            var costed = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile", args), jsonMapper);
+            var promoted = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile", args), jsonMapper);
             @SuppressWarnings("unchecked")
-            var costedBody = (Map<String, Object>) costed.structuredContent();
-            assertEquals(Boolean.TRUE, costedBody.get("ok"), costedBody.toString());
+            var promotedBody = (Map<String, Object>) promoted.structuredContent();
+            assertEquals(Boolean.TRUE, promotedBody.get("ok"), promotedBody.toString());
             @SuppressWarnings("unchecked")
-            var report = (Map<String, Object>) costedBody.get("optimization");
-            assertEquals("pv11-costed", report.get("level"));
+            var report = (Map<String, Object>) promotedBody.get("optimization");
+            assertEquals("pv11-safe", report.get("level"));
+            assertEquals(true, report.get("listToArrayPromotion"));
             assertFalse(report.containsKey("costProfile"));
             assertFalse(report.containsKey("costProfileHash"));
-            if (expectedUplc == null) expectedUplc = (String) costedBody.get("uplc");
-            assertEquals(expectedUplc, costedBody.get("uplc"));
+            if (expectedUplc == null) expectedUplc = (String) promotedBody.get("uplc");
+            assertEquals(expectedUplc, promotedBody.get("uplc"));
         }
 
         var compact = CompileTool.handle(new McpSchema.CallToolRequest("julc_compile",

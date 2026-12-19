@@ -10,22 +10,19 @@ import java.util.Objects;
  */
 public enum OptimizationLevel {
     /** Disable optimizer rewrites; final target validation still runs. */
-    NONE("none", false, false, false),
+    NONE("none", false, false),
 
     /** Preserve the optimizer and lowering behavior that predates ADR-032. */
-    BASELINE("baseline", true, false, false),
+    BASELINE("baseline", true, false),
 
     /** Baseline plus reviewed PV11 rules that do not depend on input-size costs. */
-    SAFE("pv11-safe", true, true, false),
-
-    /** SAFE plus opt-in structural rules supported by pinned benchmark evidence. */
-    COSTED("pv11-costed", true, true, true),
+    SAFE("pv11-safe", true, true),
 
     /**
      * SAFE plus the script-size rules of ADR-079, opt-in. A new preview receives a new profile ID
      * when its rules change. A smaller script has a different hash and address.
      */
-    COMPACT("pv11-compact-preview1", true, true, false);
+    COMPACT("pv11-compact-preview1", true, true);
 
     /** Default rollout selected when a public compiler entry point omits the level. */
     public static final OptimizationLevel DEFAULT = SAFE;
@@ -39,17 +36,14 @@ public enum OptimizationLevel {
     private final String profileId;
     private final boolean baselineOptimizerEnabled;
     private final boolean pv11SafeRulesEnabled;
-    private final boolean pv11CostedRulesEnabled;
 
     OptimizationLevel(
             String profileId,
             boolean baselineOptimizerEnabled,
-            boolean pv11SafeRulesEnabled,
-            boolean pv11CostedRulesEnabled) {
+            boolean pv11SafeRulesEnabled) {
         this.profileId = profileId;
         this.baselineOptimizerEnabled = baselineOptimizerEnabled;
         this.pv11SafeRulesEnabled = pv11SafeRulesEnabled;
-        this.pv11CostedRulesEnabled = pv11CostedRulesEnabled;
     }
 
     /** Whether the script-size rules of ADR-079 are enabled. They run after everything SAFE does. */
@@ -106,13 +100,5 @@ public enum OptimizationLevel {
     @Deprecated(forRemoval = false)
     public boolean costProfileRequired() {
         return false;
-    }
-
-    /**
-     * Whether opt-in structural rules (ADR-043 O9) are enabled. Their benchmark
-     * evidence uses pinned costs, but compilation does not read a cost model.
-     */
-    public boolean pv11CostedRulesEnabled() {
-        return pv11CostedRulesEnabled;
     }
 }

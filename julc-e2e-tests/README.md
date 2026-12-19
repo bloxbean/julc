@@ -66,7 +66,7 @@ Ordinary backend-only integration tests are separate and need no CLI configurati
 ## Regression expectations
 
 `src/test/resources/native-constants-pv11.properties` pins script hash, FLAT bytes, CPU and
-memory for Value/Array literals and G1/G2 MSM at baseline, safe and costed levels. The same
+memory for Value/Array literals and G1/G2 MSM at baseline and safe, including safe with list promotion. The same
 fixtures and expectations are used offline and on-chain. There is no auto-update mode.
 Investigate drift first: compiler/configuration changes can alter bytes, while a network
 cost-model change can alter budgets without altering bytes. Do not refresh pins merely
