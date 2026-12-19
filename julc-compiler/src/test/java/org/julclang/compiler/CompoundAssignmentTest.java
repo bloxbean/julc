@@ -28,7 +28,7 @@ class CompoundAssignmentTest {
             class Compound {
             """;
     private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
 
     private static PlutusData ints(long... values) {
         var items = new PlutusData[values.length];

@@ -59,7 +59,6 @@ class DecompilerIntegrationTest {
 
     static final String IF_ELSE_VALIDATOR = """
             import java.math.BigInteger;
-            import org.julclang.core.PlutusData;
             import org.julclang.ledger.ScriptContext;
             import org.julclang.stdlib.annotation.Entrypoint;
             import org.julclang.stdlib.annotation.SpendingValidator;
@@ -67,9 +66,8 @@ class DecompilerIntegrationTest {
             @SpendingValidator
             class IfElseValidator {
                 @Entrypoint
-                static boolean validate(PlutusData redeemer, ScriptContext ctx) {
-                    BigInteger x = BigInteger.valueOf(42);
-                    if (x.compareTo(BigInteger.TEN) > 0) {
+                static boolean validate(BigInteger redeemer, ScriptContext ctx) {
+                    if (redeemer.compareTo(BigInteger.TEN) > 0) {
                         return true;
                     } else {
                         return false;
@@ -214,6 +212,7 @@ class DecompilerIntegrationTest {
         var result = JulcDecompiler.decompile(program, DecompileOptions.defaults());
 
         assertNotNull(result.javaSource());
+        assertTrue(result.javaSource().contains("10L"), "the input comparison must survive decompilation");
         assertTrue(result.javaSource().contains("if (")
                         || result.javaSource().contains(" ? "),
                 "decompiled conditional should use a Java if or conditional expression");
@@ -247,8 +246,7 @@ class DecompilerIntegrationTest {
         var stats = ScriptAnalyzer.analyze(program);
 
         // Addition validator computes a + b == 30
-        // The compiler may constant-fold the arithmetic on literals,
-        // but always generates at least IfThenElse for the return wrapper
+        // Even if COMPACT folds the whole condition, context extraction remains.
         assertFalse(stats.builtinsUsed().isEmpty(),
                 "Addition validator should use at least 1 builtin, found: " + stats.builtinsUsed());
         assertTrue(stats.totalNodes() > 3, "Addition validator should have multiple AST nodes");
@@ -259,7 +257,7 @@ class DecompilerIntegrationTest {
         var program = compileValidator(IF_ELSE_VALIDATOR);
         var stats = ScriptAnalyzer.analyze(program);
 
-        // If-else validator computes x > 10 with a conditional
+        // The runtime redeemer keeps the comparison from being constant-folded.
         // V3 scripts may use Case/Constr SOP instead of IfThenElse
         assertTrue(stats.totalNodes() > 5, "IfElse validator should have multiple AST nodes");
         assertTrue(stats.builtinsUsed().size() >= 1,

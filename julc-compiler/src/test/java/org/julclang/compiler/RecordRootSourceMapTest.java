@@ -36,7 +36,7 @@ class RecordRootSourceMapTest {
     @Test
     void theSourceMapIsWhatItWasBeforeTheFork() {
         var maps = new LinkedHashMap<OptimizationLevel, String>();
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COMPACT, OptimizationLevel.BASELINE)) {
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COMPACT, OptimizationLevel.BASELINE)) {
             var result = new JulcCompiler(StdlibRegistry.defaultRegistry(),
                     new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(true)).compile(VALIDATOR);
             assertTrue(!result.hasErrors(), result.diagnostics()::toString);
@@ -49,7 +49,7 @@ class RecordRootSourceMapTest {
     }
 
     private static final Map<OptimizationLevel, String> EXPECTED = Map.of(
-            OptimizationLevel.PV11_SAFE, "{66=at .(RecordRoot.java:7) validator returned false, 71=at .(RecordRoot.java:7) validator returned false, 225=at .(RecordRoot.java:7) validator returned false, 238=at .(RecordRoot.java:10) return redeemer.equals(zero);, 240=at .(RecordRoot.java:9) BigInteger.ZERO}",
-            OptimizationLevel.PV11_COMPACT, "{66=at .(RecordRoot.java:7) validator returned false, 71=at .(RecordRoot.java:7) validator returned false, 225=at .(RecordRoot.java:7) validator returned false, 238=at .(RecordRoot.java:10) return redeemer.equals(zero);, 240=at .(RecordRoot.java:9) BigInteger.ZERO}",
+            OptimizationLevel.SAFE, "{66=at .(RecordRoot.java:7) validator returned false, 71=at .(RecordRoot.java:7) validator returned false, 225=at .(RecordRoot.java:7) validator returned false, 238=at .(RecordRoot.java:10) return redeemer.equals(zero);, 240=at .(RecordRoot.java:9) BigInteger.ZERO}",
+            OptimizationLevel.COMPACT, "{66=at .(RecordRoot.java:7) validator returned false, 71=at .(RecordRoot.java:7) validator returned false, 225=at .(RecordRoot.java:7) validator returned false, 238=at .(RecordRoot.java:10) return redeemer.equals(zero);, 240=at .(RecordRoot.java:9) BigInteger.ZERO}",
             OptimizationLevel.BASELINE, "{91=at .(RecordRoot.java:7) validator returned false, 337=at .(RecordRoot.java:10) return redeemer.equals(zero);, 338=at .(RecordRoot.java:9) BigInteger.ZERO, 346=at .(RecordRoot.java:7) validator returned false, 375=at .(RecordRoot.java:7) validator returned false}");
 }

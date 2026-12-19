@@ -5,7 +5,6 @@ import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTarget;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.OptimizationConfiguration;
-import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.core.Constant;
 import org.julclang.core.PlutusData;
@@ -65,8 +64,10 @@ public final class Adr078Fixtures {
         }
 
         public CompilerOptions options(Consumer<CompilerOptions> more) {
+            boolean promotion = profile.equals("pv11-costed"); // Original pre21 evidence key.
             var options = OptimizationConfiguration.apply(new CompilerOptions().setTarget(CompilerTarget.PLUTUS_V3_PV11)
-                    .setSourceMapEnabled(sourceMaps), profile, null);
+                    .setSourceMapEnabled(sourceMaps).setListToArrayPromotion(promotion),
+                    promotion ? "safe" : profile, null);
             if (more != null) more.accept(options);
             return options;
         }

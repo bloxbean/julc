@@ -150,13 +150,50 @@ julc {
 }
 ```
 
-The reviewed `pv11-safe` optimization profile is the default and may change
-newly compiled script bytes. Select `baseline` explicitly when reproducing the
-pre-optimization lowering. See the
-[release notes](docs/src/content/docs/reference/release-notes.md) for the
-enabled rules, configuration options, measured costs, and hash migration.
+### Choosing an optimization level
 
-Compilation requires no cost model, including at the opt-in `pv11-costed` level.
+The [default is `compact`](adr/085-compact-default.md) across the compiler,
+Gradle, CLI and annotation processor. It starts with the `safe` result and
+selects a smaller eligible script when available. Ties, ineligible candidates
+and source-map builds keep the safe output.
+
+| Interface | Default | Select the previous default |
+| --- | --- | --- |
+| Java | `new CompilerOptions()` | `new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)` |
+| Gradle | `./gradlew compileJulc` | `julc { optimization = 'safe' }` |
+| CLI | `julc build .` | `julc build . --optimization safe` |
+| javac | Omit `-Ajulc.optimization` | `-Ajulc.optimization=safe` |
+
+For repeated list indexing, either level accepts **list-to-array promotion**
+(O9). It defaults to off. To try it with compact scripts, run
+`julc build . --list-to-array-promotion` or use
+
+```groovy
+julc {
+    listToArrayPromotion = true
+}
+```
+
+The equivalent Java configuration is
+
+```java
+var options = new CompilerOptions().setListToArrayPromotion(true);
+```
+
+Conversion reads the entire list, even on some paths that skip all indexed
+reads. Measure budgets for short and empty loops as well as long ones. See the [option reference](docs/src/content/docs/reference/cost-model-profiles.md)
+for the failure behavior and migration from `costed`.
+
+The [compact preview](adr/079-whole-program-script-size.md) includes shared
+boundary checks. [COMPACT preview 2](adr/086-compact-direct-recursion.md)
+also tries guarded direct recursion for eligible loops and recursive calls.
+It keeps the existing code on a size tie. **Rebuilding with the new default can
+change script hashes, addresses and execution budgets.** Retain the script, promotion setting and resolved profile
+ID when [reproducing a build](docs/src/content/docs/reference/hash-stability.md).
+The [release notes](docs/src/content/docs/reference/release-notes.md) cover
+migration and advanced settings.
+
+Compilation requires no cost model.
 Benchmarks pin `plutus-v3-pv11-costs-v1`; transaction evaluation uses parameters
 supplied by the caller or integration. See the
 [cost model profile catalog](docs/src/content/docs/reference/cost-model-profiles.md)

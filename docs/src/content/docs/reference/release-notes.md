@@ -5,6 +5,55 @@ description: "JuLC release notes and migration guidance"
 
 Each section below is a release, newest first.
 
+## Unreleased
+
+### Compact scripts by default
+
+Gradle, `julc build`, Java, annotation processing and MCP now select
+`compact` (`pv11-compact-preview2`) when the optimization level is omitted.
+This also affects explicit `compact` builds. SAFE and source-map builds
+keep their behavior. List-to-array promotion remains off by default.
+
+COMPACT now tries guarded direct recursion and selects it only when the
+complete eligible FLAT script is smaller. The exact `pv11-compact-preview1`
+pin is retired and fails compilation. For a Java comparison with the previous
+COMPACT trial use `new CompilerOptions().disableOptimizationRule("pv11.direct-recursion.v1")`.
+The former explicit experiment request is redundant and the override wins.
+The decompiler now recognizes a leading argument behind a guarded recursive
+helper in both the old and new encodings.
+
+**Recompiling can change validator hashes, addresses and execution budgets.**
+Check the deployment artifacts and re-evaluate transactions. To keep the
+previous selection, use `julc { optimization = 'safe' }`,
+`julc build . --optimization safe`, `-Ajulc.optimization=safe` or
+`new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)`.
+Retain the original compiler and script bytes for exact reproduction.
+
+### Optimization level names
+
+Recompile Java clients after renaming the preview enum constants. Use
+`OptimizationLevel.COMPACT` (default) or `OptimizationLevel.SAFE`. `CompactReport.Emitted.PV11_SAFE` becomes `CompactReport.Emitted.SAFE`.
+MCP reports the short name in `optimization.selector` and the exact ID in
+`optimization.level`. The compact fallback label is now `safe`.
+
+| Previous Java constant | Java constant | Build setting | Resolved ID on PV11 |
+| --- | --- | --- | --- |
+| `PV11_SAFE` | `SAFE` | `safe` | `pv11-safe` |
+| `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview2` |
+
+### List-to-array promotion is a separate option
+
+The compiler no longer accepts the preview level `COSTED` or its build
+settings `costed` and `pv11-costed`. Use `SAFE` plus `.setListToArrayPromotion(true)` to reproduce the old
+behavior. The same option now works with `COMPACT`. For Gradle use
+`listToArrayPromotion = true`, for the CLI use `--list-to-array-promotion`,
+and for javac use `-Ajulc.listToArrayPromotion=true`. Both levels default
+to promotion off. The advanced levels `baseline` and `none` reject promotion.
+
+This flag changes the cost of repeated list reads and can change script hashes.
+Invalid promoted indexes still fail, with different off-chain error text.
+See [list-to-array promotion](./cost-model-profiles.md) for details.
+
 ## 0.1.0-pre21
 
 ### Reference script hashes in the evaluator's context are the ledger's (#243)

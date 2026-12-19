@@ -121,8 +121,8 @@ class PairedValidatorTest {
     private Pairing pair(String name, int ceiling, PlutusData... args) throws IOException {
         var params = List.of(args);
         String source = resource(ROOT + name + ".java.txt");
-        var safe = compile(source, OptimizationLevel.PV11_SAFE, params);
-        var compact = UplcFlatEncoder.encodeProgram(compile(source, OptimizationLevel.PV11_COMPACT, params));
+        var safe = compile(source, OptimizationLevel.SAFE, params);
+        var compact = UplcFlatEncoder.encodeProgram(compile(source, OptimizationLevel.COMPACT, params));
         System.out.printf("%s applied FLAT JuLC %d%n", name, compact.length);
         assertTrue(compact.length <= ceiling, name + " applied bytes " + compact.length);
         assertTrue(compact.length <= UplcFlatEncoder.encodeProgram(safe).length, name);

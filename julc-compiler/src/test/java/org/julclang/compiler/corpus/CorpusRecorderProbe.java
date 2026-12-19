@@ -2,11 +2,10 @@ package org.julclang.compiler.corpus;
 
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
 import org.julclang.compiler.JavaLibraryProvider;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.backend.LibraryRequest;
 import org.julclang.compiler.backend.LibraryType;
 import org.julclang.compiler.pir.PirFormatter;
@@ -95,11 +94,11 @@ public final class CorpusRecorderProbe {
         Files.writeString(siblings.resolve("Twice.java"), LIBRARY);
         Path libraryFile = dir.resolve("Twice.java");
         Files.writeString(libraryFile, LIBRARY);
-        for (var level : OptimizationLevel.values()) {
-            var options = new CompilerOptions().setOptimizationLevel(level);
+        for (var level : TestOptimization.values()) {
+            var options = level.options();
             var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), options);
             var debug = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                    new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(true));
+                    level.options().setSourceMapEnabled(true));
             line(out, level + " compile", () -> compiler.compile(VALIDATOR));
             line(out, level + " compile+libs", () -> compiler.compile(VALIDATOR, List.of()));
             line(out, level + " compileWithDetails", () -> compiler.compileWithDetails(VALIDATOR));

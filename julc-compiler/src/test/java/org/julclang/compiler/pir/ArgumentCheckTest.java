@@ -95,7 +95,7 @@ class ArgumentCheckTest {
             "l.take(0).size()", "l.drop(0).size()"})
     void aConstantArgumentReadsAsOne(String expression) {
         assertFalse(fails(term(expression, OptimizationLevel.BASELINE)), expression);
-        assertFalse(fails(term(expression, OptimizationLevel.PV11_SAFE)), expression);
+        assertFalse(fails(term(expression, OptimizationLevel.SAFE)), expression);
     }
 
     @ParameterizedTest
@@ -103,7 +103,7 @@ class ArgumentCheckTest {
             "l.take(n).size()", "l.drop(n).size()", "l.take(-1).size()", "l.drop(-1).size()", "l.take(n + 1).size()"})
     void anythingElseIsChecked(String expression) {
         assertTrue(fails(term(expression, OptimizationLevel.BASELINE)), expression);
-        assertTrue(fails(term(expression, OptimizationLevel.PV11_SAFE)), expression);
+        assertTrue(fails(term(expression, OptimizationLevel.SAFE)), expression);
     }
 
     @ParameterizedTest

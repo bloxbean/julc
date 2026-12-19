@@ -2,9 +2,7 @@ package org.julclang.difftest;
 
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.core.flat.UplcFlatEncoder;
 import org.julclang.stdlib.StdlibRegistry;
@@ -30,10 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class Adr068SwitchCorpusOnJavacTest {
 
-    private static String answer(String source, OptimizationLevel level) throws NoSuchAlgorithmException {
+    private static String answer(String source, DiffConfig level) throws NoSuchAlgorithmException {
         try {
             CompileResult result = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                    new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m");
+                    level.options()).compileMethod(source, "m");
             return "bytes " + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(UplcFlatEncoder.encodeProgram(result.program())));
         } catch (CompilerException e) {
@@ -63,7 +61,7 @@ class Adr068SwitchCorpusOnJavacTest {
             if (program.source().contains("for (")) continue;
             for (var level : Adr068Ledger.LEVELS) {
                 String actual = answer(program.source(), level);
-                String expected = frozen.get(program.name() + "\t" + level);
+                String expected = frozen.get(program.name() + "\t" + Adr068Ledger.column(level));
                 rows++;
                 if (!actual.equals(expected)) problems.add(program.name() + " at " + level + ": " + expected + "\n    now " + actual);
                 if (actual.startsWith("rejected")) {

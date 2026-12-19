@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ADR-079 V11 and the cost gate, on the fixtures of every optimizer rule and their inputs: the compact level's program does
- * what {@code PV11_SAFE}'s does on the Java VM, Truffle and Scalus, Java and Truffle agree on its exact budget, and a run
+ * what {@code SAFE}'s does on the Java VM, Truffle and Scalus, Java and Truffle agree on its exact budget, and a run
  * that succeeds costs no more. Each program is also read back from its FLAT encoding, as a node reads it.
  */
 @Tag("pair-case-backends")
@@ -33,8 +33,8 @@ class CompactBackendsTest {
         var problems = new ArrayList<String>();
         for (var entry : Adr060Corpus.entries()) {
             if (entry.inputs() == null || entry.inputs().isEmpty()) continue;
-            var safe = compile(entry, OptimizationLevel.PV11_SAFE).program();
-            var result = compile(entry, OptimizationLevel.PV11_COMPACT);
+            var safe = compile(entry, OptimizationLevel.SAFE).program();
+            var result = compile(entry, OptimizationLevel.COMPACT);
             var compact = UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(result.program()));
             if (result.compactReport().emitted() == CompactReport.Emitted.COMPACT) compacted++;
             for (int i = 0; i < entry.inputs().size(); i++) {

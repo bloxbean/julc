@@ -40,12 +40,14 @@ class LibraryDiscoveryCleanupTest {
         for (var name : LIBRARIES) {
             imports.append("import org.julclang.stdlib.lib.").append(name).append(";\n");
         }
+        // The pre-cleanup byte fixtures were captured at SAFE.
+        var historical = new JulcCompiler(StdlibRegistry.defaultRegistry(), TestOptimization.SAFE.options());
         byte[] methodBytes = null;
         byte[] validatorBytes = null;
         // ADR-068 D6: the stdlib library packages are no longer imported implicitly, so a source without the
         // import is rejected by javac (below) where it used to compile to the same bytes.
         for (var prefix : List.of(imports.toString(), "import org.julclang.stdlib.lib.*;\n")) {
-            var method = compiler().compileMethod(prefix + """
+            var method = historical.compileMethod(prefix + """
                     import java.math.BigInteger;
                     import org.julclang.stdlib.Builtins;
                     class Sample {
@@ -59,7 +61,7 @@ class LibraryDiscoveryCleanupTest {
                     List.of(PlutusData.integer(-7)), null, EvalOptions.DEFAULT);
             assertEquals(Term.const_(Constant.integer(1)),
                     assertInstanceOf(EvalResult.Success.class, actual).resultTerm());
-            var validator = compiler().compile(prefix + """
+            var validator = historical.compile(prefix + """
                     import org.julclang.core.PlutusData;
                     import org.julclang.ledger.ScriptContext;
                     import org.julclang.stdlib.Builtins;

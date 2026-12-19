@@ -51,9 +51,13 @@ public class BuildCommand implements Callable<Integer> {
     private String targetProfile;
 
     @Option(names = "--optimization",
-            defaultValue = OptimizationLevel.DEFAULT_PROFILE_ID,
-            description = "Exact optimizer rollout ID: none, baseline, pv11-safe, pv11-costed, or pv11-compact-preview1 (default: ${DEFAULT-VALUE})")
-    private String optimizationProfile;
+            defaultValue = OptimizationLevel.DEFAULT_SELECTOR,
+            description = "Optimization level: safe, compact, baseline or none (default: ${DEFAULT-VALUE})")
+    private String optimizationSelection;
+
+    @Option(names = "--list-to-array-promotion",
+            description = "Promote repeatedly indexed lists to arrays on safe or compact (off by default)")
+    private boolean listToArrayPromotion;
 
     @Option(names = "--cost-profile",
             description = "Optional compatibility profile ID (e.g. plutus-v3-pv11-costs-v1); unused by compilation")
@@ -77,8 +81,9 @@ public class BuildCommand implements Callable<Integer> {
             var config = TomlParser.parse(tomlFile);
             var compilerTarget = CompilerTargetRegistry.targetForProfileId(targetProfile);
             var options = OptimizationConfiguration.apply(
-                    new CompilerOptions().setTarget(compilerTarget).setVerbose(verbose),
-                    optimizationProfile,
+                    new CompilerOptions().setTarget(compilerTarget).setVerbose(verbose)
+                            .setListToArrayPromotion(listToArrayPromotion),
+                    optimizationSelection,
                     costProfile);
             System.out.println("Building " + AnsiColors.bold(config.name())
                     + " for " + compilerTarget.profileId()
@@ -234,7 +239,7 @@ public class BuildCommand implements Callable<Integer> {
     private void writeCompiledOutput(String name, CompileResult result, Path plutusDir)
             throws IOException {
         // Printable, unique names: the compiler's own binders start with '#', which the text's grammar does not allow, so
-        // without this the file would not parse back, at PV11_SAFE (ADR-076's shared values) as at the compact level.
+        // without this the file would not parse back, at SAFE (ADR-076's shared values) as at the compact level.
         String uplcText = UplcPrinter.print(UplcNames.uniquify(result.program()));
         Files.writeString(plutusDir.resolve(name + ".uplc"), uplcText);
         String hash = JulcScriptAdapter.scriptHash(result.program());
@@ -250,7 +255,9 @@ public class BuildCommand implements Callable<Integer> {
         String sizeStr = result.scriptSizeFormatted();
         System.out.println(AnsiColors.green("OK") + " "
                 + AnsiColors.dim("[" + result.target().profileId() + ", "
-                        + result.optimizationReport().level().profileId() + ", "
+                        + result.optimizationReport().level().profileId() + ", listToArrayPromotion: "
+                        + result.optimizationReport().listToArrayPromotion() + ", compiler: "
+                        + result.optimizationReport().compilerVersion() + ", "
                         + sizeStr + ", " + hash.substring(0, 8) + "...]"));
     }
 

@@ -3,9 +3,8 @@ package org.julclang.compiler.frontend.javac.lower;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.core.Constant;
 import org.julclang.core.PlutusData;
 import org.julclang.core.Program;
@@ -88,8 +87,8 @@ class JavacCastsTest {
         var source = method("static long m(long x) { return (int) x; }");
         var values = new long[]{0, 1, -1, Integer.MAX_VALUE, Integer.MIN_VALUE, (long) Integer.MAX_VALUE + 1,
                 (long) Integer.MIN_VALUE - 1, 1L << 32, (1L << 32) + 5, -(1L << 32) - 5, Long.MAX_VALUE, Long.MIN_VALUE};
-        for (var level : OptimizationLevel.values()) {
-            var program = new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)
+        for (var level : TestOptimization.values()) {
+            var program = new JulcCompiler(STDLIB, level.options()
                     ).compileMethod(source, "m", List.of()).program();
             for (long x : values) {
                 long java = (int) x;
@@ -101,13 +100,13 @@ class JavacCastsTest {
     }
 
     /** {@link #method} with the stdlib's byte strings: the two-argument entry finds the library on the class path. */
-    private static Program compiledWithLibrary(String members, OptimizationLevel level) {
+    private static Program compiledWithLibrary(String members, TestOptimization level) {
         var source = "import org.julclang.stdlib.lib.ByteStringLib;\n" + method(members);
-        return new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level))
+        return new JulcCompiler(STDLIB, level.options())
                 .compileMethod(source, "m").program();
     }
 
-    private static byte[] bytesOf(String members, OptimizationLevel level) {
+    private static byte[] bytesOf(String members, TestOptimization level) {
         return UplcFlatEncoder.encodeProgram(compiledWithLibrary(members, level));
     }
 
@@ -126,8 +125,8 @@ class JavacCastsTest {
                     + "if (index % 2 == 0) { return v / 16; } else { return v % 16; } } static long m(byte[] p, int i) { return nibble(p, i); }",
     })
     void aCastInRangeHasNoWrapAtAnyLevel(String members) {
-        for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSame("a cast in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
+        for (var level : TestOptimization.HISTORICAL) {
+            FrozenReference.assertSame("a cast in range|" + members + "|" + level.key(), HexFormat.of().formatHex(bytesOf(members, level)));
         }
     }
 
@@ -151,9 +150,9 @@ class JavacCastsTest {
             "static long r(long n) { if (n == 0) { return 5L; } else { return r(n - 1); } } static long m(long n) { return (int) r(n); }",
     })
     void aCastNotShownInRangeKeepsItsWrap(String members) {
-        for (var level : HistoricalLevels.LEVELS) {
+        for (var level : TestOptimization.HISTORICAL) {
             // At M6 these bytes differ from the reference's erasure, which Adr068NarrowingHarnessTest holds to the JVM.
-            FrozenReference.assertSame("a cast not in range|" + members + "|" + level, HexFormat.of().formatHex(bytesOf(members, level)));
+            FrozenReference.assertSame("a cast not in range|" + members + "|" + level.key(), HexFormat.of().formatHex(bytesOf(members, level)));
         }
     }
 
@@ -167,7 +166,7 @@ class JavacCastsTest {
                 + "return y.add(BigInteger.valueOf(2147483648L)).mod(BigInteger.valueOf(4294967296L)).subtract(BigInteger.valueOf(2147483648L)); }";
         var inRange = template.formatted("16");
         var outOfRange = template.formatted("8589934592");
-        for (var level : OptimizationLevel.values()) {
+        for (var level : TestOptimization.values()) {
             assertTrue(bytesOf(inRange, level).length < bytesOf(outOfRange, level).length, level.toString());
             for (long x : new long[]{-1, 0, 15, 16, 2147483647L, 2147483648L, 4294967296L, -2147483649L, 8589934591L}) {
                 var in = BigInteger.valueOf(x).mod(BigInteger.valueOf(16));
@@ -193,7 +192,7 @@ class JavacCastsTest {
     void aReadByteIsJavasValueWithItsWrapRemoved() {
         var program = "static long m(byte[] b, long i) { return (int) ByteStringLib.at(b, i); }";
         var data = new byte[]{0, 1, 127, (byte) 128, (byte) 255};
-        for (var level : OptimizationLevel.values()) {
+        for (var level : TestOptimization.values()) {
             var compiled = compiledWithLibrary(program, level);
             for (int i = 0; i < data.length; i++) {
                 long java = (int) (long) Byte.toUnsignedInt(data[i]);
@@ -218,7 +217,7 @@ class JavacCastsTest {
                 new Row("static long m(BigInteger x) { return (int) x.mod(BigInteger.valueOf(4294967296L)).longValue(); }", x -> (int) Math.floorMod(x, 4294967296L)));
         var values = new long[]{0, 1, -1, 15, 16, -16, -17, 255, 256, 2147483647L, 2147483648L, -2147483648L, -2147483649L, 4294967295L, 4294967296L, -4294967297L};
         for (var row : rows) {
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 var compiled = compiledWithLibrary(row.members(), level);
                 for (long x : values) {
                     var result = JulcVm.create().evaluateWithArgs(compiled, List.of(PlutusData.integer(x)));
@@ -293,8 +292,8 @@ class JavacCastsTest {
         var x = new PlutusData.MapData(List.of(new PlutusData.Pair(PlutusData.integer(1), PlutusData.integer(2))));
         var oneEmpty = new PlutusData.ListData(List.of(new PlutusData.MapData(List.of())));
         var none = new PlutusData.ListData(List.of());
-        for (var level : OptimizationLevel.values()) {
-            var program = new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level))
+        for (var level : TestOptimization.values()) {
+            var program = new JulcCompiler(STDLIB, level.options())
                     .compileMethod(source, "m", List.of()).program();
             assertEquals(new Term.Const(Constant.bool(true)), assertInstanceOf(EvalResult.Success.class,
                     CompilerTestVm.pv11().evaluateWithArgs(program, List.of(x, oneEmpty)), level::toString).resultTerm());
@@ -317,9 +316,9 @@ class JavacCastsTest {
                     static boolean m(Value v, byte[] policy) { return ValuesLib.containsPolicy(v, policy); }
                 }
                 """;
-        for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("a Value's own view|" + level,
-                    new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)).compileMethod(values, "m").program());
+        for (var level : TestOptimization.HISTORICAL) {
+            FrozenReference.assertSameBytes("a Value's own view|" + level.key(),
+                    new JulcCompiler(STDLIB, level.options()).compileMethod(values, "m").program());
         }
     }
 }

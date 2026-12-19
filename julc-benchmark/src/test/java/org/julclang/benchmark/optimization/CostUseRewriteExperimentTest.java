@@ -10,10 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CostUseRewriteExperimentTest {
 
     // O8 value sharing graduated from research to a compiler rule in ADR-042; see
-    // O8ValueSharingBenchmarkTest for the BASELINE vs PV11_SAFE comparison.
+    // O8ValueSharingBenchmarkTest for the BASELINE vs SAFE comparison.
 
     // O9 list-to-array promotion graduated from research to a costed compiler rule in ADR-043;
-    // see O9ListIndexPromotionBenchmarkTest for the PV11_SAFE vs PV11_COSTED comparison. The
+    // see O9ListIndexPromotionBenchmarkTest for the SAFE vs COSTED comparison. The
     // research finding (valid results match, out-of-range failure text differs) is now the
     // ADR-043 failure contract, pinned by the compiler's O9ListIndexPromotionTest.
 

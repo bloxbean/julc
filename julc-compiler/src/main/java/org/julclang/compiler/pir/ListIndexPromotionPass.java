@@ -53,11 +53,11 @@ import java.util.function.Function;
  * lambda's parameter is never trusted: the list operations apply callbacks to raw Data
  * elements whatever the parameter's type says.
  *
- * <p>Gate: exact PV11 target, a level with {@link org.julclang.compiler.OptimizationLevel#pv11CostedRulesEnabled()},
+ * <p>Gate: exact PV11 target, explicit list-to-array promotion,
  * {@link ProtocolCapability#ARRAY_CONSTANTS} and both array builtins available. The break-even
  * (ADR-043) depends on list length and index values known only at run time, so the rule is a
  * structural opt-in decision backed by pinned benchmarks, with no numeric cost-model
- * input to compilation: NONE, BASELINE and PV11_SAFE keep their bytes.
+ * input to compilation: builds without the option keep their bytes.
  */
 public final class ListIndexPromotionPass {
     public static final String RULE = "pv11.o9.list-to-array";
@@ -97,7 +97,7 @@ public final class ListIndexPromotionPass {
 
     private boolean enabled() {
         if (!context.target().equals(CompilerTarget.PLUTUS_V3_PV11)
-                || !context.optimizationLevel().pv11CostedRulesEnabled()
+                || !context.listToArrayPromotion()
                 || !context.supports(ProtocolCapability.ARRAY_CONSTANTS)
                 || !context.ruleEnabled(RULE)) {
             return false;

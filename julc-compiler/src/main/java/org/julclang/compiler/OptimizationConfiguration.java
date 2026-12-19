@@ -8,13 +8,14 @@ public final class OptimizationConfiguration {
     private OptimizationConfiguration() {
     }
 
-    /** Apply stable public identifiers to compiler options. */
+    /** Apply the level selection and optional cost profile to compiler options. */
     public static CompilerOptions apply(
             CompilerOptions options,
-            String optimizationProfileId,
+            String selection,
             String costProfileId) {
-        var level = OptimizationLevel.forProfileId(optimizationProfileId);
+        var level = OptimizationLevel.forSelection(selection);
         options.setOptimizationLevel(level);
+        options.validateListToArrayPromotion();
         if (costProfileId != null && !costProfileId.isBlank()) {
             try {
                 options.setOptimizationCostProfile(OptimizationCostProfiles.forId(costProfileId));

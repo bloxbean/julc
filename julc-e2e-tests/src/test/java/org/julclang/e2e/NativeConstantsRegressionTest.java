@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeConstantsRegressionTest {
     @ParameterizedTest
     @MethodSource("org.julclang.e2e.NativeConstantFixtures#cases")
-    void semanticAndArtifactRegression(NativeConstantFixtures.Kind kind, OptimizationLevel level) throws Exception {
-        var compiled = NativeConstantFixtures.compile(kind, level);
+    void semanticAndArtifactRegression(NativeConstantFixtures.Kind kind, OptimizationLevel level, boolean promotion) throws Exception {
+        var compiled = NativeConstantFixtures.compile(kind, level, promotion);
         var vm = JulcVm.create("Java");
         vm.setCostModelParams(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1.costModelParameters(),
                 compiled.target().ledgerTarget());
@@ -34,7 +34,7 @@ class NativeConstantsRegressionTest {
             var result = vm.evaluateWithArgs(compiled.program(), compiled.target().ledgerTarget(),
                     List.of(context), null, EvalOptions.DEFAULT);
             assertInstanceOf(EvalResult.Success.class, result, result.toString());
-            NativeConstantFixtures.assertGolden(kind, level, scenario, compiled,
+            NativeConstantFixtures.assertGolden(kind, level, promotion, scenario, compiled,
                     result.budgetConsumed().cpuSteps(), result.budgetConsumed().memoryUnits());
             System.out.printf("NATIVE_GOLDEN %s.%s.%s=%s,%d,%d,%d%n", kind, level, scenario.name(),
                     JulcScriptAdapter.scriptHash(compiled.program()), UplcFlatEncoder.encodeProgram(compiled.program()).length,

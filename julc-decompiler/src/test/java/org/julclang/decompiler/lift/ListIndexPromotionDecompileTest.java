@@ -38,27 +38,25 @@ class ListIndexPromotionDecompileTest {
                     }
                 }
                 """;
-        var levels = List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
-        var expectedArrays = List.of(0, 1);
-        var expectedIndexing = List.of(0, 2);
-        for (int k = 0; k < levels.size(); k++) {
-            var level = levels.get(k);
-            var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                    .setOptimizationLevel(level))
-                    .compileMethod(source, "two");
-            assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
-            var program = UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(compiled.program()));
-            assertEquals(expectedArrays.get(k), countBuiltin(program.term(), DefaultFun.ListToArray), level.toString());
-            assertEquals(expectedIndexing.get(k), countBuiltin(program.term(), DefaultFun.IndexArray), level.toString());
-            // The safe profile still carries the traversal: two TailList sites (one per get).
-            assertEquals(level == OptimizationLevel.PV11_SAFE ? 2 : 0, countBuiltin(program.term(), DefaultFun.TailList), level.toString());
-            var decompiled = JulcDecompiler.decompile(program, DecompileOptions.defaults());
-            assertNotNull(decompiled.hir(), level.toString());
-            assertNotNull(decompiled.javaSource(), level.toString());
-            boolean promoted = level == OptimizationLevel.PV11_COSTED;
-            assertEquals(promoted, decompiled.javaSource().contains("Builtins.listToArray("), decompiled.javaSource());
-            assertEquals(promoted, decompiled.javaSource().contains("Builtins.indexArray("), decompiled.javaSource());
-            if (promoted) assertTrue(decompiled.javaSource().indexOf("Builtins.indexArray(") < decompiled.javaSource().lastIndexOf("Builtins.indexArray("), decompiled.javaSource());
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COMPACT)) {
+            for (boolean promoted : List.of(false, true)) {
+                var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
+                        .setOptimizationLevel(level).setListToArrayPromotion(promoted))
+                        .compileMethod(source, "two");
+                assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
+                var program = UplcFlatDecoder.decodeProgram(UplcFlatEncoder.encodeProgram(compiled.program()));
+                assertEquals(promoted ? 1 : 0, countBuiltin(program.term(), DefaultFun.ListToArray), level.toString());
+                assertEquals(promoted ? 2 : 0, countBuiltin(program.term(), DefaultFun.IndexArray), level.toString());
+                // Without promotion COMPACT shares the traversal between both reads.
+                int traversals = level == OptimizationLevel.SAFE ? 2 : 1;
+                assertEquals(promoted ? 0 : traversals, countBuiltin(program.term(), DefaultFun.TailList), level.toString());
+                var decompiled = JulcDecompiler.decompile(program, DecompileOptions.defaults());
+                assertNotNull(decompiled.hir(), level.toString());
+                assertNotNull(decompiled.javaSource(), level.toString());
+                assertEquals(promoted, decompiled.javaSource().contains("Builtins.listToArray("), decompiled.javaSource());
+                assertEquals(promoted, decompiled.javaSource().contains("Builtins.indexArray("), decompiled.javaSource());
+                if (promoted) assertTrue(decompiled.javaSource().indexOf("Builtins.indexArray(") < decompiled.javaSource().lastIndexOf("Builtins.indexArray("), decompiled.javaSource());
+            }
         }
     }
 

@@ -82,7 +82,7 @@ class CorpusRecorderTest {
                 "custom:org.julclang.stdlib.StdlibRegistry:<fp>")), lookups);
         for (String caseFile : caseFiles) {
             String dir = caseFile.substring(0, caseFile.length() - "case.txt".length());
-            for (String level : List.of("NONE", "BASELINE", "PV11_SAFE", "PV11_COSTED")) {
+            for (String level : List.of("NONE", "BASELINE", "SAFE", "SAFE+O9", "COMPACT", "COMPACT+O9")) {
                 assertTrue(tree.containsKey(dir + "level-" + level), dir + level);
             }
             assertTrue(tree.entrySet().stream().anyMatch(e -> e.getKey().startsWith(dir + "origin-")

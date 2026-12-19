@@ -64,7 +64,7 @@ class JulcPluginTest {
 
         BuildResult result = createRunner("compileJulc").build();
         assertEquals(TaskOutcome.SUCCESS, result.task(":compileJulc").getOutcome());
-        assertTrue(result.getOutput().contains("optimization: pv11-safe"));
+        assertTrue(result.getOutput().contains("optimization: pv11-compact-preview2"));
 
         // Verify output JSON exists
         Path outputJson = testProjectDir.resolve("build/plutus/AlwaysTrue.json");
@@ -120,7 +120,20 @@ class JulcPluginTest {
 
     @Test
     void optimizerPropertiesAreExactAndReported() throws IOException {
-        writeAlwaysTrueValidator();
+        Files.writeString(plutusSrcDir.resolve("Indexed.java"), """
+                import java.math.BigInteger;
+                import org.julclang.core.PlutusData;
+                import org.julclang.core.types.JulcList;
+                import org.julclang.ledger.ScriptContext;
+                import org.julclang.stdlib.annotation.*;
+
+                @SpendingValidator class Indexed {
+                    @Param static JulcList<BigInteger> allowed;
+                    @Entrypoint static boolean validate(PlutusData datum, BigInteger index, ScriptContext ctx) {
+                        return allowed.get(index.longValue()).add(allowed.get(0)).equals(BigInteger.TEN);
+                    }
+                }
+                """);
         for (var profileOption : List.of("", "costProfile = 'plutus-v3-pv11-costs-v1'",
                 "costProfile = 'cardano-node-11.0.1-plutus-v3-pv11'")) {
             Files.writeString(buildFile, """
@@ -128,30 +141,45 @@ class JulcPluginTest {
                     id 'org.julclang.julc'
                 }
                 julc {
-                    optimization = 'pv11-costed'
+                    optimization = 'safe'
+                    listToArrayPromotion = true
                     %s
                 }
                 """.formatted(profileOption));
             var result = createRunner("compileJulc").build();
-            assertTrue(result.getOutput().contains("optimization: pv11-costed"));
+            assertTrue(result.getOutput().contains("optimization: pv11-safe, listToArrayPromotion: true"));
         }
 
-        Files.writeString(buildFile, """
-                plugins { id 'org.julclang.julc' }
-                julc { optimization = 'pv11-compact-preview1' }
-                """);
-        assertTrue(createRunner("compileJulc").build().getOutput().contains("optimization: pv11-compact-preview1"));
+        var artifact = testProjectDir.resolve("build/plutus/Indexed.json");
+        String plugins = "plugins { id 'org.julclang.julc' }\n";
+        Files.writeString(buildFile, plugins + "julc { optimization = 'safe' }");
+        createRunner("compileJulc").build();
+        var safe = Files.readString(artifact);
+        Files.writeString(buildFile, plugins);
+        createRunner("compileJulc").build();
+        var defaults = Files.readString(artifact);
+        assertNotEquals(safe, defaults);
+
+        Files.writeString(buildFile, plugins + "julc { optimization = 'compact' }\n");
+        assertTrue(createRunner("clean", "compileJulc").build().getOutput()
+                .contains("optimization: pv11-compact-preview2, listToArrayPromotion: false"));
+        var compact = Files.readString(artifact);
+        assertEquals(defaults, compact);
+        Files.writeString(buildFile, "julc { listToArrayPromotion = true }\n", java.nio.file.StandardOpenOption.APPEND);
+        assertTrue(createRunner("compileJulc").build().getOutput()
+                .contains("optimization: pv11-compact-preview2, listToArrayPromotion: true"));
+        assertNotEquals(compact, Files.readString(artifact));
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'pv11-costed'; costProfile = 'latest' }
+                julc { listToArrayPromotion = true; costProfile = 'latest' }
                 """);
         assertTrue(createRunner("compileJulc").buildAndFail().getOutput()
                 .contains("Optimization cost profile latest is not supported"));
 
         Files.writeString(buildFile, """
                 plugins { id 'org.julclang.julc' }
-                julc { optimization = 'PV11_COSTED' }
+                julc { optimization = 'costed' }
                 """);
         var failure = createRunner("compileJulc").buildAndFail();
         assertTrue(failure.getOutput().contains("JULC0039")

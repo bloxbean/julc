@@ -396,7 +396,7 @@ class SharedRootBindingsTest {
             """;
 
     private static Program compile(Function<JulcCompiler, CompileResult> compile, boolean sharing) {
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE);
+        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE);
         if (!sharing) {
             options.disableOptimizationRule(SharedBindings.RULE);
             options.disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE);
@@ -404,7 +404,7 @@ class SharedRootBindingsTest {
         return compile.apply(new JulcCompiler(StdlibRegistry.defaultRegistry(), options)).program();
     }
 
-    /** The issue #325 counter, a multi-validator that shares handler bindings and closed values at PV11_SAFE. */
+    /** The issue #325 counter, a multi-validator that shares handler bindings and closed values at SAFE. */
     private static String plainCounter() throws IOException {
         return Files.readString(Path.of("..", "julc-compiler", "src", "test", "resources", "size", "PlainCounter.java.txt"));
     }
@@ -424,8 +424,12 @@ class SharedRootBindingsTest {
             sharesZ |= SharedRootBindings.isZ(value);
         }
         assertTrue(sharesZ, "the fixture shares the Z combinator");
-        assertArrayEquals(UplcFlatEncoder.encodeProgram(unshared), UplcFlatEncoder.encodeProgram(SharedRootBindings.inline(decoded)));
-        assertEquals(ScriptAnalyzer.estimatedArity(unshared), JulcDecompiler.disassemble(hex(shared)).stats().estimatedArity());
+        // Both forms bind the recursive helper. Normalize it on both sides of the byte comparison.
+        var plain = SharedRootBindings.inline(unshared);
+        assertArrayEquals(UplcFlatEncoder.encodeProgram(plain), UplcFlatEncoder.encodeProgram(SharedRootBindings.inline(decoded)));
+        // One leading lambda, then a strict list decode before the second argument.
+        assertEquals(1, ScriptAnalyzer.estimatedArity(plain));
+        assertEquals(1, JulcDecompiler.disassemble(hex(shared)).stats().estimatedArity());
     }
 
     @Test

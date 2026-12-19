@@ -1,8 +1,8 @@
 package org.julclang.compiler.frontend.javac.lower;
 
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.error.DiagnosticCodes;
 import org.julclang.core.PlutusData;
 import org.julclang.core.flat.UplcFlatEncoder;
@@ -56,7 +56,8 @@ class ByteEqualsRemedyTest {
     @ParameterizedTest
     @ValueSource(strings = {"m", "inLoop"})
     void theBuiltinKeepsTheJavaParserFrontendsScript(String method) {
-        var javac = new JulcCompiler(StdlibRegistry.defaultRegistry()).compileMethod(BUILTIN, method);
+        var javac = new JulcCompiler(StdlibRegistry.defaultRegistry(), TestOptimization.SAFE.options())
+                .compileMethod(BUILTIN, method);
         assertFalse(javac.hasErrors(), javac.diagnostics()::toString);
         FrozenReference.assertSameBytes("a.equals(b) on bytes on the JavaParser frontend|" + method, javac.program());
     }

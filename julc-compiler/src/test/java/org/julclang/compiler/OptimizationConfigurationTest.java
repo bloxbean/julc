@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,17 +40,92 @@ class OptimizationConfigurationTest {
             """;
 
     @Test
-    void defaultAndExplicitPv11SafeRemainByteIdentical() {
+    void defaultAndExplicitCompactRemainByteIdentical() {
         var defaultResult = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "validate");
-        var explicitResult = compile(OptimizationLevel.PV11_SAFE, null);
+        var explicitResult = compile(OptimizationLevel.COMPACT, null);
 
         assertArrayEquals(UplcFlatEncoder.encodeProgram(defaultResult.program()),
                 UplcFlatEncoder.encodeProgram(explicitResult.program()));
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(explicitResult.compactReport(), defaultResult.compactReport());
+        assertFalse(defaultResult.optimizationReport().listToArrayPromotion());
+        assertEquals(OptimizationLevel.COMPACT,
                 defaultResult.optimizationReport().level());
         assertEquals(defaultResult.optimizationReport(),
                 explicitResult.optimizationReport());
+    }
+
+    @Test
+    void selectorsAndPinsPreserveBytesAndProvenanceWithoutEnablingExperiments() {
+        assertEquals("compact", OptimizationLevel.DEFAULT_SELECTOR);
+        assertEquals(OptimizationLevel.DEFAULT, OptimizationLevel.forSelection(OptimizationLevel.DEFAULT_SELECTOR));
+        var pins = Map.of("none", "none", "baseline", "baseline", "safe", "pv11-safe",
+                "compact", "pv11-compact-preview2");
+        assertEquals(OptimizationLevel.values().length, pins.size());
+        pins.forEach((selector, id) -> {
+            var level = OptimizationLevel.forProfileId(id);
+            assertEquals(selector, level.selector());
+            var reference = compile(level, null);
+            for (String input : List.of(selector, id)) {
+                var options = OptimizationConfiguration.apply(new CompilerOptions(), input, null);
+                assertTrue(options.getCompactExperiments().isEmpty(), input);
+                var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileMethod(SOURCE, "validate");
+                assertEquals(reference.target(), result.target(), input);
+                assertEquals(id, result.optimizationReport().level().profileId(), input);
+                assertEquals(reference.optimizationReport(), result.optimizationReport(), input);
+                assertEquals(reference.compactReport(), result.compactReport(), input);
+                assertArrayEquals(UplcFlatEncoder.encodeProgram(reference.program()),
+                        UplcFlatEncoder.encodeProgram(result.program()), input);
+            }
+        });
+    }
+
+    @Test
+    void unknownSelectorsAndUnreleasedPinsFailClosed() {
+        for (String input : List.of("", " ", "SAFE", "PV11_COMPACT", "Compact", " compact", "safe ",
+                "latest", "costed", "pv11-costed", "pv11-compact", "pv11-compact-preview1", "pv11-compact-preview3", "pv12-safe")) {
+            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.NONE);
+            var error = assertThrows(CompilerException.class,
+                    () -> OptimizationConfiguration.apply(options, input, null), input);
+            assertEquals("JULC0039", error.diagnostics().getFirst().code(), input);
+            assertEquals(OptimizationLevel.NONE, options.getOptimizationLevel(), input);
+        }
+        assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId("compact"));
+    }
+
+    @Test
+    void promotionIsExplicitAndIndependentOfLevelAndCostModel() {
+        var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE)) {
+            assertThrows(CompilerException.class, () -> CompilationContext.resolve(
+                    new CompilerOptions().setListToArrayPromotion(true).setOptimizationLevel(level)));
+            assertThrows(CompilerException.class, () -> OptimizationConfiguration.apply(
+                    new CompilerOptions().setListToArrayPromotion(true), level.selector(), null));
+        }
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COMPACT)) {
+            var options = new CompilerOptions().setOptimizationLevel(level);
+            assertFalse(options.isListToArrayPromotion());
+            var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertFalse(plain.optimizationReport().listToArrayPromotion());
+            options.setListToArrayPromotion(true);
+            var snapshot = CompilationContext.resolve(options);
+            var promoted = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertTrue(promoted.optimizationReport().listToArrayPromotion());
+            assertEquals(level, promoted.optimizationReport().level());
+            assertTrue(promoted.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
+            assertTrue(promoted.scriptSizeBytes() < plain.scriptSizeBytes());
+            options.disableOptimizationRule("pv11.o9.list-to-array");
+            var disabled = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertTrue(disabled.optimizationReport().listToArrayPromotion());
+            assertFalse(disabled.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
+            assertArrayEquals(UplcFlatEncoder.encodeProgram(plain.program()), UplcFlatEncoder.encodeProgram(disabled.program()));
+            options.setListToArrayPromotion(false);
+            assertTrue(snapshot.candidate().listToArrayPromotion());
+            assertFalse(CompilationContext.resolve(options).listToArrayPromotion());
+        }
     }
 
     @Test
@@ -63,11 +139,11 @@ class OptimizationConfigurationTest {
     @Test
     void pv11SafeNeedsNoCostProfileAndPreservesUnaffectedFixtureBytes() {
         var baseline = compile(OptimizationLevel.BASELINE, null);
-        var safe = compile(OptimizationLevel.PV11_SAFE, null);
+        var safe = compile(OptimizationLevel.SAFE, null);
 
         assertArrayEquals(UplcFlatEncoder.encodeProgram(baseline.program()),
                 UplcFlatEncoder.encodeProgram(safe.program()));
-        assertEquals(OptimizationLevel.PV11_SAFE, safe.optimizationReport().level());
+        assertEquals(OptimizationLevel.SAFE, safe.optimizationReport().level());
         assertEquals(baseline.optimizationReport().appliedRules(),
                 safe.optimizationReport().appliedRules());
     }
@@ -91,16 +167,16 @@ class OptimizationConfigurationTest {
     void canonicalAndLegacyOptionsPreserveO9ArtifactsAndSourceMaps() {
         var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
         for (boolean maps : List.of(false, true)) {
-            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COSTED)
-                    .setSourceMapEnabled(maps);
+            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)
+                    .setListToArrayPromotion(true).setSourceMapEnabled(maps);
             var absent = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                     .compileMethod(fixture.source(), fixture.method());
             assertFalse(absent.hasErrors(), absent.diagnostics().toString());
             assertTrue(absent.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
             for (var id : List.of("plutus-v3-pv11-costs-v1", "cardano-node-11.0.1-plutus-v3-pv11")) {
                 var supplied = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                        OptimizationConfiguration.apply(new CompilerOptions().setSourceMapEnabled(maps),
-                                "pv11-costed", id)).compileMethod(fixture.source(), fixture.method());
+                        OptimizationConfiguration.apply(new CompilerOptions().setSourceMapEnabled(maps)
+                                .setListToArrayPromotion(true), "safe", id)).compileMethod(fixture.source(), fixture.method());
                 assertEquals(absent.program(), supplied.program());
                 assertArrayEquals(UplcFlatEncoder.encodeProgram(absent.program()),
                         UplcFlatEncoder.encodeProgram(supplied.program()));
@@ -122,7 +198,7 @@ class OptimizationConfigurationTest {
                 pinned.costModelParameters());
 
         var error = assertThrows(CompilerException.class,
-                () -> compile(OptimizationLevel.PV11_COSTED, mismatched));
+                () -> compile(OptimizationLevel.SAFE, mismatched));
         assertEquals("JULC0038", error.diagnostics().getFirst().code());
     }
 
@@ -142,7 +218,7 @@ class OptimizationConfigurationTest {
     void publicIdentifiersAreExactAndFailClosed() {
         assertEquals(OptimizationLevel.DEFAULT,
                 OptimizationLevel.forProfileId(OptimizationLevel.DEFAULT_PROFILE_ID));
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(OptimizationLevel.SAFE,
                 OptimizationLevel.forProfileId("pv11-safe"));
 
         var levelError = assertThrows(CompilerException.class,
@@ -151,7 +227,7 @@ class OptimizationConfigurationTest {
 
         var profileError = assertThrows(CompilerException.class,
                 () -> OptimizationConfiguration.apply(
-                        new CompilerOptions(), "pv11-costed", "latest"));
+                        new CompilerOptions().setListToArrayPromotion(true), "safe", "latest"));
         assertEquals("JULC0040", profileError.diagnostics().getFirst().code());
     }
 
@@ -174,9 +250,9 @@ class OptimizationConfigurationTest {
         var sharing = O8ValueSharingFixtures.FIXTURES.getFirst();
         assertEquals("REPEATED", sharing.name());
         var shared = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE)).compileMethod(sharing.source(), sharing.method());
+                .setOptimizationLevel(OptimizationLevel.SAFE)).compileMethod(sharing.source(), sharing.method());
         var unshared = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE).disableOptimizationRule("pv11.o8.value-sharing"))
+                .setOptimizationLevel(OptimizationLevel.SAFE).disableOptimizationRule("pv11.o8.value-sharing"))
                 .compileMethod(sharing.source(), sharing.method());
         assertEquals(List.of("pv11.o8.value-sharing"), shared.optimizationReport().appliedRules().stream()
                 .filter(rule -> rule.startsWith("pv11.o8")).toList());

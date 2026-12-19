@@ -71,7 +71,7 @@ class O11BlsTypesTest {
             Map.entry("VALIDATE_ONCE/infinity", "Error term encountered"),
             Map.entry("VALIDATE_ONCE/invalid-encoding", "Bls12_381_G1_uncompress"));
     /**
-     * PV11_SAFE size and script hash of the #240 fixtures (ADR-047 Amendment 1 evidence), so a
+     * SAFE size and script hash of the #240 fixtures (ADR-047 Amendment 1 evidence), so a
      * lowering change shows up here and not only in the printed artifact lines.
      * <p>
      * ADR-076 D2 moved every pin but G2_CONS: each binds a repeated forced builtin or fixpoint combinator once at the
@@ -99,7 +99,7 @@ class O11BlsTypesTest {
             "CONS_SWITCH", "327 31b391b946bdd0b081e68310afbf25d836355fc301bfb8b6edfe2ad6",
             "CAST_VIEWS", "168 b55df08bb69f59b0edd4ba5cc66ff2adec38bdc811f26099aa0f47fd");
 
-    /** ADR-043 (O9) promotes the repeatedly indexed boundary list at PV11_COSTED, so the chain's own get fails as IndexArray there. */
+    /** ADR-043 (O9) promotes the repeatedly indexed boundary list with promotion, so the chain's own get fails as IndexArray there. */
     private static final Map<String, String> COSTED_FAILURE_PREFIX = Map.of(
             "FROM_LISTS/one-scalar", "IndexArray: index 1 out of bounds for array of size 1",
             "POINTS_FROM_DATA/empty", "IndexArray: index 0 out of bounds for array of size 0");
@@ -107,7 +107,7 @@ class O11BlsTypesTest {
     @Test
     void typedBlsProgramsAgreeWithTheirManualChainsOnEveryBackend() {
         for (var fixture : FIXTURES) {
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 String label = fixture.name() + "/" + level;
                 var result = compile(fixture.source(), fixture.method(), level, false);
                 assertFalse(result.hasErrors(), label + " " + result.diagnostics());
@@ -129,7 +129,7 @@ class O11BlsTypesTest {
                             assertEquals(Term.const_(Constant.bool(input.value())), success.resultTerm(), inputLabel);
                         } else if (!provider.equals("Scalus")) {
                             var key = fixture.name() + "/" + input.name();
-                            var prefix = level == OptimizationLevel.PV11_COSTED && COSTED_FAILURE_PREFIX.containsKey(key)
+                            var prefix = level.promotion && COSTED_FAILURE_PREFIX.containsKey(key)
                                     ? COSTED_FAILURE_PREFIX.get(key) : FAILURE_PREFIX.get(key);
                             var error = ((EvalResult.Failure) evaluated).error();
                             assertNotNull(prefix, inputLabel + " has no pinned failure text: " + error);
@@ -142,13 +142,13 @@ class O11BlsTypesTest {
                         }
                         if (provider.equals("Java")) javaResult = evaluated;
                         else assertEquals(javaResult.budgetConsumed(), evaluated.budgetConsumed(), inputLabel);
-                        if (level == OptimizationLevel.PV11_SAFE && provider.equals("Java")) {
+                        if (level == TestOptimization.SAFE && provider.equals("Java")) {
                             System.out.println("BLS_TYPED_COST " + fixture.name() + " " + input + " " + evaluated.budgetConsumed()
                                     + (evaluated instanceof EvalResult.Failure f ? " " + f.error() : ""));
                         }
                     }
                 }
-                if (level == OptimizationLevel.PV11_SAFE) {
+                if (level == TestOptimization.SAFE) {
                     var artifact = bytes.length + " " + JulcScriptAdapter.scriptHash(result.program());
                     System.out.println("BLS_TYPED_ARTIFACT " + fixture.name() + " " + artifact);
                     if (CONS_ARTIFACTS.containsKey(fixture.name())) {
@@ -482,9 +482,9 @@ class O11BlsTypesTest {
                 DefaultUni.BLS12_381_G1, "static JulcG1Points m() { return Builtins.g1Points(); }",
                 DefaultUni.BLS12_381_G2, "static JulcG2Points m() { return Builtins.g2Points(); }");
         for (var empty : empties.entrySet()) {
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 var program = compile(IMPORTS + "class P {\n" + empty.getKey() + "\n}\n", "m", level, false).program();
-                if (level != OptimizationLevel.NONE) {
+                if (level != TestOptimization.NONE) {
                     assertEquals(Term.const_(new Constant.ListConst(empty.getValue(), List.of())), program.term(), empty.getKey() + " " + level);
                 }
                 var literal = compile(IMPORTS + "class P {\n" + literalEmpties.get(empty.getValue()) + "\n}\n", "m", level, false).program();
@@ -510,7 +510,7 @@ class O11BlsTypesTest {
                 "static JulcScalars m(BigInteger x) { return Builtins.scalarsCons(x, Builtins.scalarsEmpty()); }",
                 "static JulcScalars m(BigInteger x) { return Builtins.scalars(x); }");
         for (var pair : sameAsLiteral.entrySet()) {
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 assertArrayEquals(
                         UplcFlatEncoder.encodeProgram(compile(IMPORTS + "class P {\n" + pair.getValue() + "\n}\n", "m", level, false).program()),
                         UplcFlatEncoder.encodeProgram(compile(IMPORTS + "class P {\n" + pair.getKey() + "\n}\n", "m", level, false).program()),
@@ -536,7 +536,7 @@ class O11BlsTypesTest {
                 class Doubled {
                     static boolean m(byte[] g, byte[] d) { return BlsLib.g1Equal(BlsLib.g1Uncompress(d), BlsLib.g1Add(BlsLib.g1Uncompress(g), BlsLib.g1Uncompress(g))); }
                 }
-                """, "m", OptimizationLevel.BASELINE, false);
+                """, "m", TestOptimization.BASELINE, false);
         assertEquals(Term.const_(Constant.bool(true)), assertInstanceOf(EvalResult.Success.class, evaluate(doubled.program(),
                 List.of(PlutusData.bytes(O11BlsTypesFixtures.G1_GENERATOR), PlutusData.bytes(O11BlsTypesFixtures.G1_DOUBLE)), "Java")).resultTerm());
     }
@@ -611,14 +611,14 @@ class O11BlsTypesTest {
         }
     }
 
-    static CompileResult compile(String source, String method, OptimizationLevel level, boolean maps) {
-        var options = new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(maps).setOptimizationCostProfile(PROFILE);
+    static CompileResult compile(String source, String method, TestOptimization level, boolean maps) {
+        var options = level.options().setSourceMapEnabled(maps).setOptimizationCostProfile(PROFILE);
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileMethod(source, method);
     }
 
     /** {@link #compile} without source maps and with both ADR-076 rules off. */
-    private static CompileResult compileWithoutAdr076(String source, String method, OptimizationLevel level) {
-        var options = Adr076Sharing.off(new CompilerOptions().setOptimizationLevel(level).setOptimizationCostProfile(PROFILE));
+    private static CompileResult compileWithoutAdr076(String source, String method, TestOptimization level) {
+        var options = Adr076Sharing.off(level.options().setOptimizationCostProfile(PROFILE));
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileMethod(source, method);
     }
 

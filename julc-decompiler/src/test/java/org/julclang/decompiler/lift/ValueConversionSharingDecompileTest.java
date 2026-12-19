@@ -44,9 +44,9 @@ class ValueConversionSharingDecompileTest {
                 }
                 """;
         // Applications of the builtin to an argument: BASELINE calls the bound builtin
-        // variable twice (no direct application); PV11_SAFE applies it once, in the binding.
+        // variable twice (no direct application); SAFE applies it once, in the binding.
         var expectedApplications = List.of(0, 1);
-        var levels = List.of(OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+        var levels = List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
         for (int i = 0; i < levels.size(); i++) {
             var level = levels.get(i);
             var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(),
@@ -58,7 +58,7 @@ class ValueConversionSharingDecompileTest {
             var decompiled = JulcDecompiler.decompile(program, DecompileOptions.defaults());
             assertNotNull(decompiled.hir(), level.toString());
             assertNotNull(decompiled.javaSource(), level.toString());
-            assertEquals(level == OptimizationLevel.PV11_SAFE,
+            assertEquals(level == OptimizationLevel.SAFE,
                     SHARED_BINDING.matcher(decompiled.javaSource()).find(), decompiled.javaSource());
         }
     }

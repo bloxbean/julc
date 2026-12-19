@@ -58,7 +58,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * ADR-079 V11, the Haskell node gate: {@code :julc-e2e-tests:compactOnChainTest -Pe2e}.
  * <p>
- * The same validator at {@code PV11_SAFE} and at the compact level, and raw programs written for the rules' side
+ * The same validator at {@code SAFE} and at the compact level, and raw programs written for the rules' side
  * conditions, rewritten by the compact phase. Every accepting run is evaluated by the Java VM and by the node with the same
  * budget, costs no more at the compact level, and is submitted and confirmed. Every rejecting run is evaluated on the node
  * only, never submitted. For each, the node must name the expected script, and report the expected failing term and
@@ -178,8 +178,8 @@ class CompactOnChainTest extends E2ETestBase {
         assertArrayEquals(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1.costModelParameters(),
                 CostModelUtil.getCostModelFromProtocolParams(params, Language.PLUTUS_V3).orElseThrow().getCosts());
 
-        var safe = fixture(OptimizationLevel.PV11_SAFE);
-        var compact = fixture(OptimizationLevel.PV11_COMPACT);
+        var safe = fixture(OptimizationLevel.SAFE);
+        var compact = fixture(OptimizationLevel.COMPACT);
         assertNotEquals(safe.hash(), compact.hash());
         var raw = new LinkedHashMap<Raw, Script[]>();
         for (var program : RAW) raw.put(program, rawScripts(program));
@@ -343,9 +343,9 @@ class CompactOnChainTest extends E2ETestBase {
 
     private Script fixture(OptimizationLevel level) {
         var result = CompactGateFixture.compile(level);
-        assertEquals(level == OptimizationLevel.PV11_COMPACT, CompactGateFixture.compactEmitted(result),
+        assertEquals(level == OptimizationLevel.COMPACT, CompactGateFixture.compactEmitted(result),
                 String.valueOf(result.compactReport()));
-        return script(level == OptimizationLevel.PV11_SAFE ? "safe" : "compact", result.program());
+        return script(level == OptimizationLevel.SAFE ? "safe" : "compact", result.program());
     }
 
     /** A raw program as written, and as the compact phase makes it, which must differ. */
@@ -353,7 +353,7 @@ class CompactOnChainTest extends E2ETestBase {
         // An unread trivial binding around the body, so that D5 has something to rewrite whatever it does to the body.
         Term term = Term.lam("ctx", Term.apply(Term.lam("u", raw.body()), UNIT));
         var safe = new Program(1, 1, 0, term);
-        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
         var compact = CompactPhase.run(safe, context);
         assertNotEquals(UplcFlatEncoder.encodeProgram(safe).length, UplcFlatEncoder.encodeProgram(compact).length, raw.name());
         String label = raw.name().replaceAll("[^A-Za-z0-9]+", "-");

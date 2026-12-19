@@ -6,8 +6,6 @@ import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.frontend.javac.JavacProvenance;
 import org.julclang.compiler.pir.ArrayLiteralFoldPass;
 import org.julclang.compiler.pir.ListIndexPromotionPass;
-import org.julclang.compiler.pir.PirTerm;
-import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.pir.ValueConversionSharingPass;
 import org.julclang.compiler.pir.ValueLiteralFoldPass;
 import org.julclang.compiler.uplc.UplcOptimizer;
@@ -58,8 +56,10 @@ public final class CompilationContext {
     private final boolean verbose;
     private final boolean sourceMapEnabled;
     private final OptimizationLevel optimizationLevel;
+    private final boolean listToArrayPromotion;
     private final OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules;
+    private final Set<String> compactExperiments;
     private final Consumer<String> logger;
     private CompactReport compactReport;
     private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
@@ -82,16 +82,20 @@ public final class CompilationContext {
             boolean verbose,
             boolean sourceMapEnabled,
             OptimizationLevel optimizationLevel,
+            boolean listToArrayPromotion,
             OptimizationCostProfile optimizationCostProfile,
             Set<String> disabledOptimizationRules,
+            Set<String> compactExperiments,
             Consumer<String> logger) {
         this.resolvedTarget = Objects.requireNonNull(resolvedTarget, "resolvedTarget");
         this.verbose = verbose;
         this.sourceMapEnabled = sourceMapEnabled;
         this.optimizationLevel = Objects.requireNonNull(
                 optimizationLevel, "optimizationLevel");
+        this.listToArrayPromotion = listToArrayPromotion;
         this.optimizationCostProfile = optimizationCostProfile;
         this.disabledOptimizationRules = Set.copyOf(disabledOptimizationRules);
+        this.compactExperiments = Set.copyOf(compactExperiments);
         this.logger = Objects.requireNonNull(logger, "logger");
         this.heldLog = null;
     }
@@ -102,8 +106,10 @@ public final class CompilationContext {
         this.verbose = parent.verbose;
         this.sourceMapEnabled = parent.sourceMapEnabled;
         this.optimizationLevel = parent.optimizationLevel;
+        this.listToArrayPromotion = parent.listToArrayPromotion;
         this.optimizationCostProfile = parent.optimizationCostProfile;
         this.disabledOptimizationRules = parent.disabledOptimizationRules;
+        this.compactExperiments = parent.compactExperiments;
         this.heldLog = new ArrayList<>();
         this.logger = heldLog::add;
         this.compactReport = parent.compactReport;
@@ -185,6 +191,7 @@ public final class CompilationContext {
     public static CompilationContext resolve(CompilerOptions options) {
         var effectiveOptions = options != null ? options : new CompilerOptions();
         var resolvedTarget = CompilerTargetRegistry.resolve(effectiveOptions.getTarget());
+        effectiveOptions.validateListToArrayPromotion();
         var optimizationLevel = effectiveOptions.getOptimizationLevel();
         var costProfile = effectiveOptions.getOptimizationCostProfile();
         if (costProfile != null
@@ -192,11 +199,21 @@ public final class CompilationContext {
             throw CompilerTargetDiagnostics.optimizationCostProfileTargetMismatch(
                     costProfile, resolvedTarget.target());
         }
+        for (var id : effectiveOptions.getCompactExperiments()) {
+            if (!optimizationLevel.pv11CompactRulesEnabled()) {
+                throw new IllegalArgumentException("Compact experiment " + id + " requires COMPACT");
+            }
+            if (!CompactPhase.EXPERIMENTS.contains(id)) {
+                throw CompilerTargetDiagnostics.unknownOptimizationRule(id, CompactPhase.EXPERIMENTS);
+            }
+        }
         for (var ruleId : effectiveOptions.getDisabledOptimizationRules()) {
             boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && CompactPhase.LEVEL_RULES.contains(ruleId);
             if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId) && !compactRule) {
                 var known = new ArrayList<>(switchableOptimizationRules());
-                if (optimizationLevel.pv11CompactRulesEnabled()) known.addAll(CompactPhase.LEVEL_RULES);
+                if (optimizationLevel.pv11CompactRulesEnabled()) {
+                    known.addAll(CompactPhase.LEVEL_RULES);
+                }
                 throw CompilerTargetDiagnostics.unknownOptimizationRule(ruleId, known);
             }
         }
@@ -205,8 +222,10 @@ public final class CompilationContext {
                 effectiveOptions.isVerbose(),
                 effectiveOptions.isSourceMapEnabled(),
                 optimizationLevel,
+                effectiveOptions.isListToArrayPromotion(),
                 costProfile,
                 effectiveOptions.getDisabledOptimizationRules(),
+                effectiveOptions.getCompactExperiments(),
                 effectiveOptions.getLogger());
     }
 
@@ -268,11 +287,11 @@ public final class CompilationContext {
     }
 
     /**
-     * The level that lowering follows. At the compact level that is {@code PV11_SAFE}, whose result the rules of ADR-079 start
+     * The level that lowering follows. At the compact level that is {@code SAFE}, whose result the rules of ADR-079 start
      * from: whatever asks for the level lowers as it does there. {@link #requestedOptimizationLevel()} is what was asked for.
      */
     public OptimizationLevel optimizationLevel() {
-        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.PV11_SAFE : optimizationLevel;
+        return optimizationLevel.pv11CompactRulesEnabled() ? OptimizationLevel.SAFE : optimizationLevel;
     }
 
     /** The level this compilation was asked for, which its report names. */
@@ -285,8 +304,17 @@ public final class CompilationContext {
         return optimizationLevel.pv11CompactRulesEnabled() && !sourceMapEnabled;
     }
 
+    public boolean listToArrayPromotion() {
+        return listToArrayPromotion;
+    }
+
     public OptimizationCostProfile optimizationCostProfile() {
         return optimizationCostProfile;
+    }
+
+    /** Requested compact experiments, before applying the disabled-rule set. */
+    public Set<String> compactExperiments() {
+        return compactExperiments;
     }
 
     /** The optimization rules this compilation disabled (an immutable snapshot). */
@@ -319,6 +347,7 @@ public final class CompilationContext {
     public OptimizationReport optimizationReport() {
         return OptimizationReport.of(
                 optimizationLevel,
+                listToArrayPromotion,
                 null, // No current compiler rule consumes numeric cost parameters (ADR-032 #153).
                 List.copyOf(appliedOptimizationRules));
     }

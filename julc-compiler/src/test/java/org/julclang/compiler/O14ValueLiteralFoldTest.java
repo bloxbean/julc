@@ -155,13 +155,13 @@ class O14ValueLiteralFoldTest {
                         }
                         if (provider.equals("Java")) javaResult = after;
                         if (!provider.equals("Java")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), inputLabel);
-                        if (level == OptimizationLevel.PV11_SAFE && provider.equals("Java")) {
+                        if (level == OptimizationLevel.SAFE && provider.equals("Java")) {
                             System.out.println("VALUE_LITERAL_COST " + fixture.name() + " " + input + " "
                                     + before.budgetConsumed() + " -> " + after.budgetConsumed());
                         }
                     }
                 }
-                if (level == OptimizationLevel.PV11_SAFE) {
+                if (level == OptimizationLevel.SAFE) {
                     System.out.println("VALUE_LITERAL_ARTIFACT " + fixture.name() + " " + offBytes.length + " -> " + onBytes.length + " "
                             + JulcScriptAdapter.scriptHash(off.program()) + " -> " + JulcScriptAdapter.scriptHash(on.program()));
                 }
@@ -177,7 +177,7 @@ class O14ValueLiteralFoldTest {
     @Test
     void dataLiteralsFoldOnlyWhenCanonical() {
         var canonical = mapOf(entry(bytes(1), mapOf(entry(bytes(1), PlutusData.integer(-7)))));
-        var folded = assertInstanceOf(PirTerm.Const.class, lower(unValue(canonical), OptimizationLevel.PV11_SAFE));
+        var folded = assertInstanceOf(PirTerm.Const.class, lower(unValue(canonical), OptimizationLevel.SAFE));
         assertEquals(NativeValueSemantics.unValueData(canonical), folded.value());
         assertEquivalent(unValue(canonical));
         // A larger canonical literal decodes fine but is left as written by the size objective:
@@ -188,7 +188,7 @@ class O14ValueLiteralFoldTest {
         var wideValue = NativeValueSemantics.unValueData(wide);
         assertTrue(bits(Term.const_(wideValue)) > bits(Term.apply(Term.builtin(DefaultFun.UnValueData), Term.const_(Constant.data(wide)))));
         var wideTerm = unValue(wide);
-        assertSame(wideTerm, lower(wideTerm, OptimizationLevel.PV11_SAFE));
+        assertSame(wideTerm, lower(wideTerm, OptimizationLevel.SAFE));
         assertEquivalent(wideTerm);
 
         var rejected = List.of(
@@ -208,7 +208,7 @@ class O14ValueLiteralFoldTest {
                 mapOf(entry(bytes(1), mapOf(entry(bytes(1), PlutusData.bytes(new byte[]{1}))))));
         for (var data : rejected) {
             var term = unValue(data);
-            assertSame(term, lower(term, OptimizationLevel.PV11_SAFE), data.toString());
+            assertSame(term, lower(term, OptimizationLevel.SAFE), data.toString());
             assertThrows(NativeValueSemantics.EvaluationFailure.class, () -> NativeValueSemantics.unValueData(data));
             assertEquivalent(term);
         }
@@ -224,16 +224,16 @@ class O14ValueLiteralFoldTest {
     void wrappersLiteralLocalsPositionsAndObjective() {
         var single = value(entry(P, T, 5));
         var lookup = app(builtin(DefaultFun.LookupCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)), constant(single));
-        assertEquals(new PirTerm.Const(Constant.integer(5)), lower(lookup, OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(Constant.integer(5)), lower(lookup, OptimizationLevel.SAFE));
         assertSame(lookup, lower(lookup, OptimizationLevel.BASELINE));
-        assertSame(lookup, lowerWith(context(OptimizationLevel.PV11_SAFE, ValueLiteralFoldPass.RULE), lookup));
+        assertSame(lookup, lowerWith(context(OptimizationLevel.SAFE, ValueLiteralFoldPass.RULE), lookup));
 
         // A wrapper bound once whose body is the builtin over its parameters (the NativeValueLib
         // shape): the call-site literals are substituted by position and the call folds.
         var union = new PirTerm.Lam("a", DATA, new PirTerm.Lam("b", DATA,
                 app(builtin(DefaultFun.UnionValue), new PirTerm.Var("b", DATA), new PirTerm.Var("a", DATA))));
         var viaWrapper = new PirTerm.Let("un", union, app(new PirTerm.Var("un", DATA), constant(single), constant(value(entry(P, T, 2)))));
-        var loweredWrapper = assertInstanceOf(PirTerm.Let.class, lower(viaWrapper, OptimizationLevel.PV11_SAFE));
+        var loweredWrapper = assertInstanceOf(PirTerm.Let.class, lower(viaWrapper, OptimizationLevel.SAFE));
         assertEquals(new PirTerm.Const(value(entry(P, T, 7))), loweredWrapper.body());
         assertEquivalent(viaWrapper);
         // A wrapper carrying constants in its body: the call site `mk 5` is shorter than the
@@ -242,7 +242,7 @@ class O14ValueLiteralFoldTest {
                 app(builtin(DefaultFun.InsertCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)),
                         new PirTerm.Var("q", new PirType.IntegerType()), constant(NativeValueSemantics.EMPTY)));
         var viaBaked = new PirTerm.Let("mk", baked, app(new PirTerm.Var("mk", DATA), constant(Constant.integer(5))));
-        assertSame(viaBaked, lower(viaBaked, OptimizationLevel.PV11_SAFE));
+        assertSame(viaBaked, lower(viaBaked, OptimizationLevel.SAFE));
         assertTrue(bits(Term.const_(single)) > bits(Term.apply(Term.var(1), Term.const_(Constant.integer(5)))));
         assertEquivalent(viaBaked);
         // A parameter the body never uses: the strict application still evaluates its argument,
@@ -254,21 +254,21 @@ class O14ValueLiteralFoldTest {
                 new PirTerm.Trace(constant(Constant.string("m")), constant(Constant.integer(0))),
                 new PirTerm.Var("y", DATA))) {
             var call = new PirTerm.Let("mk", unused, app(new PirTerm.Var("mk", DATA), dropped, constant(Constant.integer(5))));
-            assertSame(call, lower(call, OptimizationLevel.PV11_SAFE), dropped.toString());
+            assertSame(call, lower(call, OptimizationLevel.SAFE), dropped.toString());
             if (!(dropped instanceof PirTerm.Var)) assertEquivalent(call);
         }
         var unusedLiteral = new PirTerm.Let("mk", unused, app(new PirTerm.Var("mk", DATA), constant(Constant.integer(0)), constant(Constant.integer(5))));
-        assertSame(unusedLiteral, lower(unusedLiteral, OptimizationLevel.PV11_SAFE));
+        assertSame(unusedLiteral, lower(unusedLiteral, OptimizationLevel.SAFE));
         // A used parameter fed a non-literal blocks the fold too.
         var usedRuntime = new PirTerm.Let("un", union, app(new PirTerm.Var("un", DATA), constant(single), new PirTerm.Var("y", DATA)));
-        assertSame(usedRuntime, lower(usedRuntime, OptimizationLevel.PV11_SAFE));
+        assertSame(usedRuntime, lower(usedRuntime, OptimizationLevel.SAFE));
         // The same name bound twice is not a wrapper.
         var shadowed = new PirTerm.Let("un", union, new PirTerm.Let("un", constant(Constant.integer(1)),
                 app(new PirTerm.Var("un", DATA), constant(single), constant(single))));
-        assertSame(shadowed, lower(shadowed, OptimizationLevel.PV11_SAFE));
+        assertSame(shadowed, lower(shadowed, OptimizationLevel.SAFE));
         // Unsaturated: two of three arguments.
         var partial = app(builtin(DefaultFun.LookupCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)));
-        assertSame(partial, lower(partial, OptimizationLevel.PV11_SAFE));
+        assertSame(partial, lower(partial, OptimizationLevel.SAFE));
 
         // A literal local, and a local aliasing a literal, feed the calls below: a lookup through
         // the alias folds (an integer is shorter than the call). A Value-sized result through the
@@ -276,16 +276,16 @@ class O14ValueLiteralFoldTest {
         // occurrence in the alias binding, so `unionValue(v, w)` is measured over two references.
         var viaAlias = new PirTerm.Let("v", constant(single), new PirTerm.Let("w", new PirTerm.Var("v", DATA),
                 app(builtin(DefaultFun.LookupCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)), new PirTerm.Var("w", DATA))));
-        var loweredAlias = assertInstanceOf(PirTerm.Let.class, lower(viaAlias, OptimizationLevel.PV11_SAFE));
+        var loweredAlias = assertInstanceOf(PirTerm.Let.class, lower(viaAlias, OptimizationLevel.SAFE));
         assertEquals(new PirTerm.Const(Constant.integer(5)), assertInstanceOf(PirTerm.Let.class, loweredAlias.body()).body());
         assertEquivalent(viaAlias);
         var local = new PirTerm.Let("v", constant(single), new PirTerm.Let("w", new PirTerm.Var("v", DATA),
                 app(builtin(DefaultFun.UnionValue), new PirTerm.Var("v", DATA), new PirTerm.Var("w", DATA))));
-        assertSame(local, lower(local, OptimizationLevel.PV11_SAFE));
+        assertSame(local, lower(local, OptimizationLevel.SAFE));
         assertEquivalent(local);
         var rebound = new PirTerm.Let("v", constant(single), new PirTerm.Let("v", constant(Constant.integer(1)),
                 app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Var("v", DATA))));
-        assertSame(rebound, lower(rebound, OptimizationLevel.PV11_SAFE));
+        assertSame(rebound, lower(rebound, OptimizationLevel.SAFE));
 
         // A literal local shared by two literal calls stands at each site as a reference, not as
         // its constant: folding either call would copy the 32-byte key into the call site while
@@ -295,7 +295,7 @@ class O14ValueLiteralFoldTest {
                 app(builtin(DefaultFun.UnionValue),
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Var("v", DATA)),
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(3)), new PirTerm.Var("v", DATA))));
-        assertSame(shared, lower(shared, OptimizationLevel.PV11_SAFE));
+        assertSame(shared, lower(shared, OptimizationLevel.SAFE));
         var scaleOfReference = Term.apply(Term.apply(Term.builtin(DefaultFun.ScaleValue), Term.const_(Constant.integer(2))), Term.var(1));
         var scaleOfConstant = Term.apply(Term.apply(Term.builtin(DefaultFun.ScaleValue), Term.const_(Constant.integer(2))), Term.const_(wideKey));
         var scaled = Term.const_(NativeValueSemantics.scaleValue(BigInteger.TWO, wideKey));
@@ -309,13 +309,13 @@ class O14ValueLiteralFoldTest {
                 app(builtin(DefaultFun.UnionValue),
                         app(builtin(DefaultFun.ScaleValue), new PirTerm.Var("n", new PirType.IntegerType()), new PirTerm.Var("v", DATA)),
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Var("v", DATA)))));
-        assertSame(runtimeBeside, lower(runtimeBeside, OptimizationLevel.PV11_SAFE));
+        assertSame(runtimeBeside, lower(runtimeBeside, OptimizationLevel.SAFE));
         // One call consuming every use of the local (here both) dies with it: the local is
         // measured as its constant once, the call folds, the dead binding is left to the optimiser.
         var consumedTwice = new PirTerm.Let("v", constant(wideKey),
                 app(builtin(DefaultFun.UnionValue), new PirTerm.Var("v", DATA), new PirTerm.Var("v", DATA)));
         assertEquals(new PirTerm.Const(value(entry(new byte[32], T, 2))),
-                assertInstanceOf(PirTerm.Let.class, lower(consumedTwice, OptimizationLevel.PV11_SAFE)).body());
+                assertInstanceOf(PirTerm.Let.class, lower(consumedTwice, OptimizationLevel.SAFE)).body());
         assertEquivalent(consumedTwice);
         // The second review's alias case: the alias dies with its call but only its reference
         // binding disappears; `v` stays live for the other call, so nothing may copy its constant.
@@ -323,25 +323,25 @@ class O14ValueLiteralFoldTest {
                 app(builtin(DefaultFun.UnionValue),
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Var("w", DATA)),
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(3)), new PirTerm.Var("v", DATA)))));
-        assertSame(aliasBeside, lower(aliasBeside, OptimizationLevel.PV11_SAFE));
+        assertSame(aliasBeside, lower(aliasBeside, OptimizationLevel.SAFE));
         assertEquivalent(aliasBeside);
         // An alias whose original has no other use is not credited either (the alias binding
         // keeps `v` occurring until the optimiser drops both): the documented conservative bound.
         var aliasOnly = new PirTerm.Let("v", constant(wideKey), new PirTerm.Let("w", new PirTerm.Var("v", DATA),
                 app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Var("w", DATA))));
-        assertSame(aliasOnly, lower(aliasOnly, OptimizationLevel.PV11_SAFE));
+        assertSame(aliasOnly, lower(aliasOnly, OptimizationLevel.SAFE));
         assertEquivalent(aliasOnly);
 
         // A trace, an error or a runtime variable in argument position blocks the fold.
         var traced = app(builtin(DefaultFun.LookupCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)),
                 new PirTerm.Trace(constant(Constant.string("m")), constant(single)));
-        assertSame(traced, lower(traced, OptimizationLevel.PV11_SAFE));
+        assertSame(traced, lower(traced, OptimizationLevel.SAFE));
         assertEquivalent(traced);
         var erroring = app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(2)), new PirTerm.Error(new PirType.NativeValueType()));
-        assertSame(erroring, lower(erroring, OptimizationLevel.PV11_SAFE));
+        assertSame(erroring, lower(erroring, OptimizationLevel.SAFE));
         var runtime = new PirTerm.Lam("k", new PirType.ByteStringType(),
                 app(builtin(DefaultFun.LookupCoin), new PirTerm.Var("k", new PirType.ByteStringType()), constant(Constant.byteString(T)), constant(single)));
-        assertSame(runtime, lower(runtime, OptimizationLevel.PV11_SAFE));
+        assertSame(runtime, lower(runtime, OptimizationLevel.SAFE));
 
         // Nested literal calls fold to a fixed point in one pass.
         var nested = app(builtin(DefaultFun.LookupCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)),
@@ -349,26 +349,26 @@ class O14ValueLiteralFoldTest {
                         app(builtin(DefaultFun.ScaleValue), constant(Constant.integer(3)), constant(single)),
                         app(builtin(DefaultFun.InsertCoin), constant(Constant.byteString(P)), constant(Constant.byteString(T)),
                                 constant(Constant.integer(2)), constant(NativeValueSemantics.EMPTY))));
-        assertEquals(new PirTerm.Const(Constant.integer(17)), lower(nested, OptimizationLevel.PV11_SAFE));
+        assertEquals(new PirTerm.Const(Constant.integer(17)), lower(nested, OptimizationLevel.SAFE));
         assertEquivalent(nested);
 
         // Failing literal calls stay: overflow, negative containment, too long a key.
         var overflow = app(builtin(DefaultFun.UnionValue), constant(value(entry(P, T, MAX_QUANTITY))), constant(single));
-        assertSame(overflow, lower(overflow, OptimizationLevel.PV11_SAFE));
+        assertSame(overflow, lower(overflow, OptimizationLevel.SAFE));
         assertEquivalent(overflow);
         var negative = app(builtin(DefaultFun.ValueContains), constant(value(entry(P, T, BigInteger.valueOf(-1)))), constant(NativeValueSemantics.EMPTY));
-        assertSame(negative, lower(negative, OptimizationLevel.PV11_SAFE));
+        assertSame(negative, lower(negative, OptimizationLevel.SAFE));
         assertEquivalent(negative);
         var longKey = app(builtin(DefaultFun.InsertCoin), constant(Constant.byteString(new byte[33])), constant(Constant.byteString(T)),
                 constant(Constant.integer(1)), constant(NativeValueSemantics.EMPTY));
-        assertSame(longKey, lower(longKey, OptimizationLevel.PV11_SAFE));
+        assertSame(longKey, lower(longKey, OptimizationLevel.SAFE));
         assertEquivalent(longKey);
 
         // Positions: the call's location moves to the literal.
         var positions = new IdentityHashMap<PirTerm, SourceLocation>();
         var at = new SourceLocation("Lit.java", 3, 7, "lookup");
         positions.put(lookup, at);
-        var located = new ValueLiteralFoldPass(context(OptimizationLevel.PV11_SAFE), positions).lower(lookup);
+        var located = new ValueLiteralFoldPass(context(OptimizationLevel.SAFE), positions).lower(lookup);
         assertEquals(new PirTerm.Const(Constant.integer(5)), located.term());
         assertEquals(at, located.positions().get(located.term()));
 
@@ -376,7 +376,7 @@ class O14ValueLiteralFoldTest {
         // than the direct builtin application's; measured for the Data conversions across entry counts.
         var emptyToData = app(builtin(DefaultFun.ValueData), constant(NativeValueSemantics.EMPTY));
         assertTrue(bits(Term.const_(Constant.data(PlutusData.map()))) > bits(Term.apply(Term.builtin(DefaultFun.ValueData), Term.const_(NativeValueSemantics.EMPTY))));
-        assertSame(emptyToData, lower(emptyToData, OptimizationLevel.PV11_SAFE));
+        assertSame(emptyToData, lower(emptyToData, OptimizationLevel.SAFE));
         System.out.println("VALUE_LITERAL_OBJECTIVE empty valueData call=" + bits(Term.apply(Term.builtin(DefaultFun.ValueData), Term.const_(NativeValueSemantics.EMPTY)))
                 + " literal=" + bits(Term.const_(Constant.data(PlutusData.map()))) + " (bits)");
         for (int tokens = 1; tokens <= 12; tokens++) {
@@ -388,8 +388,8 @@ class O14ValueLiteralFoldTest {
             var fromData = app(builtin(DefaultFun.UnValueData), constant(Constant.data(data)));
             boolean foldsToData = bits(Term.const_(Constant.data(data))) <= bits(Term.apply(Term.builtin(DefaultFun.ValueData), Term.const_(v)));
             boolean foldsFromData = bits(Term.const_(v)) <= bits(Term.apply(Term.builtin(DefaultFun.UnValueData), Term.const_(Constant.data(data))));
-            assertEquals(foldsToData, lower(toData, OptimizationLevel.PV11_SAFE) instanceof PirTerm.Const, "valueData/" + tokens);
-            assertEquals(foldsFromData, lower(fromData, OptimizationLevel.PV11_SAFE) instanceof PirTerm.Const, "unValueData/" + tokens);
+            assertEquals(foldsToData, lower(toData, OptimizationLevel.SAFE) instanceof PirTerm.Const, "valueData/" + tokens);
+            assertEquals(foldsFromData, lower(fromData, OptimizationLevel.SAFE) instanceof PirTerm.Const, "unValueData/" + tokens);
             System.out.println("VALUE_LITERAL_OBJECTIVE tokens=" + tokens + " valueData=" + foldsToData + " unValueData=" + foldsFromData);
         }
     }
@@ -465,7 +465,7 @@ class O14ValueLiteralFoldTest {
     /** BASELINE (never folded) and safe-profile programs of a closed term agree on every backend. */
     private static void assertEquivalent(PirTerm term) {
         var baseline = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE)).compilePirToProgram(term);
-        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE)).compilePirToProgram(term);
+        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)).compilePirToProgram(term);
         EvalResult javaResult = null;
         for (String provider : PROVIDERS) {
             var before = evaluate(baseline, List.of(), provider);

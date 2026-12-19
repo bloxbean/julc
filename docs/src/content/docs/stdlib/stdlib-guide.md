@@ -96,10 +96,10 @@ can exhaust the JVM stack off-chain.
 | `findInput(tx, ref)` | Return the last matching spending input as an Optional. Check script purpose separately |
 
 Reviewer measurements on the Java VM illustrate the trade-off. At 502 policies
-and PV11_SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
+and SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
 `ValuesLib.lovelaceOf` and `Value.assetOf`, respectively. With 300 inputs,
-`findInput(tx, ref).isPresent()` cost 6.9% more CPU at PV11_SAFE and 3.5%
-more at PV11_COMPACT than an inline scan. Measure the whole validator with
+`findInput(tx, ref).isPresent()` cost 6.9% more CPU at SAFE and 3.5%
+more at COMPACT than an inline scan. Measure the whole validator with
 representative input sizes.
 
 ### ValuesLib
@@ -413,20 +413,20 @@ ListsLib provides list construction, traversal, searching, and higher-order func
 > CPU per index step at PV11 costs. When one list variable is indexed at two or
 > more sites, or inside a loop, either convert it yourself once with
 > `list.toArray()` and index the `JulcArray` (PV11 only, O(1) per access), or
-> compile at the opt-in `pv11-costed` level, where the compiler performs exactly
+> enable `listToArrayPromotion` on `safe` or `compact` to request
 > that rewrite automatically (`pv11.o9.list-to-array`), placing the conversion at
 > the innermost expression that contains every index site (for two sites in one
-> expression the output is byte-identical to the manual form written there). At `pv11-costed` an out-of-range index fails
+> expression the output is byte-identical to the manual form written there). A promoted out-of-range index fails
 > at `IndexArray` with `IndexArray: index I out of bounds for array of size N`
 > instead of `HeadList`/`TailList: empty list`; the failure point is the same.
-> The default `pv11-safe` level leaves `get` as written.
+> Both levels leave promotion off by default.
 
 > **Array literals (ADR-046).** `JulcArray.of(a, b, c)` writes an array down:
 > on-chain it is `JulcList.of(a, b, c).toArray()`, with the same Data-encoded
 > element representation every `JulcArray<T>` has; `get` decodes by the element
 > type, declared (`JulcArray<BigInteger> fees = JulcArray.of(...)`) or inferred
 > from the elements under `var` (elements of different types are rejected). At
-> the default `pv11-safe` level an array whose elements are all literals
+> both `safe` and `compact` an array whose elements are all literals
 > (integers, byte strings, strings, booleans, nested list literals) becomes one
 > UPLC array constant, `length()` on it becomes a constant, and `get(i)` with a
 > literal index becomes the element; `get(i)` with a runtime index keeps the
@@ -1745,7 +1745,7 @@ larger sums.
 Data once with `fromData`, keep intermediate operations in `JulcValue`, and
 convert back with `toData` only at a Data boundary.
 
-> **Automatic sharing (ADR-042).** At the default `pv11-safe` level the compiler
+> **Automatic sharing (ADR-042).** At both `safe` and `compact` the compiler
 > binds a repeated `fromData(x)` / `Builtins.unValueData(x)` of the same variable
 > once per scope when that conversion is already the first thing the scope
 > evaluates, including a conversion repeated inside a loop body. The output is
@@ -1803,7 +1803,7 @@ JulcValue required = NativeValueLib.union(
 return NativeValueLib.contains(NativeValueLib.fromData(minted), required);
 ```
 
-> **Literal folding (ADR-045).** At the default `pv11-safe` level a call of any
+> **Literal folding (ADR-045).** At both `safe` and `compact` a call of any
 > `NativeValueLib` operation whose arguments are all literals (constants, or locals
 > bound once to a literal) is replaced at compile time by the Value, integer, boolean
 > or Data it evaluates to, computed by the same code the VM runs. The `required` Value
@@ -1980,7 +1980,7 @@ The following features require protocol version 11 or later and will not work on
 
 - **Builtins.expModInteger()** — Modular exponentiation (tag 87, CIP-109)
 - **Builtins.dropList()** — Drop the first n elements from a list (tag 88, CIP-132)
-- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `pv11-safe` (ADR-046); at the opt-in `pv11-costed` level the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
+- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `safe` (ADR-046); with `listToArrayPromotion` enabled the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
 - **BLS multi-scalar multiplication** — `BlsLib.g1MultiScalarMul`/`g2MultiScalarMul` over the typed `JulcScalars` and `JulcG1Points`/`JulcG2Points` lists (tags 92-93, CIP-133; ADR-047)
 - **NativeValueLib** — Native MaryEra Value operations (CIP-153)
 

@@ -30,7 +30,7 @@ class O1DropListLoweringTest {
     @Test
     void safeLevelEmitsNativeDropListAndStableRuleIdentity() {
         var baseline = compile(OptimizationLevel.BASELINE);
-        var candidate = compile(OptimizationLevel.PV11_SAFE);
+        var candidate = compile(OptimizationLevel.SAFE);
 
         assertEquals(0, builtinCount(baseline.program().term(), DefaultFun.DropList));
         assertEquals(1, builtinCount(candidate.program().term(), DefaultFun.DropList));
@@ -42,16 +42,16 @@ class O1DropListLoweringTest {
     }
 
     @Test
-    void defaultAndExplicitSafeUseNativeLoweringBytes() {
+    void defaultAndExplicitCompactUseNativeLoweringBytes() {
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "drop");
-        var safe = compile(OptimizationLevel.PV11_SAFE);
+        var compact = compile(OptimizationLevel.COMPACT);
 
         assertArrayEquals(
                 UplcFlatEncoder.encodeProgram(defaults.program()),
-                UplcFlatEncoder.encodeProgram(safe.program()));
+                UplcFlatEncoder.encodeProgram(compact.program()));
         assertEquals(1, builtinCount(defaults.program().term(), DefaultFun.DropList));
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(OptimizationLevel.COMPACT,
                 defaults.optimizationReport().level());
     }
 
@@ -62,7 +62,7 @@ class O1DropListLoweringTest {
         var baseline = CompilationContext.resolve(new CompilerOptions()
                 .setOptimizationLevel(OptimizationLevel.BASELINE));
         var safe = CompilationContext.resolve(new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE));
+                .setOptimizationLevel(OptimizationLevel.SAFE));
 
         assertTrue(registry.requirements(baseline, listType, "drop").isEmpty());
         assertEquals(java.util.Set.of(DefaultFun.DropList),

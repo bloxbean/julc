@@ -2,9 +2,8 @@ package org.julclang.compiler.frontend.javac.lower;
 
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.core.Constant;
 import org.julclang.core.PlutusData;
 import org.julclang.core.Term;
@@ -116,7 +115,7 @@ class JavacLibrariesTest {
     }
 
     private static byte[] javacBytes(String source, List<String> libraries) {
-        var result = LoweringFixture.validatorOf(source, libraries, STDLIB, OptimizationLevel.NONE);
+        var result = LoweringFixture.validatorOf(source, libraries, STDLIB, TestOptimization.NONE);
         return UplcFlatEncoder.encodeProgram(result.program());
     }
 
@@ -154,15 +153,16 @@ class JavacLibrariesTest {
                     }
                 }
                 """;
-        for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("the stdlib from the class path|method|" + level,
-                    new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)).compileMethod(method, "f").program());
+        for (var level : TestOptimization.HISTORICAL) {
+            FrozenReference.assertSameBytes("the stdlib from the class path|method|" + level.key(),
+                    new JulcCompiler(STDLIB, level.options()).compileMethod(method, "f").program());
         }
         var validator = VALIDATOR.replace("import com.lib.RulesLib;\n", "").replace("import com.lib.TokenLib;\n",
                 "import org.julclang.stdlib.lib.MathLib;\n").replace(
                 "RulesLib.allowed(redeemer, RulesLib.twice(redeemer)) && TokenLib.small(redeemer)",
                 "MathLib.pow(redeemer, BigInteger.TWO).signum() >= 0");
-        FrozenReference.assertSameBytes("the stdlib from the class path|validator", new JulcCompiler(STDLIB).compile(validator).program());
+        FrozenReference.assertSameBytes("the stdlib from the class path|validator",
+                new JulcCompiler(STDLIB, TestOptimization.SAFE.options()).compile(validator).program());
     }
 
     @Test
@@ -456,10 +456,10 @@ class JavacLibrariesTest {
     @Test
     void aLibraryRootIsALibraryOnlyWhereTheReferenceResolvesIt() {
         var source = stdlibSource("ByteStringLib");
-        for (var level : HistoricalLevels.LEVELS) {
-            var javac = new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level)
+        for (var level : TestOptimization.HISTORICAL) {
+            var javac = new JulcCompiler(STDLIB, level.options()
                     ).compileMethod(source, "length");
-            FrozenReference.assertSameBytes("a library root|" + level, javac.program());
+            FrozenReference.assertSameBytes("a library root|" + level.key(), javac.program());
         }
     }
 
@@ -472,8 +472,8 @@ class JavacLibrariesTest {
         var root = library("H", "static final BigInteger HALF = BigInteger.valueOf(100).divide(BigInteger.TWO);\n"
                 + "public static BigInteger g(BigInteger x) { return x.add(x); }\n"
                 + "public static BigInteger f(BigInteger x) { return g(x).add(HALF); }\n");
-        for (var level : OptimizationLevel.values()) {
-            var program = new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level))
+        for (var level : TestOptimization.values()) {
+            var program = new JulcCompiler(STDLIB, level.options())
                     .compileMethod(root, "f", List.of(root)).program();
             var result = JulcVm.create().evaluateWithArgs(program, List.of(PlutusData.integer(4)));
             assertEquals(new Term.Const(Constant.integer(BigInteger.valueOf(58))),
@@ -505,8 +505,8 @@ class JavacLibrariesTest {
                 + "public static BigInteger f(BigInteger x) { return x.add(K).add(O.z(x)); }\n");
         var o = library("O", "public static BigInteger f(BigInteger y) { return y.add(BigInteger.TEN); }\n"
                 + "public static BigInteger z(BigInteger y) { return y; }\n");
-        for (var level : HistoricalLevels.LEVELS) {
-            FrozenReference.assertSameBytes("a root's field calls a library|" + level, new JulcCompiler(STDLIB, new CompilerOptions().setOptimizationLevel(level))
+        for (var level : TestOptimization.HISTORICAL) {
+            FrozenReference.assertSameBytes("a root's field calls a library|" + level.key(), new JulcCompiler(STDLIB, level.options())
                     .compileMethod(r, "f", List.of(r, o)).program());
         }
         var cycle = o.replace("return y.add(BigInteger.TEN);", "return R.g(y);");

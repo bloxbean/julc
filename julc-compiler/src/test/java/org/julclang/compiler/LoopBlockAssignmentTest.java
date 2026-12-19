@@ -305,7 +305,7 @@ class LoopBlockAssignmentTest {
             for (var level : OptimizationLevel.values()) {
                 assertArrayEquals(flat(flatForm, level, false), flat(blockForm, level, false), pair.name() + " at " + level);
             }
-            flat(blockForm, OptimizationLevel.PV11_SAFE, true); // the renamed copy keeps its source positions
+            flat(blockForm, OptimizationLevel.SAFE, true); // the renamed copy keeps its source positions
         }
     }
 

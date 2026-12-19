@@ -21,11 +21,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * remaining list, the spent datum, ...) or failed at run time.
  */
 class GeneratedNameCaptureTest {
-    private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+    private static final List<TestOptimization> LEVELS = TestOptimization.HISTORICAL;
 
-    private static JulcCompiler compiler(OptimizationLevel level) {
-        return new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
+    private static JulcCompiler compiler(TestOptimization level) {
+        return new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options());
     }
 
     private static boolean accepts(Program program, PlutusData... args) {

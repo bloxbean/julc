@@ -35,8 +35,7 @@ final class Adr060Corpus {
     static final Set<String> O11_ADDED_AFTER_CAPTURE = Set.of("CONS_RECURSION", "VALIDATE_ONCE", "CONS_ORDER",
             "G2_CONS", "CONS_EMPTY_AND_MIXED", "CONS_LOOPS", "CONS_SWITCH", "CAST_VIEWS");
 
-    static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-            OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED);
+    static final List<TestOptimization> LEVELS = TestOptimization.HISTORICAL;
 
     static List<Entry> entries() {
         var entries = new ArrayList<Entry>();
@@ -138,9 +137,8 @@ final class Adr060Corpus {
         return bodies.stream().map(BuilderBinderHygieneTest.LISTS::formatted).toList();
     }
 
-    static CompileResult compile(Entry entry, OptimizationLevel level, boolean maps) {
-        var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(level).setSourceMapEnabled(maps)
+    static CompileResult compile(Entry entry, TestOptimization level, boolean maps) {
+        var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options().setSourceMapEnabled(maps)
                 .setOptimizationCostProfile(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1));
         return entry.validator() ? compiler.compile(entry.source()) : compiler.compileMethod(entry.source(), entry.method());
     }

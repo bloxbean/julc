@@ -8,18 +8,32 @@ JuLC remains experimental. This policy does not certify production or mainnet sa
 ## Reproduce an artifact
 
 Pin the compiler and bundled/user library versions, all source inputs and compile-time
-parameters, compiler target, optimization level, rule switches and source-map options.
+parameters, compiler target, optimization level, rule switches, experiment IDs and source-map options.
 Keep the original script bytes, hash and compilation report. The same inputs must generate
 the same bytes. Out-of-band compiler-version metadata can differ without changing a script.
 
-The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target, `pv11-safe`
-default and bounded rule set. `pv11-costed` remains opt-in and adds structural list-to-array
-promotion; it does not require or consume a numeric compiler cost model. `pv11-compact-preview1`
-is opt-in too, and a preview: it is for measuring script size, a release may change what it emits
-(its identifier then takes a new number), and a script that it makes smaller has another hash, and so
-another address, than at `pv11-safe`. Performance-only
-improvements must not silently change existing supported programs under frozen settings.
+The default `compact` resolves to `pv11-compact-preview2` on PV11. Builds that
+previously omitted the level may now produce different scripts. To keep the
+previous selection, set `optimization = 'safe'` in Gradle or use
+`julc build . --optimization safe`. This resolves to `pv11-safe`. Retain both
+`result.optimizationReport().level().profileId()` and
+`result.optimizationReport().listToArrayPromotion()`. A currently supported
+exact ID can pin the base profile. An unavailable ID fails compilation.
+
+The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target,
+`pv11-safe` profile and bounded rule set. To reproduce the historical
+`pv11-costed` configuration, use `safe` with list-to-array promotion enabled.
+Switching the flag can change script hashes, addresses and execution budgets.
+Compact compares against the safe script with the same flag. A later release
+may change what `compact` selects and assign a new preview ID.
+
+Performance improvements must preserve existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.
+ADR-085 changes which existing profile is selected when the level is omitted.
+ADR-086 promotes the guarded direct recursion trial into COMPACT. Recompiling
+with the short name can therefore change the script even if COMPACT was
+already selected. The retired `pv11-compact-preview1` pin fails explicitly.
+Use the [migration notes](./release-notes.md) to compare both trials.
 
 **Correctness takes priority over hash stability.** An announced fix can change affected
 scripts at every level, including `none` and `baseline`, or reject unsafe source. Release

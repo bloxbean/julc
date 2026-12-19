@@ -1,7 +1,6 @@
 package org.julclang.difftest;
 
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.core.Program;
@@ -122,7 +121,7 @@ public final class UplcExecutor {
      * …")} (ADR-066 D4, G1-I10).
      */
     public Execution run(DiffCase diffCase, DiffConfig config, ExBudget budget, ValueMapping.Representation representation) {
-        String key = config.level() + "\0" + diffCase.method() + "\0" + diffCase.source();
+        String key = config.level() + ":" + config.listToArrayPromotion() + "\0" + diffCase.method() + "\0" + diffCase.source();
         Compiled entry = cached(key);
         if (entry == null) {
             entry = compile(diffCase, config);
@@ -184,7 +183,7 @@ public final class UplcExecutor {
         Program program;
         try {
             program = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                    new CompilerOptions().setOptimizationLevel(config.level()))
+                    config.options())
                     .compileMethod(diffCase.source(), diffCase.method()).program();
         } catch (CompilerException e) {
             var error = e.diagnostics().stream()

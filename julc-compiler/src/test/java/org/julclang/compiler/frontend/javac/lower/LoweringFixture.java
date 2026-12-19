@@ -3,9 +3,8 @@ package org.julclang.compiler.frontend.javac.lower;
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
 import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.HistoricalLevels;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.compiler.pir.StdlibLookup;
 import org.julclang.compiler.uplc.compact.CompactPhase;
@@ -36,15 +35,15 @@ public final class LoweringFixture {
     private LoweringFixture() {
     }
 
-    private static CompilerOptions options(OptimizationLevel level, boolean sourceMap) {
-        return new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(sourceMap);
+    private static CompilerOptions options(TestOptimization level, boolean sourceMap) {
+        return level.options().setSourceMapEnabled(sourceMap);
     }
 
-    private static CompileResult validator(String source, List<String> libraries, StdlibLookup stdlib, OptimizationLevel level, boolean sourceMap) {
+    private static CompileResult validator(String source, List<String> libraries, StdlibLookup stdlib, TestOptimization level, boolean sourceMap) {
         return new JulcCompiler(stdlib, options(level, sourceMap)).compile(source, libraries);
     }
 
-    private static CompileResult method(String source, String name, List<String> libraries, StdlibLookup stdlib, OptimizationLevel level, boolean sourceMap) {
+    private static CompileResult method(String source, String name, List<String> libraries, StdlibLookup stdlib, TestOptimization level, boolean sourceMap) {
         return new JulcCompiler(stdlib, options(level, sourceMap)).compileMethod(source, name, libraries);
     }
 
@@ -60,21 +59,21 @@ public final class LoweringFixture {
 
     /** {@link #assertSameAsReference}, with {@code libraries} as the pool and {@code stdlib} as the lookup. */
     public static void assertSameAsReference(String source, List<String> libraries, StdlibLookup stdlib) {
-        for (var level : HistoricalLevels.LEVELS) {
+        for (var level : TestOptimization.HISTORICAL) {
             for (boolean sourceMap : List.of(false, true)) {
-                FrozenReference.assertSame(what("validator", source, libraries, stdlib) + "|" + level + "|" + sourceMap,
+                FrozenReference.assertSame(what("validator", source, libraries, stdlib) + "|" + level.key() + "|" + sourceMap,
                         observed(validator(source, libraries, stdlib, level, sourceMap)));
             }
         }
         assertCompactWithoutRulesIsPv11Safe(options -> new JulcCompiler(stdlib, options).compile(source, libraries));
     }
 
-    /** ADR-079 I7: with its rules off, and in a source-map build with them on, the compact level is PV11_SAFE. */
+    /** ADR-079 I7: with its rules off, and in a source-map build with them on, the compact level is SAFE. */
     private static void assertCompactWithoutRulesIsPv11Safe(Function<CompilerOptions, CompileResult> compile) {
         for (boolean sourceMap : List.of(false, true)) {
-            var options = options(OptimizationLevel.PV11_COMPACT, sourceMap);
+            var options = options(TestOptimization.COMPACT, sourceMap);
             if (!sourceMap) CompactPhase.LEVEL_RULES.forEach(options::disableOptimizationRule);
-            assertEquals(observed(compile.apply(options(OptimizationLevel.PV11_SAFE, sourceMap))), observed(compile.apply(options)),
+            assertEquals(observed(compile.apply(options(TestOptimization.SAFE, sourceMap))), observed(compile.apply(options)),
                     "with a source map: " + sourceMap);
         }
     }
@@ -91,9 +90,9 @@ public final class LoweringFixture {
 
     /** {@link #assertSameMethodAsReference(String, String, StdlibLookup)}, with {@code libraries} as the pool. */
     public static void assertSameMethodAsReference(String source, String name, List<String> libraries, StdlibLookup stdlib) {
-        for (var level : HistoricalLevels.LEVELS) {
+        for (var level : TestOptimization.HISTORICAL) {
             for (boolean sourceMap : List.of(false, true)) {
-                FrozenReference.assertSame(what("method " + name, source, libraries, stdlib) + "|" + level + "|" + sourceMap,
+                FrozenReference.assertSame(what("method " + name, source, libraries, stdlib) + "|" + level.key() + "|" + sourceMap,
                         observed(method(source, name, libraries, stdlib, level, sourceMap)));
             }
         }
@@ -103,7 +102,7 @@ public final class LoweringFixture {
     /** {@link #assertSameRejectionAsReference}, with {@code libraries} as the pool and {@code stdlib} as the lookup. */
     public static void assertSameRejectionAsReference(String source, List<String> libraries, StdlibLookup stdlib) {
         assertSameRejection(what("validator", source, libraries, stdlib),
-                () -> validator(source, libraries, stdlib, OptimizationLevel.DEFAULT, false), UnaryOperator.identity());
+                () -> validator(source, libraries, stdlib, TestOptimization.SAFE, false), UnaryOperator.identity());
     }
 
     /** {@link #assertSameMethodRejectionAsReference(String, String)}, with {@code libraries} as the pool. */
@@ -112,12 +111,12 @@ public final class LoweringFixture {
     }
 
     /** A validator's result, with {@code libraries}. */
-    public static CompileResult validatorOf(String source, List<String> libraries, StdlibLookup stdlib, OptimizationLevel level) {
+    public static CompileResult validatorOf(String source, List<String> libraries, StdlibLookup stdlib, TestOptimization level) {
         return validator(source, libraries, stdlib, level, false);
     }
 
     /** The size of {@code name}'s script at {@code level}. */
-    public static int methodSize(String source, String name, OptimizationLevel level, boolean sourceMap, StdlibLookup stdlib) {
+    public static int methodSize(String source, String name, TestOptimization level, boolean sourceMap, StdlibLookup stdlib) {
         return UplcFlatEncoder.encodeProgram(method(source, name, List.of(), stdlib, level, sourceMap).program()).length;
     }
 
@@ -157,7 +156,7 @@ public final class LoweringFixture {
 
     private static void assertSameMethodRejectionAsReference(String source, String name, List<String> libraries, StdlibLookup stdlib, UnaryOperator<String> message) {
         assertSameRejection(what("method " + name, source, libraries, stdlib),
-                () -> method(source, name, libraries, stdlib, OptimizationLevel.DEFAULT, false), message);
+                () -> method(source, name, libraries, stdlib, TestOptimization.SAFE, false), message);
     }
 
     private static void assertSameRejection(String what, Executable compile, UnaryOperator<String> message) {
@@ -180,7 +179,7 @@ public final class LoweringFixture {
      * reference's words with their code (I2a).
      */
     public static CompilerDiagnostic assertMethodRejected(String source, String name, String code, int line) {
-        var e = assertThrows(CompilerException.class, () -> method(source, name, List.of(), null, OptimizationLevel.DEFAULT, false));
+        var e = assertThrows(CompilerException.class, () -> method(source, name, List.of(), null, TestOptimization.SAFE, false));
         var diagnostic = e.diagnostics().stream().filter(CompilerDiagnostic::isError).findFirst().orElseThrow();
         assertEquals(code, diagnostic.code(), e::getMessage);
         assertEquals(line, diagnostic.line(), e::getMessage);

@@ -8,9 +8,8 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import org.julclang.compiler.CompilationContext;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.pir.PirType;
 import org.julclang.compiler.uplc.BooleanProof.Scope;
@@ -59,11 +58,11 @@ class BooleanProofPropertyTest {
         };
     }
 
-    private static CompilationContext context(OptimizationLevel level) {
-        return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(level));
+    private static CompilationContext context(TestOptimization level) {
+        return CompilationContext.resolve(level.options());
     }
 
-    private static EvalResult evaluate(PirTerm term, OptimizationLevel level, boolean optimize) {
+    private static EvalResult evaluate(PirTerm term, TestOptimization level, boolean optimize) {
         var context = context(level);
         var lowered = new UplcGenerator(context, null).generate(term);
         return VM.evaluate(Program.plutusV3(optimize ? new UplcOptimizer(context).optimize(lowered) : lowered), BUDGET);
@@ -79,7 +78,7 @@ class BooleanProofPropertyTest {
     void aProvenTermIsABooleanOrProducesNoValue(@ForAll("terms") PirTerm term) {
         if (!BooleanProof.proves(term, Scope.EMPTY)) return;
         for (var optimize : List.of(false, true)) {
-            var result = evaluate(term, OptimizationLevel.PV11_SAFE, optimize);
+            var result = evaluate(term, TestOptimization.SAFE, optimize);
             assertNotEquals(Outcome.OTHER_VALUE, outcome(result),
                     () -> "proven, yet it produced a value that is not a boolean\n  term: " + term + "\n  result: " + result);
         }
@@ -97,11 +96,11 @@ class BooleanProofPropertyTest {
         var conditional = new PirTerm.IfThenElse(condition, one, two);
         EvalResult baseline;
         try {
-            baseline = evaluate(conditional, OptimizationLevel.BASELINE, false);
+            baseline = evaluate(conditional, TestOptimization.BASELINE, false);
         } catch (CompilerException unsupportedAtThisLevel) {
             return;
         }
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(TestOptimization.SAFE, TestOptimization.SAFE_O9)) {
             for (var optimize : List.of(false, true)) {
                 var result = evaluate(conditional, level, optimize);
                 if (outcome(baseline) == Outcome.EXHAUSTED || outcome(result) == Outcome.EXHAUSTED) continue;
@@ -125,8 +124,8 @@ class BooleanProofPropertyTest {
     void aTermAgreesWithItselfUnderStrictConditions(@ForAll("terms") PirTerm term) {
         var reference = strictConditions(term);
         for (var optimize : List.of(false, true)) {
-            var expected = evaluate(reference, OptimizationLevel.PV11_SAFE, optimize);
-            var actual = evaluate(term, OptimizationLevel.PV11_SAFE, optimize);
+            var expected = evaluate(reference, TestOptimization.SAFE, optimize);
+            var actual = evaluate(term, TestOptimization.SAFE, optimize);
             if (outcome(expected) == Outcome.EXHAUSTED || outcome(actual) == Outcome.EXHAUSTED) continue;
             assertEquals(expected.isSuccess(), actual.isSuccess(),
                     () -> "term: " + term + "\n  reference: " + expected + "\n  actual: " + actual);
@@ -186,7 +185,7 @@ class BooleanProofPropertyTest {
         var generator = new Generator(random);
         for (int i = 0; i < 30_000; i++) {
             var term = generator.term(5, List.of());
-            var result = evaluate(term, OptimizationLevel.PV11_SAFE, false);
+            var result = evaluate(term, TestOptimization.SAFE, false);
             var tally = BooleanProof.proves(term, Scope.EMPTY) ? proven : unproven;
             tally.merge(outcome(result), 1, Integer::sum);
             if (tally == unproven && result instanceof EvalResult.Success s) {

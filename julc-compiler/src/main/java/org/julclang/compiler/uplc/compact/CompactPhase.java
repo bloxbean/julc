@@ -17,12 +17,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The script-size rules of ADR-079 (D10), on the finished program of {@code PV11_SAFE}. None of the optimizer's passes runs
+ * The script-size rules of ADR-079 (D10), on the finished program of {@code SAFE}. None of the optimizer's passes runs
  * in it or after it: its constant folding and purity analysis know the PV11 operand limits only as far as their tables
  * do, and after inlining they would be asked about programs they have never seen (ADR-079 F4).
  * <p>
  * Each rule proves itself from the term alone, and is applied only to an {@linkplain LedgerEligibility eligible} program.
- * A program that is not, a source-map build, and a result that is not smaller stay as {@code PV11_SAFE} made them.
+ * A program that is not, a source-map build, and a result that is not smaller stay as {@code SAFE} made them.
  */
 public final class CompactPhase {
 
@@ -32,12 +32,18 @@ public final class CompactPhase {
      */
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
+    /** ADR-086. A separate trial before the ordinary compact rounds. */
+    public static final String DIRECT_RECURSION_RULE = DirectRecursion.RULE;
+
+    /** Legacy explicit requests accepted for replay of ADR-082 builds. */
+    public static final List<String> EXPERIMENTS = List.of(DIRECT_RECURSION_RULE);
+
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
 
     /** The rules of the compact level that {@code CompilerOptions.disableOptimizationRule} accepts there. */
-    public static final List<String> LEVEL_RULES = List.of(BOUNDARY_FUNCTIONS_RULE, SingleUseInline.RULE, CaseSimplify.RULE,
-            LeadingUnits.RULE, ClosedConstants.RULE);
+    public static final List<String> LEVEL_RULES = List.of(BOUNDARY_FUNCTIONS_RULE, DIRECT_RECURSION_RULE,
+            SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
@@ -60,7 +66,7 @@ public final class CompactPhase {
     }
 
     /**
-     * The program a compilation is to return whose {@code PV11_SAFE} result is {@code safe}: the smaller of that and what the
+     * The program a compilation is to return whose {@code SAFE} result is {@code safe}: the smaller of that and what the
      * rules make of it (I6). Records the report. Where the rules do not apply, it does nothing.
      * <p>
      * The two differ in nothing but the UPLC, so they have one compilation, with its diagnostics, provenance and everything a
@@ -77,6 +83,20 @@ public final class CompactPhase {
         var rewritten = rewrite(safe.term(), rules, Observer.NONE);
         var compact = new Program(safe.major(), safe.minor(), safe.patch(), rewritten.term());
         var report = compare(safe, compact, rewritten.steps(), context);
+        // Always compare the complete candidate with ordinary compact on this side of the fork.
+        // A lower intermediate node count alone says nothing about the final FLAT size.
+        if (context.ruleEnabled(DIRECT_RECURSION_RULE)) {
+            var trial = directRecursion(safe.term(), rules);
+            if (trial != null) {
+                var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
+                var measured = compare(safe, candidate, trial.steps(), context);
+                if (measured.emitted() == Emitted.COMPACT && (report.emitted() != Emitted.COMPACT
+                        || measured.compact().flatBytes() < report.compact().flatBytes())) {
+                    compact = candidate;
+                    report = measured;
+                }
+            }
+        }
         context.recordCompactReport(report);
         return report.emitted() == Emitted.COMPACT ? compact : safe;
     }
@@ -94,7 +114,7 @@ public final class CompactPhase {
     /** The report of a program that no rule may rewrite. */
     private static CompactReport notRewritten(Program safe, String ineligible) {
         var size = measured(safe);
-        return new CompactReport(Emitted.PV11_SAFE, ineligible, size, size, List.of());
+        return new CompactReport(Emitted.SAFE, ineligible, size, size, List.of());
     }
 
     /**
@@ -106,13 +126,23 @@ public final class CompactPhase {
         var safeSize = size(safe);
         var compactSize = measured(compact);
         boolean emitted = ineligible == null && compactSize.flatBytes() < safeSize.flatBytes();
-        return new CompactReport(emitted ? Emitted.COMPACT : Emitted.PV11_SAFE, ineligible, safeSize, compactSize, steps);
+        return new CompactReport(emitted ? Emitted.COMPACT : Emitted.SAFE, ineligible, safeSize, compactSize, steps);
     }
 
     /** {@code term}, which must be closed, after {@code rules}. */
     static Rewritten rewrite(Term term, Set<String> rules, Observer observer) {
+        return finish(term, Node.of(term), rules, new ArrayList<>(), observer);
+    }
+
+    private static Rewritten directRecursion(Term term, Set<String> rules) {
         var steps = new ArrayList<Step>();
-        Node program = rounds(Node.of(term), rules, steps, observer);
+        Node input = Node.of(term);
+        var trial = walked(DirectRecursion.RULE, "FIX", input, DirectRecursion.run(input), steps, Observer.NONE);
+        return steps.isEmpty() ? null : finish(term, trial, rules, steps, Observer.NONE);
+    }
+
+    private static Rewritten finish(Term term, Node input, Set<String> rules, List<Step> steps, Observer observer) {
+        Node program = rounds(input, rules, steps, observer);
         if (rules.contains(LeadingUnits.RULE)) program = leadingUnits(program, rules, steps, observer);
         if (rules.contains(ClosedConstants.RULE)) {
             // Once and last: nothing after it undoes what it shares.

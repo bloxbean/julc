@@ -4,6 +4,7 @@ import org.julclang.compiler.frontend.javac.lower.FrozenReference;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JavaLibraryProvider;
 import org.julclang.compiler.JulcCompiler;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.backend.LibraryType.Reference;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.core.flat.UplcFlatEncoder;
@@ -117,9 +118,11 @@ class JavacExportsTest {
             var actual = javac.materialize(List.of(request));
             var binding = actual.binding(request);
             var term = new PirTerm.Var(binding.name(), binding.type());
-            FrozenReference.assertSame("a specialization|" + request.describe(), withoutKeyDigests(binding + "|" + actual.definitions().keySet()) + "|"
-                    + hex(UplcFlatEncoder.encodeProgram(FunctionProgramTest.compile(program(term, binding.type(),
-                            new LinkedHashMap<>(), List.of(actual))).program())));
+            var function = program(term, binding.type(), new LinkedHashMap<>(), List.of(actual));
+            var compiled = new CompilerBackend().compile(function, TestOptimization.SAFE.options());
+            FrozenReference.assertSame("a specialization|" + request.describe(),
+                    withoutKeyDigests(binding + "|" + actual.definitions().keySet()) + "|"
+                            + hex(UplcFlatEncoder.encodeProgram(compiled.program())));
         }
     }
 

@@ -139,15 +139,18 @@ class EvaluateToolTest {
     }
 
     @Test
-    void accepts_costed_optimization_without_profile() {
+    void accepts_compact_with_promotion_without_cost_profile() {
         var req = new McpSchema.CallToolRequest("julc_evaluate", Map.of(
                 "source", "class X { static long x() { return 1; } }",
                 "method", "x",
-                "optimization", "pv11-costed"));
+                "optimization", "compact", "listToArrayPromotion", true));
         var res = EvaluateTool.handle(req, jsonMapper);
         @SuppressWarnings("unchecked")
         var body = (Map<String, Object>) res.structuredContent();
         assertEquals(Boolean.TRUE, body.get("ok"), body.toString());
+        var optimization = (Map<?, ?>) body.get("optimization");
+        assertEquals("pv11-compact-preview2", optimization.get("level"));
+        assertEquals(true, optimization.get("listToArrayPromotion"));
     }
 
     @Test

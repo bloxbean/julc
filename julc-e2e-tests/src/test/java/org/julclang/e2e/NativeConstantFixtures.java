@@ -36,14 +36,16 @@ final class NativeConstantFixtures {
     record Scenario(String name, long datum, long redeemer) {}
     record Rejection(PlutusData data, String javaCause, String haskellCause) {}
 
-    static void assertGolden(Kind kind, OptimizationLevel level, Scenario scenario, CompileResult compiled,
+    static void assertGolden(Kind kind, OptimizationLevel level, boolean promotion, Scenario scenario, CompileResult compiled,
                              long cpu, long memory) throws IOException {
         var pins = new Properties();
         try (var stream = NativeConstantFixtures.class.getResourceAsStream("/native-constants-pv11.properties")) {
             assertNotNull(stream, "Missing reviewed native constant regression pins");
             pins.load(stream);
         }
-        String key = kind + "." + level + "." + scenario.name();
+        // The pinned PV11 ledger predates the level rename in ADR-083.
+        String column = promotion ? "PV11_COSTED" : level == OptimizationLevel.SAFE ? "PV11_SAFE" : level.name();
+        String key = kind + "." + column + "." + scenario.name();
         String actual = JulcScriptAdapter.scriptHash(compiled.program()) + ","
                 + UplcFlatEncoder.encodeProgram(compiled.program()).length + "," + cpu + "," + memory;
         assertNotNull(pins.getProperty(key), "Missing regression row " + key);
@@ -52,8 +54,9 @@ final class NativeConstantFixtures {
 
     static Stream<Arguments> cases() {
         return Stream.of(Kind.values()).flatMap(kind -> Stream.of(
-                OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)
-                .map(level -> Arguments.of(kind, level)));
+                Arguments.of(kind, OptimizationLevel.BASELINE, false),
+                Arguments.of(kind, OptimizationLevel.SAFE, false),
+                Arguments.of(kind, OptimizationLevel.SAFE, true)));
     }
 
     static String source(Kind kind) {
@@ -137,9 +140,9 @@ final class NativeConstantFixtures {
         return new Rejection(PlutusData.integer(value), "Error term encountered", "Caused by: (error)");
     }
 
-    static CompileResult compile(Kind kind, OptimizationLevel level) {
+    static CompileResult compile(Kind kind, OptimizationLevel level, boolean promotion) {
         var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                new CompilerOptions().setOptimizationLevel(level));
+                new CompilerOptions().setOptimizationLevel(level).setListToArrayPromotion(promotion));
         var compiled = compiler.compile(source(kind));
         assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
         var flat = UplcFlatEncoder.encodeProgram(compiled.program());

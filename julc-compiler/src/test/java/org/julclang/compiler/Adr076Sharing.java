@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * ADR-076 in the tests of other rules. Its two rules change bytes and budgets at {@code PV11_SAFE} and
- * {@code PV11_COSTED}, so a test that holds another rule to its own byte, size or budget guarantee compiles the same
+ * ADR-076 in the tests of other rules. Its two rules change bytes and budgets at {@code SAFE} and
+ * {@code COSTED}, so a test that holds another rule to its own byte, size or budget guarantee compiles the same
  * program with both ADR-076 rules off ({@link #off}) and compares that, and holds the program with the rules on to
  * ADR-076's own guarantees: it is the rules-off program with its closed values bound at the root (D2, I1), and its
  * budget is at most the rules-off budget plus the bindings' steps (I2).

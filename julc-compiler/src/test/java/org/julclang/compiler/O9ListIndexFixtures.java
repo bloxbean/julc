@@ -9,7 +9,7 @@ import java.util.List;
  * costed list-to-array promotion must rewrite, must leave alone, or must rewrite only in part.
  * Each fixture is its own class so rule provenance is attributable to one method. Every
  * fixture is evaluated on Java, Truffle and Scalus by {@link O9ListIndexPromotionTest};
- * {@code promotes} is the expected rule provenance at {@code PV11_COSTED}, {@code arrays} the
+ * {@code promotes} is the expected rule provenance at SAFE with promotion, {@code arrays} the
  * number of {@code ListToArray} bindings expected, and {@code sitesLeft} the number of
  * recursive {@code get} sites that must survive (unpromoted scopes).
  */

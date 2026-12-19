@@ -89,7 +89,7 @@ class O9DropListAlternativeTest {
 
     private static Program compile(String method) {
         var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
-                .setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+                .setOptimizationLevel(OptimizationLevel.SAFE))
                 .compileMethod(SOURCE, method);
         assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
         return compiled.program();

@@ -5,6 +5,7 @@ import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
 import org.julclang.compiler.JulcCompiler;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.codegen.SharedBindings;
 import org.julclang.compiler.uplc.UplcOptimizer;
 import org.julclang.core.PlutusData;
@@ -78,7 +79,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CounterBenchmarkTest {
 
-    /** The size target of this branch for {@code PlainCounter} at PV11_SAFE with both rules on (measured: 2,749). */
+    /** The size target of this branch for {@code PlainCounter} at SAFE with both rules on (measured: 2,749). */
     private static final int MAX_JULC_FLAT_BYTES = 2_750;
 
     /** The PV11 cost model charges every CEK machine step the same: 16000 CPU and 100 memory. */
@@ -173,11 +174,11 @@ class CounterBenchmarkTest {
     static void compileAndRunEverything() throws IOException {
         vm = CompilerTestVm.pv11();
         String source = resource("/size/PlainCounter.java.txt");
-        julcOn = julc("JuLC on", source, new CompilerOptions());
-        julcO16Off = julc("JuLC o16 off", source, new CompilerOptions().disableOptimizationRule(SharedBindings.RULE));
+        julcOn = julc("JuLC on", source, TestOptimization.SAFE.options());
+        julcO16Off = julc("JuLC o16 off", source, TestOptimization.SAFE.options().disableOptimizationRule(SharedBindings.RULE));
         julcO17Off = julc("JuLC o17 off", source,
-                new CompilerOptions().disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
-        julcOff = julc("JuLC off", source, new CompilerOptions()
+                TestOptimization.SAFE.options().disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
+        julcOff = julc("JuLC off", source, TestOptimization.SAFE.options()
                 .disableOptimizationRule(SharedBindings.RULE)
                 .disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
         julcVariants = List.of(julcOn, julcO16Off, julcO17Off, julcOff);
@@ -272,7 +273,7 @@ class CounterBenchmarkTest {
         int on = julcOn.flatSize();
         int off = julcOff.flatSize();
         int aikenFlat = aiken.flatSize();
-        System.out.printf("%nPlainCounter size (flat bytes, PV11_SAFE)%n");
+        System.out.printf("%nPlainCounter size (flat bytes, SAFE)%n");
         System.out.printf("  JuLC, o16 and o17 on : %5d  (%.2fx Aiken)%n", on, ratio(on, aikenFlat));
         System.out.printf("  JuLC, o16 off        : %5d%n", julcO16Off.flatSize());
         System.out.printf("  JuLC, o17 off        : %5d%n", julcO17Off.flatSize());

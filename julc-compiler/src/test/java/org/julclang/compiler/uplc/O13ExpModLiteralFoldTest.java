@@ -80,7 +80,7 @@ class O13ExpModLiteralFoldTest {
     @Test
     void safeReportUsesStableRuleAndReducesFlatSize() {
         var term = expMod(2, 123, 7919);
-        var result = optimizer(OptimizationLevel.PV11_SAFE).optimizeWithReport(term);
+        var result = optimizer(OptimizationLevel.SAFE).optimizeWithReport(term);
 
         assertTrue(result.appliedPasses().contains(UplcOptimizer.PV11_EXP_MOD_LITERAL_RULE));
         assertTrue(UplcFlatEncoder.encodeProgram(Program.plutusV3(result.term())).length
@@ -91,7 +91,7 @@ class O13ExpModLiteralFoldTest {
     void compilerPipelineAppliesLiteralFold() {
         var candidate = new JulcCompiler(
                 StdlibRegistry.defaultRegistry(),
-                new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+                new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))
                 .compileMethod(SOURCE, "literals");
 
         assertTrue(candidate.optimizationReport().appliedRules()
@@ -105,7 +105,7 @@ class O13ExpModLiteralFoldTest {
         var term = Term.apply(
                 Term.lam("expMod", expMod(Term.var(1), 2, 5, 13)),
                 Term.builtin(DefaultFun.ExpModInteger));
-        var result = optimizer(OptimizationLevel.PV11_SAFE).optimizeWithReport(term);
+        var result = optimizer(OptimizationLevel.SAFE).optimizeWithReport(term);
 
         var constant = assertInstanceOf(Term.Const.class, result.term());
         assertEquals(BigInteger.valueOf(6),
@@ -119,7 +119,7 @@ class O13ExpModLiteralFoldTest {
                 Term.lam("expMod", Term.lam("ignored",
                         expMod(Term.var(2), 2, 5, 13))),
                 Term.builtin(DefaultFun.ExpModInteger));
-        var nestedResult = optimizer(OptimizationLevel.PV11_SAFE)
+        var nestedResult = optimizer(OptimizationLevel.SAFE)
                 .optimizeWithReport(nestedUse);
         var lambda = assertInstanceOf(Term.Lam.class, nestedResult.term());
         assertInstanceOf(Term.Const.class, lambda.body());
@@ -129,7 +129,7 @@ class O13ExpModLiteralFoldTest {
                         expMod(Term.var(1), 2, 5, 13))),
                 Term.builtin(DefaultFun.ExpModInteger));
         assertEquals(shadowedUse,
-                optimizer(OptimizationLevel.PV11_SAFE).foldLiteralExpMod(shadowedUse));
+                optimizer(OptimizationLevel.SAFE).foldLiteralExpMod(shadowedUse));
     }
 
     @Test
@@ -139,18 +139,18 @@ class O13ExpModLiteralFoldTest {
                         expMod(Term.var(2), Term.var(1), 5, 13))),
                 Term.builtin(DefaultFun.ExpModInteger));
 
-        assertEquals(term, optimizer(OptimizationLevel.PV11_SAFE).foldLiteralExpMod(term));
+        assertEquals(term, optimizer(OptimizationLevel.SAFE).foldLiteralExpMod(term));
     }
 
     private static void assertFold(Term term, long expected) {
-        var folded = optimizer(OptimizationLevel.PV11_SAFE).foldLiteralExpMod(term);
+        var folded = optimizer(OptimizationLevel.SAFE).foldLiteralExpMod(term);
         var constant = assertInstanceOf(Term.Const.class, folded);
         var integer = assertInstanceOf(Constant.IntegerConst.class, constant.value());
         assertEquals(BigInteger.valueOf(expected), integer.value());
     }
 
     private static void assertNotFolded(Term term) {
-        assertEquals(term, optimizer(OptimizationLevel.PV11_SAFE).foldLiteralExpMod(term));
+        assertEquals(term, optimizer(OptimizationLevel.SAFE).foldLiteralExpMod(term));
     }
 
     private static Term expMod(

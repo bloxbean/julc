@@ -28,7 +28,7 @@ class O2CaseBoolLoweringTest {
     @Test
     void safeLevelUsesFalseThenTrueCaseBranches() {
         var baseline = compile(OptimizationLevel.BASELINE, false);
-        var candidate = compile(OptimizationLevel.PV11_SAFE, false);
+        var candidate = compile(OptimizationLevel.SAFE, false);
 
         assertTrue(builtinCount(baseline.program().term(), DefaultFun.IfThenElse) > 0);
         assertEquals(0, builtinCount(candidate.program().term(), DefaultFun.IfThenElse));
@@ -41,22 +41,22 @@ class O2CaseBoolLoweringTest {
     }
 
     @Test
-    void defaultAndExplicitSafeRemainByteIdentical() {
+    void defaultAndExplicitCompactRemainByteIdentical() {
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "choose");
-        var safe = compile(OptimizationLevel.PV11_SAFE, false);
+        var compact = compile(OptimizationLevel.COMPACT, false);
 
         assertArrayEquals(
                 UplcFlatEncoder.encodeProgram(defaults.program()),
-                UplcFlatEncoder.encodeProgram(safe.program()));
+                UplcFlatEncoder.encodeProgram(compact.program()));
         assertTrue(caseCount(defaults.program().term()) > 0);
-        assertEquals(OptimizationLevel.PV11_SAFE,
+        assertEquals(OptimizationLevel.COMPACT,
                 defaults.optimizationReport().level());
     }
 
     @Test
     void typedLoweringRemainsEnabledWithSourceMaps() {
-        var candidate = compile(OptimizationLevel.PV11_SAFE, true);
+        var candidate = compile(OptimizationLevel.SAFE, true);
 
         assertNotNull(candidate.sourceMap());
         assertTrue(caseCount(candidate.program().term()) > 0);

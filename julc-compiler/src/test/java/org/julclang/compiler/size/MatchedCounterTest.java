@@ -45,11 +45,11 @@ class MatchedCounterTest {
     @BeforeAll
     static void compile() throws IOException {
         control = read("control", HexFormat.of().parseHex(resource(ROOT + "control.flat.hex").strip()));
-        var original = julc("original", resource(ROOT + "MatchedCounter.java.txt"), new CompilerOptions());
+        var original = julc("original", resource(ROOT + "MatchedCounter.java.txt"), new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         assertArrayEquals(control.hash(), original.hash(), "original safe script drifted");
         String source = resource(ROOT + "CompactCounter.java.txt");
-        safe = compiled(source, OptimizationLevel.PV11_SAFE);
-        compact = compiled(source, OptimizationLevel.PV11_COMPACT);
+        safe = compiled(source, OptimizationLevel.SAFE);
+        compact = compiled(source, OptimizationLevel.COMPACT);
     }
 
     private static Script compiled(String source, OptimizationLevel level) {

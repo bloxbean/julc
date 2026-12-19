@@ -1,8 +1,7 @@
 package org.julclang.compiler.pir;
 
 import org.julclang.compiler.CompilationContext;
-import org.julclang.compiler.CompilerOptions;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,8 +102,8 @@ class DeepTermPassesTest {
         return result.get();
     }
 
-    private static CompilationContext context(OptimizationLevel level) {
-        return CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(level));
+    private static CompilationContext context(TestOptimization level) {
+        return CompilationContext.resolve(level.options());
     }
 
     /** {@code headList(sndPair(unConstrData(x)))}: the first field of the record {@code x}. */
@@ -122,7 +121,7 @@ class DeepTermPassesTest {
         int depth = 10_000;
         var reads = apply(DefaultFun.EqualsData, firstField("x"), firstField("x"));
         var term = deep(spine, depth, reads);
-        var lowered = onSmallStack(() -> new ValueConversionSharingPass(context(OptimizationLevel.PV11_SAFE), Map.of())
+        var lowered = onSmallStack(() -> new ValueConversionSharingPass(context(TestOptimization.SAFE), Map.of())
                 .lower(term).term());
         var shared = assertInstanceOf(PirTerm.Let.class, leads ? lowered : bottom(spine, depth, lowered));
         assertEquals("#field-0", shared.name());
@@ -136,7 +135,7 @@ class DeepTermPassesTest {
     @EnumSource(Spine.class)
     void projectionSharingKeepsADeepTermWithNothingToShare(Spine spine) throws InterruptedException {
         var term = deep(spine, DEEP, apply(DefaultFun.EqualsData, firstField("x"), firstField("y")));
-        assertSame(term, onSmallStack(() -> new ValueConversionSharingPass(context(OptimizationLevel.PV11_SAFE), Map.of())
+        assertSame(term, onSmallStack(() -> new ValueConversionSharingPass(context(TestOptimization.SAFE), Map.of())
                 .lower(term).term()));
     }
 
@@ -161,7 +160,7 @@ class DeepTermPassesTest {
         var sites = apply(DefaultFun.EqualsData, get(xs, 0), get(xs, 1));
         var term = new PirTerm.Let("xs", apply(DefaultFun.UnListData, new PirTerm.Var("d", DATA)), deep(spine, PLACED, sites));
         var lowered = assertInstanceOf(PirTerm.Let.class, onSmallStack(() ->
-                new ListIndexPromotionPass(context(OptimizationLevel.PV11_COSTED), Map.of()).lower(term).term()));
+                new ListIndexPromotionPass(context(TestOptimization.SAFE_O9), Map.of()).lower(term).term()));
         var array = assertInstanceOf(PirTerm.Let.class, bottom(spine, PLACED, lowered.body()));
         assertEquals("#array-0", array.name());
         assertEquals(new PirTerm.App(new PirTerm.Builtin(DefaultFun.ListToArray), xs), array.value());
@@ -174,7 +173,7 @@ class DeepTermPassesTest {
         var xs = new PirTerm.Var("xs", LIST);
         var term = deep(spine, DEEP, apply(DefaultFun.EqualsData, get(xs, 0), get(xs, 1)));
         assertSame(term, onSmallStack(() ->
-                new ListIndexPromotionPass(context(OptimizationLevel.PV11_COSTED), Map.of()).lower(term).term()));
+                new ListIndexPromotionPass(context(TestOptimization.SAFE_O9), Map.of()).lower(term).term()));
     }
 
     @ParameterizedTest
@@ -186,7 +185,7 @@ class DeepTermPassesTest {
         var value = deep(spine, DEEP, apply(DefaultFun.UnListData, new PirTerm.Var("d", DATA)));
         var term = new PirTerm.Let("xs", value, apply(DefaultFun.EqualsData, get(xs, 0), get(xs, 1)));
         var lowered = assertInstanceOf(PirTerm.Let.class, onSmallStack(() ->
-                new ListIndexPromotionPass(context(OptimizationLevel.PV11_COSTED), Map.of()).lower(term).term()));
+                new ListIndexPromotionPass(context(TestOptimization.SAFE_O9), Map.of()).lower(term).term()));
         assertEquals(spine == Spine.LET_BODY ? 2 : 0, countIndexArray(lowered.body()));
     }
 

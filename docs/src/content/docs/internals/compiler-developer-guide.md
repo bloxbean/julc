@@ -144,10 +144,9 @@ variable lookup. Gate: the exact PV11 target and a safe level as for O4/O5, but
 on `VALUE_CONSTANTS` instead of `CASE_ON_BUILTIN_CONSTANTS`; rule provenance is
 `pv11.o8.value-sharing`; NONE/BASELINE keep their bytes.
 
-`ListIndexPromotionPass` (ADR-043, O9) runs between the two passes above and is
-the first costed-only rule: its gate is the exact PV11 target,
-`OptimizationLevel.pv11CostedRulesEnabled()` (the opt-in `PV11_COSTED` level,
-independent of cost profiles), `ARRAY_CONSTANTS`, and both array builtins on the resolved feature
+`ListIndexPromotionPass` (ADR-043, O9) runs between the two passes above.
+It requires the exact PV11 target, `CompilationContext.listToArrayPromotion()`
+(an explicit option on SAFE or COMPACT), `ARRAY_CONSTANTS`, and both array builtins on the resolved feature
 profile. For a `Let`, lambda-parameter or match-field binding of a list variable
 whose scope holds the recursive `JulcList.get` lowering
 (`PirHelpers.recursiveListGet`, recognised structurally through the shared
@@ -179,8 +178,8 @@ and so is every alias of it, including the loop lowering's post-loop
 `let xs = xs`, and so is every helper parameter or result such a value reaches.
 `ListToArray` is total and pure on a list, so placement is a budget decision; an
 out-of-range index fails at `IndexArray` instead of inside the traversal (the
-ADR-043 failure contract, costed profile only). Rule provenance is `pv11.o9.list-to-array`; NONE/BASELINE/PV11_SAFE keep
-their bytes, and `MultiIndexArray` is never emitted.
+ADR-043 failure contract for promoted reads). Rule provenance is `pv11.o9.list-to-array`.
+Builds without the option keep their bytes. `MultiIndexArray` is never emitted.
 
 ADR-044 (O15) generalises `ValueConversionSharingPass` from one unit class to
 three, under the same leading rule. A *unit* is a closed, deterministic
@@ -214,9 +213,9 @@ binders, so neither produces chains; nested projections (`ctx.txInfo()`,
 `txInfo.outputs()` on a local or parameter, loop items, cast locals) do. Gate:
 the exact PV11 target and a safe level, no capability (the builtins predate
 PV11; the gate is rollout policy); provenance `pv11.o15.projection-sharing`.
-Because O15 binds a projected list once, ADR-043 sees that binding as a proven
-list and promotes `b.items().get(i)` sites at the costed profile that it could
-not reach before.
+O15 binds a projected list once. When promotion is enabled, ADR-043 can use
+that binding to promote repeated reads such as `b.items().get(i)` even when
+the original projection would have prevented promotion.
 
 ADR-045 (O14) adds `ValueLiteralFoldPass`, which runs first among the PIR-to-PIR
 passes (its machinery is the abstract `LiteralFoldPass`, shared with ADR-046's

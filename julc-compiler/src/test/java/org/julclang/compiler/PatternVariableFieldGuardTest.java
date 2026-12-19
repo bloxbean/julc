@@ -40,7 +40,7 @@ class PatternVariableFieldGuardTest {
     private static final String SHAPES = " JulcList<Sh> shapes = JulcList.of(new Sq(BigInteger.TWO),"
             + " new Ci(BigInteger.TEN), new Sq(BigInteger.valueOf(7)));";
     private static final List<OptimizationLevel> LEVELS = List.of(
-            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.PV11_SAFE);
+            OptimizationLevel.NONE, OptimizationLevel.BASELINE, OptimizationLevel.SAFE);
 
     private static String source(String members) {
         return IMPORTS + "public class Probe {\n" + members + "\n}";

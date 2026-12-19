@@ -47,11 +47,19 @@ public interface CorpusRecorder {
      * @param sourceMap           whether a source map was requested
      * @param disabledRules       the disabled optimization rules, sorted
      * @param optimizationLevel   the optimization level
+     * @param listToArrayPromotion whether O9 was requested
+     * @param compactExperiments  selected versioned experiments, sorted
      */
     record Options(String targetProfileId, String costProfile, boolean sourceMap, List<String> disabledRules,
-                   OptimizationLevel optimizationLevel) {
+                   OptimizationLevel optimizationLevel, boolean listToArrayPromotion, List<String> compactExperiments) {
+
+        public Options(String targetProfileId, String costProfile, boolean sourceMap, List<String> disabledRules,
+                       OptimizationLevel optimizationLevel) {
+            this(targetProfileId, costProfile, sourceMap, disabledRules, optimizationLevel, false, List.of());
+        }
 
         public Options {
+            compactExperiments = List.copyOf(new TreeSet<>(compactExperiments));
             disabledRules = List.copyOf(new TreeSet<>(disabledRules));
         }
 
@@ -61,7 +69,7 @@ public interface CorpusRecorder {
             return new Options(context.target().profileId(),
                     profile == null ? null : profile.profileId() + " " + profile.parameterHash(),
                     context.isSourceMapEnabled(), List.copyOf(context.disabledOptimizationRules()),
-                    context.requestedOptimizationLevel());
+                    context.requestedOptimizationLevel(), context.listToArrayPromotion(), List.copyOf(context.compactExperiments()));
         }
 
         /** The options as they are now (for the cases the ledger builds; a compilation records its context). */
@@ -70,7 +78,7 @@ public interface CorpusRecorder {
             return new Options(options.getTarget().profileId(),
                     profile == null ? null : profile.profileId() + " " + profile.parameterHash(),
                     options.isSourceMapEnabled(), List.copyOf(options.getDisabledOptimizationRules()),
-                    options.getOptimizationLevel());
+                    options.getOptimizationLevel(), options.isListToArrayPromotion(), List.copyOf(options.getCompactExperiments()));
         }
     }
 
@@ -117,6 +125,9 @@ public interface CorpusRecorder {
         text.append("sourceMap: ").append(options.sourceMap()).append('\n');
         if (!options.disabledRules().isEmpty()) {
             text.append("disabledRules: ").append(String.join(",", options.disabledRules())).append('\n');
+        }
+        if (!options.compactExperiments().isEmpty()) {
+            text.append("compactExperiments: ").append(String.join(",", options.compactExperiments())).append('\n');
         }
         if (mainRef != null) text.append("source: ").append(mainRef).append('\n');
         for (String library : libraryRefs) text.append("library: ").append(library).append('\n');

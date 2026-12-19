@@ -1,8 +1,7 @@
 package org.julclang.compiler.uplc;
 
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 import org.julclang.core.Program;
@@ -244,18 +243,18 @@ class ClosedValueSharingTest {
     void aCompiledProgramWithTheRuleIsTheProgramWithoutItAfterSubstitution() throws Exception {
         String source = new String(ClosedValueSharingTest.class.getResourceAsStream("/size/PlainCounter.java.txt")
                 .readAllBytes(), StandardCharsets.UTF_8);
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
-            var on = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level))
+        for (var level : List.of(TestOptimization.SAFE, TestOptimization.SAFE_O9)) {
+            var on = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options())
                     .compile(source);
-            var off = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level)
+            var off = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options()
                     .disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE)).compile(source);
             assertTrue(on.optimizationReport().appliedRules().contains(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
             assertEquals(off.program().term(), SharedClosedValues.unshare(on.program().term()), level.name());
             assertTrue(UplcFlatEncoder.encodeProgram(on.program()).length < UplcFlatEncoder.encodeProgram(off.program()).length);
         }
-        // Below PV11_SAFE the rule does not run.
+        // Below SAFE the rule does not run.
         var baseline = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE)).compile(source);
+                TestOptimization.BASELINE.options()).compile(source);
         assertTrue(!baseline.optimizationReport().appliedRules().contains(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
     }
 

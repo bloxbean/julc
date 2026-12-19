@@ -141,7 +141,7 @@ public final class PirBackend {
         var program = new Program(version.major(), version.minor(), version.patch(), uplc);
         UplcTargetValidator.validate(program, context, stage);
         if (optimize && context.compactRulesApply()) {
-            // ADR-079 D10: after everything PV11_SAFE does, on its valid result, and none of its passes runs again.
+            // ADR-079 D10: after everything SAFE does, on its valid result, and none of its passes runs again.
             var chosen = CompactPhase.run(program, context);
             if (chosen != program) UplcTargetValidator.validate(chosen, context, "compact phase");
             program = chosen;

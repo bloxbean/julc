@@ -5,12 +5,12 @@ import java.util.Objects;
 
 /**
  * What the script-size rules of ADR-079 did to one compilation (D11). It is beside {@link OptimizationReport}, whose rules
- * are those of {@code PV11_SAFE}'s result, from which the compact one is made.
+ * are those of {@code SAFE}'s result, from which the compact one is made.
  *
  * @param emitted    which of the two results the compilation returned
  * @param ineligible why a result is not a program the ledger's deserializer is known to accept, or null: no rule applies to
- *                   such a program, and such a result is not returned in place of {@code PV11_SAFE}'s
- * @param safe       the size of {@code PV11_SAFE}'s result, or null for one that is ineligible because a constant of it is
+ *                   such a program, and such a result is not returned in place of {@code SAFE}'s
+ * @param safe       the size of {@code SAFE}'s result, or null for one that is ineligible because a constant of it is
  *                   nested too deeply, or is too large, for JuLC to encode: that is a limit of JuLC, not of the ledger
  * @param compact    the size of the rules' result, or {@code safe} if none was built; null as {@code safe} can be
  * @param steps      the rules that changed the program, in the order they did; D3 first where its candidate is emitted,
@@ -21,8 +21,8 @@ import java.util.Objects;
 public record CompactReport(Emitted emitted, String ineligible, Size safe, Size compact, List<Step> steps, Size withoutD3,
                             Size withD3) {
 
-    /** The result a compilation returns: the smaller, and {@code PV11_SAFE}'s on a tie. */
-    public enum Emitted { PV11_SAFE, COMPACT }
+    /** The result a compilation returns: the smaller, and {@code SAFE}'s on a tie. */
+    public enum Emitted { SAFE, COMPACT }
 
     /** A program's FLAT bytes and its number of term nodes. */
     public record Size(int flatBytes, int nodes) {

@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LedgerEligibilityTest {
 
     private static final CompilationContext CONTEXT =
-            CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+            CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
     private static final Term ONE = Term.const_(Constant.integer(1));
 
     @Test
@@ -219,14 +219,14 @@ class LedgerEligibilityTest {
             try {
                 for (var constant : constants) {
                     var program = Program.plutusV3(Term.apply(Term.lam("x", Term.var(1)), Term.const_(constant)));
-                    var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+                    var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
                     assertSame(program, CompactPhase.run(program, context));
                     var report = context.compactReport();
-                    assertEquals(CompactReport.Emitted.PV11_SAFE, report.emitted());
+                    assertEquals(CompactReport.Emitted.SAFE, report.emitted());
                     assertTrue(report.ineligible().contains("nested") || report.ineligible().contains("too large"), report.ineligible());
                     assertNull(report.safe());
                     var candidate = CompactPhase.compare(Program.plutusV3(ONE), program, List.of(), context);
-                    assertEquals(CompactReport.Emitted.PV11_SAFE, candidate.emitted());
+                    assertEquals(CompactReport.Emitted.SAFE, candidate.emitted());
                     assertNull(candidate.compact());
                     // Beside a free variable too, whichever is met first.
                     for (var open : List.of(Term.apply(Term.const_(constant), Term.var(1)), Term.apply(Term.var(1), Term.const_(constant)))) {
@@ -275,11 +275,11 @@ class LedgerEligibilityTest {
         var thread = new Thread(null, () -> {
             try {
                 for (var constant : constants) {
-                    var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+                    var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
                     CompactPhase.run(Program.plutusV3(Term.apply(Term.lam("x", Term.var(1)), Term.const_(constant))), context);
                     assertNull(context.compactReport().ineligible());
                 }
-                var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+                var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
                 CompactPhase.run(Program.plutusV3(new Term.Constr(0, Collections.nCopies(4, Term.apply(
                         Term.builtin(DefaultFun.UnMapData), Term.const_(Constant.data(maps(64))))))), context);
                 var apart = new java.util.ArrayList<Term>();
@@ -441,12 +441,12 @@ class LedgerEligibilityTest {
         Term half = Term.const_(Constant.byteString(new byte[2_500_000]));
         var twice = Program.plutusV3(new Term.Constr(0, List.of(half, half)));
         assertEquals("its constants are too large", LedgerEligibility.problem(twice, CONTEXT).orElseThrow());
-        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_COMPACT));
+        var context = CompilationContext.resolve(new CompilerOptions().setOptimizationLevel(OptimizationLevel.COMPACT));
         CompactPhase.run(twice, context);
         assertNull(context.compactReport().safe());
     }
 
-    /** I6: the smaller, PV11_SAFE's on a tie, and never an ineligible one; each is measured. */
+    /** I6: the smaller, SAFE's on a tie, and never an ineligible one; each is measured. */
     @Test
     void theSmallerEligibleProgramIsChosen() {
         var small = Program.plutusV3(Term.const_(Constant.unit()));
@@ -455,10 +455,10 @@ class LedgerEligibilityTest {
         var large = Program.plutusV3(Term.lam("x", Term.const_(Constant.string("large"))));
         var open = Program.plutusV3(Term.var(1));
         assertEquals(CompactReport.Emitted.COMPACT, CompactPhase.compare(large, small, List.of(), CONTEXT).emitted());
-        assertEquals(CompactReport.Emitted.PV11_SAFE, CompactPhase.compare(small, large, List.of(), CONTEXT).emitted());
-        assertEquals(CompactReport.Emitted.PV11_SAFE, CompactPhase.compare(tied, other, List.of(), CONTEXT).emitted());
+        assertEquals(CompactReport.Emitted.SAFE, CompactPhase.compare(small, large, List.of(), CONTEXT).emitted());
+        assertEquals(CompactReport.Emitted.SAFE, CompactPhase.compare(tied, other, List.of(), CONTEXT).emitted());
         var refused = CompactPhase.compare(large, open, List.of(), CONTEXT);
-        assertEquals(CompactReport.Emitted.PV11_SAFE, refused.emitted());
+        assertEquals(CompactReport.Emitted.SAFE, refused.emitted());
         assertEquals("a free variable", refused.ineligible());
         assertEquals(CompactPhase.size(large), refused.safe());
         assertEquals(CompactPhase.size(open), refused.compact());

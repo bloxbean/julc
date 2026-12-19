@@ -66,7 +66,7 @@ class O15ProjectionSharingTest {
     void safeProfileSharesLeadingProjectionsAndStaysObservationallyEquivalentOnEveryBackend() throws IOException {
         for (int i = 0; i < FIXTURES.size(); i++) {
             var fixture = FIXTURES.get(i);
-            for (var level : HistoricalLevels.LEVELS) {
+            for (var level : TestOptimization.HISTORICAL) {
                 for (boolean maps : List.of(false, true)) {
                     String label = fixture.name() + "/" + level + "/" + maps;
                     var compiled = compile(fixture.source(), fixture.method(), level, maps);
@@ -75,7 +75,7 @@ class O15ProjectionSharingTest {
                     var bytes = UplcFlatEncoder.encodeProgram(program);
                     assertArrayEquals(bytes, UplcFlatEncoder.encodeProgram(
                             compile(fixture.source(), fixture.method(), level, maps).program()), label);
-                    boolean expectRule = level.pv11SafeRulesEnabled() && fixture.shares();
+                    boolean expectRule = level.base.pv11SafeRulesEnabled() && fixture.shares();
                     var rules = compiled.optimizationReport().appliedRules();
                     assertEquals(expectRule, rules.contains(ValueConversionSharingPass.PROJECTION_RULE), label);
                     assertFalse(rules.contains(ValueConversionSharingPass.RULE), label);
@@ -93,8 +93,8 @@ class O15ProjectionSharingTest {
                         }
                     });
                     // The O15-to-O9 handoff: a list projection bound once by O15 is a proven list for
-                    // ADR-043, so both get sites promote at the costed profile.
-                    boolean handoff = fixture.name().equals(HANDOFF) && level.pv11CostedRulesEnabled();
+                    // ADR-043, so both get sites promote with promotion.
+                    boolean handoff = fixture.name().equals(HANDOFF) && level.promotion;
                     assertEquals(handoff, rules.contains(ListIndexPromotionPass.RULE), label);
                     assertEquals(handoff ? 1 : 0, countLets(pir, "#array-"), label);
                     if (handoff) assertEquals(0, countRecursiveGets(pir), label);
@@ -116,9 +116,9 @@ class O15ProjectionSharingTest {
                         // Sharing k sites of a chain of n builtin applications removes (k-1)·n
                         // applications (and their forces) for one lambda, one application and k
                         // variable uses, so a shared program is strictly smaller at the safe level;
-                        // at the costed level the O9 handoff may add an array conversion, and
+                        // with promotion the O9 handoff may add an array conversion, and
                         // source-map builds skip the UPLC optimiser.
-                        if (!maps && level == OptimizationLevel.PV11_SAFE) {
+                        if (!maps && level == TestOptimization.SAFE) {
                             assertTrue(unsharedBytes.length < oldBytes.length, label + " " + oldBytes.length + " -> " + unsharedBytes.length);
                         } else if (!maps) {
                             assertTrue(unsharedBytes.length <= oldBytes.length + 1, label + " " + oldBytes.length + " -> " + unsharedBytes.length);
@@ -149,7 +149,7 @@ class O15ProjectionSharingTest {
                             if (provider.equals("Java")) javaResult = after;
                             // Truffle and Scalus charge exactly what the Java VM charges.
                             if (!provider.equals("Java")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), inputLabel);
-                            if (level == OptimizationLevel.PV11_SAFE && !maps && provider.equals("Java")) {
+                            if (level == TestOptimization.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("PROJECTION_SHARING_COST " + fixture.name() + " " + input + " "
                                         + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
@@ -170,7 +170,7 @@ class O15ProjectionSharingTest {
                             }
                         }
                     }
-                    if (level == OptimizationLevel.PV11_SAFE && !maps) {
+                    if (level == TestOptimization.SAFE && !maps) {
                         System.out.println("PROJECTION_SHARING_ARTIFACT " + fixture.name() + " "
                                 + oldBytes.length + " -> " + bytes.length + " "
                                 + JulcScriptAdapter.scriptHash(old) + " -> " + JulcScriptAdapter.scriptHash(program));
@@ -186,7 +186,7 @@ class O15ProjectionSharingTest {
         var manual = FIXTURES.get(1);
         assertEquals("REPEATED", repeated.name());
         assertEquals("MANUAL", manual.name());
-        for (var level : List.of(OptimizationLevel.PV11_SAFE, OptimizationLevel.PV11_COSTED)) {
+        for (var level : List.of(TestOptimization.SAFE, TestOptimization.SAFE_O9)) {
             for (boolean maps : List.of(false, true)) {
                 var automatic = compile(repeated.source(), repeated.method(), level, maps);
                 var byHand = compile(manual.source(), manual.method(), level, maps);
@@ -213,7 +213,7 @@ class O15ProjectionSharingTest {
         //    the raw chain inside it is never bound on its own.
         var open = boolField(x, 3);
         var guarded = new PirTerm.IfThenElse(open, new PirTerm.IfThenElse(open, one(), zero()), new PirTerm.IfThenElse(flag, one(), two()));
-        var loweredGuarded = assertInstanceOf(PirTerm.Let.class, lower(guarded, OptimizationLevel.PV11_SAFE));
+        var loweredGuarded = assertInstanceOf(PirTerm.Let.class, lower(guarded, TestOptimization.SAFE));
         assertEquals("#field-0", loweredGuarded.name());
         assertEquals(open, loweredGuarded.value());
         assertEquals(1, countChains(loweredGuarded));
@@ -222,7 +222,7 @@ class O15ProjectionSharingTest {
         assertEquivalent(guarded, BOX_CLOSED);
         assertEquivalent(guarded, NOT_A_RECORD);
         assertEquivalent(guarded, EMPTY_RECORD);
-        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE)) {
+        for (var level : List.of(TestOptimization.NONE, TestOptimization.BASELINE)) {
             var closed = closed(guarded, BOX_OPEN);
             assertSame(closed, lowerClosed(closed, level));
         }
@@ -231,7 +231,7 @@ class O15ProjectionSharingTest {
         //    sub-chain inside a decode is not counted: no field binding appears (a raw-chain unit
         //    would have been bound twice over), only the prefix the two arms still share.
         var mixedArms = add(intField(x, 0), length(bytesRaw(x, 0)));
-        var loweredArms = assertInstanceOf(PirTerm.Let.class, lower(mixedArms, OptimizationLevel.PV11_SAFE));
+        var loweredArms = assertInstanceOf(PirTerm.Let.class, lower(mixedArms, TestOptimization.SAFE));
         assertEquals("#fields-0", loweredArms.name());
         assertEquals(0, countLets(loweredArms, "#field-"));
         assertEquals(2, countChains(loweredArms));
@@ -241,7 +241,7 @@ class O15ProjectionSharingTest {
         // 3. Two distinct fields once each: only the prefix is shared, and every chain then
         //    roots at the shared fields list.
         var twoFields = add(intField(x, 0), length(bytesRaw(x, 2)));
-        var loweredTwo = assertInstanceOf(PirTerm.Let.class, lower(twoFields, OptimizationLevel.PV11_SAFE));
+        var loweredTwo = assertInstanceOf(PirTerm.Let.class, lower(twoFields, TestOptimization.SAFE));
         assertEquals("#fields-0", loweredTwo.name());
         assertEquals(prefix(x), loweredTwo.value());
         assertEquals(0, countPrefixes(loweredTwo.body()));
@@ -254,7 +254,7 @@ class O15ProjectionSharingTest {
         //    outer chains re-root at it, and their shared prefix is bound below.
         var inner = raw(x, 5);
         var nested = add(intFieldOf(inner, 0), intFieldOf(inner, 1));
-        var loweredNested = assertInstanceOf(PirTerm.Let.class, lower(nested, OptimizationLevel.PV11_SAFE));
+        var loweredNested = assertInstanceOf(PirTerm.Let.class, lower(nested, TestOptimization.SAFE));
         assertEquals("#field-0", loweredNested.name());
         assertEquals(inner, loweredNested.value());
         var nestedPrefix = assertInstanceOf(PirTerm.Let.class, loweredNested.body());
@@ -270,7 +270,7 @@ class O15ProjectionSharingTest {
         //     decode is shared as its own unit (one unIData survives), and the prefix common to
         //     both is shared above them; the shape does not depend on candidate order.
         var rawAndDecoded = new PirTerm.Let("a", raw(x, 0), new PirTerm.Let("b", raw(x, 0), add(intField(x, 0), intField(x, 0))));
-        var loweredRaw = assertInstanceOf(PirTerm.Let.class, lower(rawAndDecoded, OptimizationLevel.PV11_SAFE));
+        var loweredRaw = assertInstanceOf(PirTerm.Let.class, lower(rawAndDecoded, TestOptimization.SAFE));
         assertEquals("#fields-0", loweredRaw.name());
         assertEquals(prefix(x), loweredRaw.value());
         var rawLet = assertInstanceOf(PirTerm.Let.class, loweredRaw.body());
@@ -287,7 +287,7 @@ class O15ProjectionSharingTest {
 
         // 4c. An error arm never leads: the pair in the other arm is shared inside that arm.
         var errorGuard = new PirTerm.IfThenElse(flag, new PirTerm.Error(INT), add(intField(x, 0), intField(x, 0)));
-        var loweredError = assertInstanceOf(PirTerm.IfThenElse.class, lower(errorGuard, OptimizationLevel.PV11_SAFE));
+        var loweredError = assertInstanceOf(PirTerm.IfThenElse.class, lower(errorGuard, TestOptimization.SAFE));
         assertEquals(errorGuard.thenBranch(), loweredError.thenBranch());
         assertEquals("#field-0", assertInstanceOf(PirTerm.Let.class, loweredError.elseBranch()).name());
         assertEquals(1, countChains(loweredError));
@@ -305,7 +305,7 @@ class O15ProjectionSharingTest {
         positions.put(scope, scopeAt);
         positions.put(siteA, siteAAt);
         positions.put(siteB, siteBAt);
-        var located = new ValueConversionSharingPass(context(OptimizationLevel.PV11_SAFE), positions).lower(closed(scope, BOX_OPEN));
+        var located = new ValueConversionSharingPass(context(TestOptimization.SAFE), positions).lower(closed(scope, BOX_OPEN));
         var locatedLet = assertInstanceOf(PirTerm.Let.class, stripClosing(located.term()));
         assertEquals(scopeAt, located.positions().get(locatedLet));
         assertSame(siteA, locatedLet.value());
@@ -317,14 +317,14 @@ class O15ProjectionSharingTest {
 
         // 5. Rebinding: a use under a Let, lambda or pattern binder named x belongs to that binder.
         var underLet = add(intField(x, 0), new PirTerm.Let("x", y, intField(x, 0)));
-        assertSame(underLet, lower(underLet, OptimizationLevel.PV11_SAFE));
+        assertSame(underLet, lower(underLet, TestOptimization.SAFE));
         var underLam = add(intField(x, 0), new PirTerm.App(new PirTerm.Lam("x", DATA, intField(x, 0)), y));
-        assertSame(underLam, lower(underLam, OptimizationLevel.PV11_SAFE));
+        assertSame(underLam, lower(underLam, TestOptimization.SAFE));
         var underMatch = add(intField(x, 0), new PirTerm.DataMatch(y, List.of(
                 new PirTerm.MatchBranch("Only", List.of("x"), List.of(DATA), intField(x, 0), null))));
-        assertSame(underMatch, lower(underMatch, OptimizationLevel.PV11_SAFE));
+        assertSame(underMatch, lower(underMatch, TestOptimization.SAFE));
         var leadingThenRebound = add(intField(x, 0), add(intField(x, 0), new PirTerm.Let("x", y, intField(x, 0))));
-        var loweredRebound = assertInstanceOf(PirTerm.Let.class, lower(leadingThenRebound, OptimizationLevel.PV11_SAFE));
+        var loweredRebound = assertInstanceOf(PirTerm.Let.class, lower(leadingThenRebound, TestOptimization.SAFE));
         assertEquals(2, countChains(loweredRebound));
         assertEquivalent(leadingThenRebound, BOX_OPEN);
 
@@ -333,39 +333,39 @@ class O15ProjectionSharingTest {
         //    body is shared like any scope.
         var twice = new PirTerm.Lam("d", DATA, add(intField(new PirTerm.Var("d", DATA), 0), intField(new PirTerm.Var("d", DATA), 0)));
         var deadHelper = new PirTerm.Let("helper", twice, intField(x, 0));
-        var deadContext = context(OptimizationLevel.PV11_SAFE);
+        var deadContext = context(TestOptimization.SAFE);
         var closedDead = closed(deadHelper, BOX_OPEN);
         assertSame(closedDead, lowerWith(deadContext, closedDead), "dead helper rewritten");
         assertFalse(deadContext.optimizationReport().appliedRules().contains(ValueConversionSharingPass.PROJECTION_RULE));
         var transitivelyDead = new PirTerm.Let("first", twice,
                 new PirTerm.Let("second", new PirTerm.Lam("e", DATA, new PirTerm.App(new PirTerm.Var("first", DATA), new PirTerm.Var("e", DATA))),
                         intField(x, 0)));
-        assertSame(transitivelyDead, lower(transitivelyDead, OptimizationLevel.PV11_SAFE));
+        assertSame(transitivelyDead, lower(transitivelyDead, TestOptimization.SAFE));
         var deadLoop = new PirTerm.LetRec(List.of(new PirTerm.Binding("loop", twice)), intField(x, 0));
-        assertSame(deadLoop, lower(deadLoop, OptimizationLevel.PV11_SAFE));
+        assertSame(deadLoop, lower(deadLoop, TestOptimization.SAFE));
         // A single recursive binding of a lambda is a trivial prefix (its body can lead); the
         // multi-binding lowering is not claimed and blocks.
         var callLoop = new PirTerm.App(new PirTerm.Var("loop", DATA), intField(x, 0));
         var singleRecursive = add(new PirTerm.LetRec(List.of(new PirTerm.Binding("loop", twice)), callLoop), intField(x, 0));
-        var loweredSingle = assertInstanceOf(PirTerm.Let.class, lower(singleRecursive, OptimizationLevel.PV11_SAFE));
+        var loweredSingle = assertInstanceOf(PirTerm.Let.class, lower(singleRecursive, TestOptimization.SAFE));
         assertEquals("#field-0", loweredSingle.name());
         assertEquivalent(singleRecursive, BOX_OPEN);
         var mutual = add(new PirTerm.LetRec(List.of(new PirTerm.Binding("loop", twice),
                 new PirTerm.Binding("other", new PirTerm.Lam("e", DATA, new PirTerm.App(new PirTerm.Var("loop", DATA), new PirTerm.Var("e", DATA))))),
                 callLoop), intField(x, 0));
-        var loweredMutual = assertInstanceOf(PirTerm.App.class, lower(mutual, OptimizationLevel.PV11_SAFE));
+        var loweredMutual = assertInstanceOf(PirTerm.App.class, lower(mutual, TestOptimization.SAFE));
         // Only the live lambda's own pair of d projections is shared; the two x chains stay.
         assertEquals(1, countLets(loweredMutual, "#field-"));
         assertEquals(3, countChains(loweredMutual));
         assertEquivalent(mutual, BOX_OPEN);
-        var transitivelyDeadContext = context(OptimizationLevel.PV11_SAFE);
+        var transitivelyDeadContext = context(TestOptimization.SAFE);
         lowerWith(transitivelyDeadContext, closed(transitivelyDead, BOX_OPEN));
         assertFalse(transitivelyDeadContext.optimizationReport().appliedRules().contains(ValueConversionSharingPass.PROJECTION_RULE));
-        var deadLoopContext = context(OptimizationLevel.PV11_SAFE);
+        var deadLoopContext = context(TestOptimization.SAFE);
         lowerWith(deadLoopContext, closed(deadLoop, BOX_OPEN));
         assertFalse(deadLoopContext.optimizationReport().appliedRules().contains(ValueConversionSharingPass.PROJECTION_RULE));
         var liveHelper = new PirTerm.Let("helper", twice, new PirTerm.App(new PirTerm.Var("helper", DATA), x));
-        var liveContext = context(OptimizationLevel.PV11_SAFE);
+        var liveContext = context(TestOptimization.SAFE);
         var loweredLive = assertInstanceOf(PirTerm.Let.class, stripClosing(
                 new ValueConversionSharingPass(liveContext, Map.of()).lower(closed(liveHelper, BOX_OPEN)).term()));
         assertInstanceOf(PirTerm.Let.class, assertInstanceOf(PirTerm.Lam.class, loweredLive.value()).body());
@@ -375,7 +375,7 @@ class O15ProjectionSharingTest {
         // 7. Round order: a projection shared by O15 is a variable, so a repeated native Value
         //    conversion of it is shared by O8 afterwards; each switch removes exactly its class.
         var valueTwice = add(unValue(raw(x, 1)), unValue(raw(x, 1)));
-        var bothContext = context(OptimizationLevel.PV11_SAFE);
+        var bothContext = context(TestOptimization.SAFE);
         var loweredBoth = assertInstanceOf(PirTerm.Let.class, stripClosing(
                 new ValueConversionSharingPass(bothContext, Map.of()).lower(closed(valueTwice, BOX_OPEN)).term()));
         assertEquals("#field-0", loweredBoth.name());
@@ -384,11 +384,11 @@ class O15ProjectionSharingTest {
         assertEquals(unValue(new PirTerm.Var("#field-0", DATA)), valueLet.value());
         assertTrue(bothContext.optimizationReport().appliedRules().containsAll(
                 List.of(ValueConversionSharingPass.PROJECTION_RULE, ValueConversionSharingPass.RULE)));
-        var noProjections = context(OptimizationLevel.PV11_SAFE, ValueConversionSharingPass.PROJECTION_RULE);
+        var noProjections = context(TestOptimization.SAFE, ValueConversionSharingPass.PROJECTION_RULE);
         var closedValueTwice = closed(valueTwice, BOX_OPEN);
         assertSame(closedValueTwice, lowerWith(noProjections, closedValueTwice));
         assertTrue(noProjections.optimizationReport().appliedRules().isEmpty());
-        var noValues = context(OptimizationLevel.PV11_SAFE, ValueConversionSharingPass.RULE);
+        var noValues = context(TestOptimization.SAFE, ValueConversionSharingPass.RULE);
         var loweredNoValues = assertInstanceOf(PirTerm.Let.class, stripClosing(lowerWith(noValues, closed(valueTwice, BOX_OPEN))));
         assertEquals("#field-0", loweredNoValues.name());
         assertEquals(2, count(loweredNoValues.body(), t -> t instanceof PirTerm.App app
@@ -421,16 +421,16 @@ class O15ProjectionSharingTest {
                 new Shape("prefix", List.of(intField(x, 0), bytesRaw(x, 2), raw(x, 5)), prefix(x), BOX_OPEN));
         for (var shape : shapes) {
             // The unit's own cost including the lookup of its root variable.
-            var unitCost = budget(unoptimized(closed(shape.unit(), shape.input()), OptimizationLevel.BASELINE));
-            var rootCost = budget(unoptimized(closed(x, shape.input()), OptimizationLevel.BASELINE));
+            var unitCost = budget(unoptimized(closed(shape.unit(), shape.input()), TestOptimization.BASELINE));
+            var rootCost = budget(unoptimized(closed(x, shape.input()), TestOptimization.BASELINE));
             long unitCpu = unitCost.cpuSteps() - rootCost.cpuSteps() + step;
             long unitMemory = unitCost.memoryUnits() - rootCost.memoryUnits() + stepMemory;
             System.out.println("PROJECTION_SHARING_UNIT " + shape.name() + " cpu=" + unitCpu + " mem=" + unitMemory);
             for (int sites = 2; sites <= shape.sites().size(); sites++) {
                 PirTerm body = zero();
                 for (int i = sites - 1; i >= 0; i--) body = new PirTerm.Let("site" + i, shape.sites().get(i), body);
-                var before = budget(unoptimized(closed(body, shape.input()), OptimizationLevel.BASELINE));
-                var after = budget(unoptimized(closed(body, shape.input()), OptimizationLevel.PV11_SAFE));
+                var before = budget(unoptimized(closed(body, shape.input()), TestOptimization.BASELINE));
+                var after = budget(unoptimized(closed(body, shape.input()), TestOptimization.SAFE));
                 String label = shape.name() + "/" + sites;
                 assertEquals(before.cpuSteps() + (2 + sites) * step - (sites - 1) * unitCpu, after.cpuSteps(), label);
                 assertEquals(before.memoryUnits() + (2 + sites) * stepMemory - (sites - 1) * unitMemory, after.memoryUnits(), label);
@@ -537,8 +537,8 @@ class O15ProjectionSharingTest {
     }
 
     /** The program of a closed PIR term with the UPLC optimiser skipped (source maps on). */
-    private static Program unoptimized(PirTerm closedTerm, OptimizationLevel level) {
-        return new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(true))
+    private static Program unoptimized(PirTerm closedTerm, TestOptimization level) {
+        return new JulcCompiler(null, level.options().setSourceMapEnabled(true))
                 .compilePirToProgram(closedTerm);
     }
 
@@ -587,11 +587,11 @@ class O15ProjectionSharingTest {
     }
 
     /** Run the pass on the closed program and strip the closing lets to expose the rewritten body. */
-    private static PirTerm lower(PirTerm body, OptimizationLevel level) {
+    private static PirTerm lower(PirTerm body, TestOptimization level) {
         return stripClosing(lowerClosed(closed(body, BOX_OPEN), level));
     }
 
-    private static PirTerm lowerClosed(PirTerm closedTerm, OptimizationLevel level) {
+    private static PirTerm lowerClosed(PirTerm closedTerm, TestOptimization level) {
         return lowerWith(context(level), closedTerm);
     }
 
@@ -599,17 +599,17 @@ class O15ProjectionSharingTest {
         return new ValueConversionSharingPass(context, Map.of()).lower(closedTerm).term();
     }
 
-    private static CompilationContext context(OptimizationLevel level, String... disabledRules) {
-        var options = new CompilerOptions().setOptimizationLevel(level).setOptimizationCostProfile(PROFILE);
+    private static CompilationContext context(TestOptimization level, String... disabledRules) {
+        var options = level.options().setOptimizationCostProfile(PROFILE);
         for (var rule : disabledRules) options.disableOptimizationRule(rule);
         return CompilationContext.resolve(options);
     }
 
     /** BASELINE and safe-profile programs of the closed body agree on result, traces, failure text and class. */
     private static void assertEquivalent(PirTerm body, PlutusData x) {
-        var baseline = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.BASELINE))
+        var baseline = new JulcCompiler(null, TestOptimization.BASELINE.options())
                 .compilePirToProgram(closed(body, x));
-        var safe = new JulcCompiler(null, new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE))
+        var safe = new JulcCompiler(null, TestOptimization.SAFE.options())
                 .compilePirToProgram(closed(body, x));
         EvalResult javaResult = null;
         for (String provider : PROVIDERS) {
@@ -751,15 +751,14 @@ class O15ProjectionSharingTest {
 
     // --- compilation and evaluation ---
 
-    static CompileResult compile(String source, String method, OptimizationLevel level, boolean maps, String... disabledRules) {
-        var options = new CompilerOptions()
-                .setOptimizationLevel(level).setSourceMapEnabled(maps).setOptimizationCostProfile(PROFILE);
+    static CompileResult compile(String source, String method, TestOptimization level, boolean maps, String... disabledRules) {
+        var options = level.options().setSourceMapEnabled(maps).setOptimizationCostProfile(PROFILE);
         for (var rule : disabledRules) options.disableOptimizationRule(rule);
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileMethod(source, method);
     }
 
     /** {@link #compile} with both ADR-076 rules off as well as {@code disabledRules}. */
-    private static CompileResult compileWithoutAdr076(String source, String method, OptimizationLevel level, boolean maps,
+    private static CompileResult compileWithoutAdr076(String source, String method, TestOptimization level, boolean maps,
             String... disabledRules) {
         var rules = new ArrayList<>(Adr076Sharing.RULES);
         rules.addAll(List.of(disabledRules));
@@ -768,7 +767,7 @@ class O15ProjectionSharingTest {
 
     /** The validator entry point with its PIR captured (the plain {@code compile} drops it). */
     private static CompileResult compileValidator(String source, boolean projections) {
-        var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.PV11_SAFE);
+        var options = TestOptimization.SAFE.options();
         if (!projections) options.disableOptimizationRule(ValueConversionSharingPass.PROJECTION_RULE);
         return new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileContractWithDetails(source).compileResult();
     }
@@ -802,8 +801,8 @@ class O15ProjectionSharingTest {
                 bound.budgetConsumed().memoryUnits() - bare.budgetConsumed().memoryUnits());
     }
 
-    private static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + level + "-" + maps;
+    private static Program golden(int fixture, TestOptimization level, boolean maps) throws IOException {
+        String id = fixture + "-" + level.key() + "-" + maps;
         try (var input = O15ProjectionSharingTest.class.getResourceAsStream("/optimization/o15-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()
