@@ -291,7 +291,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                     switch (evalResult) {
                         case EvalResult.Success success -> {
                             ExBudget consumed = success.consumed();
-                            if (resolved.language() == PlutusLanguage.PLUTUS_V3
+                            if (resolved.language().requiresUnitResult()
                                     && !(success.resultTerm() instanceof Term.Const(Constant.UnitConst _))) {
                                 // plutus-ledger-api (Common/Eval.hs): a V3 script must return ()
                                 lastTraces = collectedTraces != null

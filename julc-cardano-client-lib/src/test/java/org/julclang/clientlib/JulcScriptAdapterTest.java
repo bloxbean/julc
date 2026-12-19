@@ -5,6 +5,7 @@ import com.bloxbean.cardano.client.plutus.spec.BytesPlutusData;
 import com.bloxbean.cardano.client.plutus.spec.PlutusV3Script;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.core.Constant;
+import org.julclang.core.DefaultFun;
 import org.julclang.core.PlutusData;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
@@ -151,6 +152,13 @@ class JulcScriptAdapterTest {
                 withGarbageRemainder,
                 LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V3)));
         assertTrue(error.getMessage().contains("trailing byte"));
+        for (var language : PlutusLanguage.values()) {
+            var target = LedgerEvaluationTarget.pv12(language);
+            if (language == PlutusLanguage.PLUTUS_V1 || language == PlutusLanguage.PLUTUS_V2)
+                assertEquals(original, JulcScriptAdapter.toProgram(withGarbageRemainder, target));
+            else
+                assertThrows(RuntimeException.class, () -> JulcScriptAdapter.toProgram(withGarbageRemainder, target));
+        }
     }
 
     @Test
@@ -178,6 +186,21 @@ class JulcScriptAdapterTest {
     }
 
     @Test
+    void decodeChecksTheBuiltinBeforeEvaluationChecksTheProgramVersion() {
+        var pv10 = LedgerEvaluationTarget.pv10(PlutusLanguage.PLUTUS_V3);
+        var legacy = JulcScriptAdapter.fromProgram(Program.plutusV3(Term.builtin(DefaultFun.ListToArray)));
+        assertDoesNotThrow(() -> JulcScriptAdapter.toProgram(legacy.getCborHex(), pv10));
+        String next = JulcScriptAdapter.fromProgram(Program.plutusV4(Term.builtin(DefaultFun.AssetCount))).getCborHex();
+        String old = JulcScriptAdapter.fromProgram(Program.plutusV4(Term.const_(Constant.unit()))).getCborHex();
+        var pv11 = LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V3);
+        assertDoesNotThrow(() -> JulcScriptAdapter.toProgram(old, pv11));
+        assertThrows(IllegalArgumentException.class, () -> JulcScriptAdapter.toProgram(next, pv11));
+        var pv12 = LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V4);
+        assertEquals(Term.builtin(DefaultFun.AssetCount), JulcScriptAdapter.toProgram(next, pv12).term());
+        assertThrows(FlatDecodingException.class, () -> JulcScriptAdapter.toProgram("4746010200249900", pv12));
+    }
+
+    @Test
     void acceptsNonCanonicalEightByteDefiniteLengthHeader() {
         var original = new Program(1, 0, 0, Term.const_(Constant.unit()));
         String nonCanonical = useEightByteLengthForInnerSerialisedScript(
@@ -186,7 +209,8 @@ class JulcScriptAdapterTest {
         assertEquals(original, JulcScriptAdapter.toProgram(nonCanonical));
         for (var language : PlutusLanguage.values()) {
             assertEquals(original, JulcScriptAdapter.toProgram(
-                    nonCanonical, LedgerEvaluationTarget.pv11(language)));
+                    nonCanonical, language == PlutusLanguage.PLUTUS_V4
+                            ? LedgerEvaluationTarget.pv12(language) : LedgerEvaluationTarget.pv11(language)));
         }
     }
 
@@ -258,7 +282,8 @@ class JulcScriptAdapterTest {
         assertInvalidInnerWrapper(() -> JulcScriptAdapter.toProgram(cborHex));
         for (var language : PlutusLanguage.values()) {
             assertInvalidInnerWrapper(() -> JulcScriptAdapter.toProgram(
-                    cborHex, LedgerEvaluationTarget.pv11(language)));
+                    cborHex, language == PlutusLanguage.PLUTUS_V4
+                            ? LedgerEvaluationTarget.pv12(language) : LedgerEvaluationTarget.pv11(language)));
         }
     }
 

@@ -14,6 +14,7 @@ import java.util.List;
  * <ul>
  *   <li>Plutus V1/V2: (1, 0, 0)</li>
  *   <li>Plutus V3: (1, 1, 0)</li>
+ *   <li>Plutus V4: (1, 2, 0)</li>
  * </ul>
  *
  * @param major the major version
@@ -44,6 +45,11 @@ public record Program(int major, int minor, int patch, Term term) {
     /** Create a Plutus V3 program (version 1.1.0). */
     public static Program plutusV3(Term term) {
         return new Program(1, 1, 0, term);
+    }
+
+    /** Create a Plutus V4 program (version 1.2.0). */
+    public static Program plutusV4(Term term) {
+        return new Program(1, 2, 0, term);
     }
 
     /**

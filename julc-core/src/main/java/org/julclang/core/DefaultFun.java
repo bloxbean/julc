@@ -1,11 +1,10 @@
 package org.julclang.core;
 
 /**
- * The 101 builtins released through PV11, plus the
- * future/experimental {@link #MultiIndexArray} builtin.
+ * The 106 builtins through the experimental PV12 profile.
  * <p>
  * Each entry has a 7-bit FLAT encoding code that must match the Plutus specification exactly.
- * The codes are contiguous from 0 to 101.
+ * The codes are contiguous from 0 to 105.
  * <p>
  * Organized by Plutus version:
  * <ul>
@@ -15,7 +14,7 @@ package org.julclang.core;
  *       and integer/bytestring conversion (CIP-381/121/122/123/127)</li>
  *   <li>PV11 Batch 6 (87-100): modular exponentiation, list drop, base Array,
  *       BLS MSM, and MaryEraValue operations (CIP-109/132/138/133/153)</li>
- *   <li>Future/unreleased (101): MultiIndexArray (CIP-156)</li>
+ *   <li>PV12 Batch 7 (101-105): array and value operations</li>
  * </ul>
  * Ledger availability depends on both language and protocol version; the enum
  * itself deliberately retains future tags for FLAT and VM experimentation.
@@ -169,8 +168,12 @@ public enum DefaultFun {
     UnValueData(99),
     ScaleValue(100),
 
-    // Future/unreleased Array multi-index operation (CIP-156); not valid at PV11
-    MultiIndexArray(101);
+    // PV12 batch 7
+    MultiIndexArray(101),
+    Policies(102),
+    AssetCount(103),
+    KeepPolicies(104),
+    DropPolicies(105);
 
     private final int flatCode;
 
@@ -187,7 +190,7 @@ public enum DefaultFun {
      * A legacy, language-only grouping for this builtin.
      * <p>
      * Returns 1 for V1 builtins (codes 0-50), 2 for V2 (51-53),
-     * and 3 for later tags (54-101). This is not a ledger-availability check:
+     * and 3 for later tags (54-105). This is not a ledger-availability check:
      * protocol versions can enable later batches for V1/V2, and tag 101 is not
      * released at PV11 even though it belongs to the V3-era AST.
      */

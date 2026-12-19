@@ -6,16 +6,10 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
-/**
- * Table-driven ledger feature mapping supported through PV11. The mapping was
- * verified against Plutus 1.63.0.0
- * ({@code f92b7d7d82622a26caf456a6be33859f697e2cfc}), as shipped by
- * cardano-node 11.0.1. Protocol versions newer than PV11 are deliberately
- * rejected until the supported protocol profile is explicitly upgraded.
- */
+/** Ledger profiles through PV11 (ADR-030) and the experimental PV12 target (ADR-079). */
 public final class ProtocolFeatureRegistry {
 
-    public static final int MAX_SUPPORTED_PROTOCOL_MAJOR = 11;
+    public static final int MAX_SUPPORTED_PROTOCOL_MAJOR = 12;
 
     private static final Set<DefaultFun> BATCH_1 = tagRange(0, 50);
     private static final Set<DefaultFun> BATCH_2 = tagRange(51, 51);
@@ -24,6 +18,7 @@ public final class ProtocolFeatureRegistry {
     private static final Set<DefaultFun> BATCH_4B = tagRange(73, 74);
     private static final Set<DefaultFun> BATCH_5 = tagRange(75, 86);
     private static final Set<DefaultFun> BATCH_6 = tagRange(87, 100);
+    private static final Set<DefaultFun> BATCH_7 = tagRange(101, 105);
 
     private ProtocolFeatureRegistry() {
     }
@@ -33,7 +28,7 @@ public final class ProtocolFeatureRegistry {
         if (protocol > MAX_SUPPORTED_PROTOCOL_MAJOR) {
             throw new UnsupportedLedgerTargetException(
                     "Protocol version " + target.protocolVersion()
-                            + " is newer than the supported PV11 profile");
+                            + " is newer than the supported PV12 profile");
         }
 
         int introduced = introducedIn(target.ledgerLanguage());
@@ -63,11 +58,18 @@ public final class ProtocolFeatureRegistry {
             case PLUTUS_V1 -> 5;
             case PLUTUS_V2 -> 7;
             case PLUTUS_V3 -> 9;
+            case PLUTUS_V4 -> 12;
         };
     }
 
     private static BuiltinSemanticsVariant semanticsVariant(
             PlutusLanguage language, int protocol) {
+        if (protocol == 12) {
+            return switch (language) {
+                case PLUTUS_V1, PLUTUS_V2 -> BuiltinSemanticsVariant.F;
+                case PLUTUS_V3, PLUTUS_V4 -> BuiltinSemanticsVariant.G;
+            };
+        }
         if (protocol >= 11) {
             return language == PlutusLanguage.PLUTUS_V3
                     ? BuiltinSemanticsVariant.E
@@ -81,6 +83,7 @@ public final class ProtocolFeatureRegistry {
 
     private static Set<UplcVersion> availableUplcVersions(
             PlutusLanguage language, int protocol) {
+        if (protocol == 12) return Set.of(UplcVersion.V1_0_0, UplcVersion.V1_1_0, UplcVersion.V1_2_0);
         if (language == PlutusLanguage.PLUTUS_V3 || protocol >= 11) {
             return Set.of(UplcVersion.V1_0_0, UplcVersion.V1_1_0);
         }
@@ -103,26 +106,31 @@ public final class ProtocolFeatureRegistry {
                 if (protocol >= 10) available.addAll(BATCH_4B);
                 if (protocol >= 11) addAll(available, BATCH_4A, BATCH_5, BATCH_6);
             }
-            case PLUTUS_V3 -> {
+            case PLUTUS_V3, PLUTUS_V4 -> {
                 addAll(available, BATCH_1, BATCH_2, BATCH_3, BATCH_4A, BATCH_4B);
                 if (protocol >= 10) available.addAll(BATCH_5);
                 if (protocol >= 11) available.addAll(BATCH_6);
             }
         }
+        if (protocol == 12) available.addAll(BATCH_7);
         return Collections.unmodifiableSet(available);
     }
 
     private static CostModelSchema costModelSchema(PlutusLanguage language, int protocol) {
         return switch (language) {
-            case PLUTUS_V1 -> protocol >= 11
+            case PLUTUS_V4 -> CostModelSchema.PLUTUS_V4_PV12;
+            case PLUTUS_V1 -> protocol == 12 ? CostModelSchema.PLUTUS_V1_PV12
+                    : protocol >= 11
                     ? CostModelSchema.PLUTUS_V1_PV11
                     : CostModelSchema.PLUTUS_V1_LEGACY;
-            case PLUTUS_V2 -> protocol >= 11
+            case PLUTUS_V2 -> protocol == 12 ? CostModelSchema.PLUTUS_V2_PV12
+                    : protocol >= 11
                     ? CostModelSchema.PLUTUS_V2_PV11
                     : protocol >= 10
                     ? CostModelSchema.PLUTUS_V2_PV10
                     : CostModelSchema.PLUTUS_V2_LEGACY;
-            case PLUTUS_V3 -> protocol >= 11
+            case PLUTUS_V3 -> protocol == 12 ? CostModelSchema.PLUTUS_V3_PV12
+                    : protocol >= 11
                     ? CostModelSchema.PLUTUS_V3_PV11
                     : protocol >= 10
                     ? CostModelSchema.PLUTUS_V3_PV10

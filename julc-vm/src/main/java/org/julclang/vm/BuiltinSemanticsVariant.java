@@ -6,15 +6,22 @@ public enum BuiltinSemanticsVariant {
     B,
     C,
     D,
-    E;
+    E,
+    F,
+    G;
 
-    /** Variants D/E use Cardano-bounded integer and ByteString unlifting. */
+    /** Variants D through G apply the Cardano ByteString and fixed-width argument checks. */
     public boolean usesCardanoBounds() {
+        return this == D || this == E || this == F || this == G;
+    }
+
+    /** Plutus Default.Builtins.ensurableInteger applies only to D and E. */
+    public boolean usesBoundedIntegers() {
         return this == D || this == E;
     }
 
-    /** Variants D/E cost selected Text arguments by UTF-8 byte length. */
+    /** Variants D through G cost selected Text arguments by UTF-8 byte length. */
     public boolean usesUtf8StringCosting() {
-        return this == D || this == E;
+        return this == D || this == E || this == F || this == G;
     }
 }

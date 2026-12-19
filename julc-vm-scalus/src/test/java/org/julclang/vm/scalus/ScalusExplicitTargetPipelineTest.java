@@ -68,7 +68,7 @@ class ScalusExplicitTargetPipelineTest {
         var program = Program.plutusV3(new Term.Error());
 
         assertPreExecutionFailure(provider.evaluate(program, pv12, null), pv12,
-                "newer than the supported PV11 profile");
+                "Scalus does not support PV12");
         assertPreExecutionFailure(provider.evaluate(program, beforeIntroduction, null),
                 beforeIntroduction, "introduced in PV9");
     }
@@ -399,6 +399,7 @@ class ScalusExplicitTargetPipelineTest {
             case PLUTUS_V1 -> Program.plutusV1(term);
             case PLUTUS_V2 -> Program.plutusV2(term);
             case PLUTUS_V3 -> Program.plutusV3(term);
+            case PLUTUS_V4 -> new Program(1, 2, 0, term);
         };
     }
 

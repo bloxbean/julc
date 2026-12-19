@@ -113,7 +113,7 @@ public class ScalusVmProvider implements JulcVmProvider {
         Objects.requireNonNull(target, "target");
 
         // Resolve first. Unknown/future targets throw exactly as the Java provider does.
-        var profile = ProtocolFeatureRegistry.resolve(target);
+        var profile = supportedProfile(target);
         var scalusLanguage = toScalusLanguage(target.ledgerLanguage());
         var scalusProtocol = new MajorProtocolVersion(target.protocolVersion().major());
 
@@ -178,6 +178,7 @@ public class ScalusVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> CostModelSchema.PLUTUS_V1_PV11;
             case PLUTUS_V2 -> CostModelSchema.PLUTUS_V2_PV11;
             case PLUTUS_V3 -> CostModelSchema.PLUTUS_V3_PV11;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Scalus does not support Plutus V4");
         };
     }
 
@@ -305,7 +306,7 @@ public class ScalusVmProvider implements JulcVmProvider {
         List<PlutusData> argumentSnapshot;
         try {
             Objects.requireNonNull(target, "target");
-            var profile = ProtocolFeatureRegistry.resolve(target);
+            var profile = supportedProfile(target);
             if (!skipCertificationGate && !isCertified(target)) {
                 var reason = target.ledgerLanguage() == PlutusLanguage.PLUTUS_V3
                         ? "not certified"
@@ -544,6 +545,7 @@ public class ScalusVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> PlutusVM.makePlutusV1VM();
             case PLUTUS_V2 -> PlutusVM.makePlutusV2VM();
             case PLUTUS_V3 -> PlutusVM.makePlutusV3VM();
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Scalus does not support Plutus V4");
         };
     }
 
@@ -582,11 +584,12 @@ public class ScalusVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> Language.PlutusV1;
             case PLUTUS_V2 -> Language.PlutusV2;
             case PLUTUS_V3 -> Language.PlutusV3;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Scalus does not support Plutus V4");
         };
     }
 
     ScalusConfiguration configurationForEvaluation(LedgerEvaluationTarget target) {
-        var requestedProfile = ProtocolFeatureRegistry.resolve(target);
+        var requestedProfile = supportedProfile(target);
         var configuration = configurationForLanguage(target.ledgerLanguage());
         if (configuration == null
                 || configuration.target().hasSamePlutusSemantics(target)) {
@@ -604,6 +607,7 @@ public class ScalusVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> plutusV1Configuration;
             case PLUTUS_V2 -> plutusV2Configuration;
             case PLUTUS_V3 -> plutusV3Configuration;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Scalus does not support Plutus V4");
         };
     }
 
@@ -613,6 +617,7 @@ public class ScalusVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> plutusV1Configuration = configuration;
             case PLUTUS_V2 -> plutusV2Configuration = configuration;
             case PLUTUS_V3 -> plutusV3Configuration = configuration;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Scalus does not support Plutus V4");
         }
     }
 
@@ -667,5 +672,13 @@ public class ScalusVmProvider implements JulcVmProvider {
     @Override
     public int priority() {
         return 50;
+    }
+
+    private static ProtocolFeatureProfile supportedProfile(LedgerEvaluationTarget target) {
+        var profile = ProtocolFeatureRegistry.resolve(target);
+        if (target.protocolVersion().major() >= 12) {
+            throw new UnsupportedLedgerTargetException("Scalus does not support PV12");
+        }
+        return profile;
     }
 }

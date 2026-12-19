@@ -32,6 +32,7 @@ public record CompilerTarget(
             case PLUTUS_V1 -> "plutus-v1";
             case PLUTUS_V2 -> "plutus-v2";
             case PLUTUS_V3 -> "plutus-v3";
+            case PLUTUS_V4 -> "plutus-v4";
         };
         var protocol = ledgerTarget.protocolVersion();
         var protocolId = protocol.minor() == 0

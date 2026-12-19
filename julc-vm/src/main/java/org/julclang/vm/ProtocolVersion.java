@@ -10,6 +10,7 @@ public record ProtocolVersion(int major, int minor) {
 
     public static final ProtocolVersion PV10 = new ProtocolVersion(10, 0);
     public static final ProtocolVersion PV11 = new ProtocolVersion(11, 0);
+    public static final ProtocolVersion PV12 = new ProtocolVersion(12, 0);
 
     public ProtocolVersion {
         if (major < 0 || minor < 0) {

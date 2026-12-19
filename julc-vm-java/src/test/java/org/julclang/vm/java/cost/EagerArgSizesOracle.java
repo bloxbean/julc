@@ -43,6 +43,13 @@ final class EagerArgSizesOracle {
             case InsertCoin -> {
                 if (idx(args, 3) instanceof Constant.ValueConst vc) sizes[3] = valueMaxDepth(vc);
             }
+            case Policies -> {
+                if (idx(args, 0) instanceof Constant.ValueConst vc) sizes[0] = vc.entries().size();
+            }
+            case KeepPolicies, DropPolicies -> {
+                if (idx(args, 1) instanceof Constant.ValueConst vc)
+                    sizes[1] = BigInteger.valueOf(Math.max(1, vc.entries().size())).bitLength();
+            }
             case LookupCoin -> {
                 if (idx(args, 2) instanceof Constant.ValueConst vc) sizes[2] = valueMaxDepth(vc);
             }

@@ -349,6 +349,7 @@ class ScalusConfigurationTest {
             case PLUTUS_V1 -> Program.plutusV1(term);
             case PLUTUS_V2 -> Program.plutusV2(term);
             case PLUTUS_V3 -> Program.plutusV3(term);
+            case PLUTUS_V4 -> new Program(1, 2, 0, term);
         };
     }
 
@@ -358,6 +359,7 @@ class ScalusConfigurationTest {
             case PLUTUS_V1 -> provider.plutusV1Configuration;
             case PLUTUS_V2 -> provider.plutusV2Configuration;
             case PLUTUS_V3 -> provider.plutusV3Configuration;
+            case PLUTUS_V4 -> throw new AssertionError("Scalus has no V4 configuration");
         };
     }
 

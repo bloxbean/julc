@@ -206,6 +206,8 @@ class LazyArgumentSizingTest {
                 case ReplicateByte, DropList -> index == 0 ? integers : null;
                 case IntegerToByteString, ShiftByteString, RotateByteString -> index == 1 ? integers : null;
                 case InsertCoin -> index == 3 ? values : null;
+                case Policies -> index == 0 ? values : null;
+                case KeepPolicies, DropPolicies -> index == 1 ? values : null;
                 case LookupCoin -> index == 2 ? values : null;
                 case UnValueData -> index == 0 ? data : null;
                 case AppendString, EqualsString -> index <= 1 ? texts : null;
@@ -378,7 +380,11 @@ class LazyArgumentSizingTest {
                 LedgerEvaluationTarget.pv10(PlutusLanguage.PLUTUS_V3),
                 LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V1),
                 LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V2),
-                LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V3));
+                LedgerEvaluationTarget.pv11(PlutusLanguage.PLUTUS_V3),
+                LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V1),
+                LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V2),
+                LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V3),
+                LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V4));
         for (var target : targets) {
             var profile = ProtocolFeatureRegistry.resolve(target);
             models.add(new ShippedModel(target + " default", profile,

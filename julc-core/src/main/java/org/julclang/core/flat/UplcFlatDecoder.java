@@ -86,6 +86,8 @@ public final class UplcFlatDecoder {
             return switch (tag) {
                 case 0 -> { // Var
                     long idx = reader.word64();
+                    if (idx < 0 || idx > Integer.MAX_VALUE)
+                        throw new FlatDecodingException("Variable index exceeds the supported range");
                     yield Trampoline.done(new Term.Var(new NamedDeBruijn("i" + idx, (int) idx)));
                 }
                 case 1 -> term().map(Term.Delay::new); // Delay

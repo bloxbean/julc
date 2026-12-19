@@ -12,9 +12,7 @@ import java.util.Map;
 /**
  * Master registry mapping {@link DefaultFun} to its signature and runtime implementation.
  * <p>
- * Covers all V1/V2/V3 builtins through PV11 Batch 6. The raw table also keeps
- * an experimental implementation of future tag 101; protocol-profile views
- * exclude it from Plutus V3/PV11 evaluation.
+ * Covers batch 1 through batch 7. Availability is selected by the protocol profile.
  * <p>
  * Use {@link #forLanguage(PlutusLanguage)} to get a version-gated view that only
  * includes builtins available in the specified Plutus language version.
@@ -156,8 +154,12 @@ public final class BuiltinTable {
         reg(DefaultFun.ListToArray,             1, 1, ArrayBuiltins::listToArray);
         reg(DefaultFun.IndexArray,              1, 2, ArrayBuiltins::indexArray);
 
-        // === Future/unreleased: MultiIndexArray (CIP-156), experimental VM only ===
+        // === PV12 batch 7 ===
         reg(DefaultFun.MultiIndexArray,         1, 2, ArrayBuiltins::multiIndexArray);
+        reg(DefaultFun.Policies,                0, 1, ValueBuiltins::policies);
+        reg(DefaultFun.AssetCount,              0, 1, ValueBuiltins::assetCount);
+        reg(DefaultFun.KeepPolicies,            0, 2, args -> ValueBuiltins.filterPolicies(args, true));
+        reg(DefaultFun.DropPolicies,            0, 2, args -> ValueBuiltins.filterPolicies(args, false));
 
         // === PV11 Batch 6: BLS12-381 multi-scalar multiplication (CIP-133) ===
         reg(DefaultFun.Bls12_381_G1_multiScalarMul, 0, 2, Bls12381Builtins::g1MultiScalarMul);
