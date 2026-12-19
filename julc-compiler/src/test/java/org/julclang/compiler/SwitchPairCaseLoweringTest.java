@@ -100,7 +100,7 @@ class SwitchPairCaseLoweringTest {
             inputs.add(new Scenario(PlutusData.integer(0), false));
             inputs.add(new Scenario(PlutusData.constr(99), false));
             if (i != 1) inputs.add(new Scenario(PlutusData.constr(0), false));
-            for (var level : OptimizationLevel.values()) {
+            for (var level : TestOptimization.values()) {
                 for (boolean maps : List.of(false, true)) {
                     var compiled = PairCaseLoweringTest.compile(SOURCES.get(i), level, maps);
                     assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
@@ -108,12 +108,12 @@ class SwitchPairCaseLoweringTest {
                     var bytes = UplcFlatEncoder.encodeProgram(program);
                     assertArrayEquals(bytes, UplcFlatEncoder.encodeProgram(
                             PairCaseLoweringTest.compile(SOURCES.get(i), level, maps).program()));
-                    var old = golden(i, level.pv11SafeRulesEnabled() ? OptimizationLevel.SAFE : level, maps);
+                    var old = golden(i, level.base.pv11SafeRulesEnabled() ? TestOptimization.SAFE : level, maps);
                     // O4 is held to its own size and budget guarantees without ADR-076's sharing, and the program
                     // with it to ADR-076's.
                     var unshared = PairCaseLoweringTest.compileWithoutAdr076(SOURCES.get(i), level, maps);
                     int shared = Adr076Sharing.assertSharesOnlyClosedValues(compiled, unshared, i + "/" + level + "/" + maps);
-                    if (!level.pv11SafeRulesEnabled()) assertArrayEquals(UplcFlatEncoder.encodeProgram(old), bytes);
+                    if (!level.base.pv11SafeRulesEnabled()) assertArrayEquals(UplcFlatEncoder.encodeProgram(old), bytes);
                     else {
                         assertTrue(UplcFlatEncoder.encodeProgram(unshared.program()).length
                                 < UplcFlatEncoder.encodeProgram(old).length, i + "/" + maps);
@@ -129,18 +129,18 @@ class SwitchPairCaseLoweringTest {
                             assertEquivalent(before, after, label);
                             if (provider.equals("Java")) javaResult = after;
                             if (provider.equals("Truffle")) assertEquals(javaResult.budgetConsumed(), after.budgetConsumed(), label);
-                            if (level.pv11SafeRulesEnabled() && !provider.equals("Scalus")) {
+                            if (level.base.pv11SafeRulesEnabled() && !provider.equals("Scalus")) {
                                 var plain = evaluate(unshared.program(), input.data(), provider);
                                 assertTrue(plain.budgetConsumed().cpuSteps() <= before.budgetConsumed().cpuSteps(), label);
                                 assertTrue(plain.budgetConsumed().memoryUnits() <= before.budgetConsumed().memoryUnits(), label);
                                 Adr076Sharing.assertBudgetWithin(after.budgetConsumed(), plain.budgetConsumed(), shared, label);
                             }
-                            if (level == OptimizationLevel.SAFE && !maps && provider.equals("Java")) {
+                            if (level == TestOptimization.SAFE && !maps && provider.equals("Java")) {
                                 System.out.println("SWITCH_COST " + i + " " + input + " " + before.budgetConsumed() + " -> " + after.budgetConsumed());
                             }
                         }
                     }
-                    if (level == OptimizationLevel.SAFE && !maps) System.out.println("SWITCH_ARTIFACT " + i + " "
+                    if (level == TestOptimization.SAFE && !maps) System.out.println("SWITCH_ARTIFACT " + i + " "
                             + UplcFlatEncoder.encodeProgram(old).length + " -> " + bytes.length + " "
                             + JulcScriptAdapter.scriptHash(old) + " -> " + JulcScriptAdapter.scriptHash(program));
                 }
@@ -164,11 +164,11 @@ class SwitchPairCaseLoweringTest {
                     }
                 }
                 """;
-        for (var level : List.of(OptimizationLevel.BASELINE, OptimizationLevel.SAFE)) {
-            var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions().setOptimizationLevel(level));
+        for (var level : List.of(TestOptimization.BASELINE, TestOptimization.SAFE)) {
+            var compiler = new JulcCompiler(StdlibRegistry.defaultRegistry(), level.options());
             for (var compiled : List.of(compiler.compileMethod(source, "run"), compiler.compileMethod(source, "run", List.of()))) {
                 assertFalse(compiled.hasErrors(), compiled.diagnostics().toString());
-                assertEquals(level.pv11SafeRulesEnabled(), compiled.optimizationReport().appliedRules().contains("pv11.o4.case-pair"));
+                assertEquals(level.base.pv11SafeRulesEnabled(), compiled.optimizationReport().appliedRules().contains("pv11.o4.case-pair"));
                 for (int amount : List.of(-3, 0, 7)) {
                     for (String provider : List.of("Java", "Truffle", "Scalus")) {
                         var vm = CompilerTestVm.pv11(provider);
@@ -205,8 +205,8 @@ class SwitchPairCaseLoweringTest {
                 : vm.evaluateWithArgs(program, CompilerTarget.PLUTUS_V3_PV11.ledgerTarget(), List.of(context), null, EvalOptions.DEFAULT);
     }
 
-    static Program golden(int fixture, OptimizationLevel level, boolean maps) throws IOException {
-        String id = fixture + "-" + HistoricalLevels.key(level) + "-" + maps;
+    static Program golden(int fixture, TestOptimization level, boolean maps) throws IOException {
+        String id = fixture + "-" + level.key() + "-" + maps;
         try (var input = SwitchPairCaseLoweringTest.class.getResourceAsStream("/optimization/o4-switch-pre-change-bytes.txt")) {
             assertNotNull(input);
             String hex = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()

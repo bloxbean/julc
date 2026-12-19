@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -388,6 +387,7 @@ public final class DebugMetadataCollector {
     private static String optionsString(CompilerOptions options) {
         return "target=" + options.getTarget().profileId()
                 + ",optimization=" + options.getOptimizationLevel()
+                + (options.isListToArrayPromotion() ? ",listToArrayPromotion=true" : "")
                 + ",disabledRules=" + options.getDisabledOptimizationRules()
                 + ",sourceMap=" + options.isSourceMapEnabled();
     }

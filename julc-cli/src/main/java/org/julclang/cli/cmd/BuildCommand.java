@@ -52,8 +52,12 @@ public class BuildCommand implements Callable<Integer> {
 
     @Option(names = "--optimization",
             defaultValue = OptimizationLevel.DEFAULT_SELECTOR,
-            description = "Optimization level: safe, compact, costed, baseline or none (default: ${DEFAULT-VALUE})")
+            description = "Optimization level: safe, compact, baseline or none (default: ${DEFAULT-VALUE})")
     private String optimizationSelection;
+
+    @Option(names = "--list-to-array-promotion",
+            description = "Promote repeatedly indexed lists to arrays on safe or compact (off by default)")
+    private boolean listToArrayPromotion;
 
     @Option(names = "--cost-profile",
             description = "Optional compatibility profile ID (e.g. plutus-v3-pv11-costs-v1); unused by compilation")
@@ -77,7 +81,8 @@ public class BuildCommand implements Callable<Integer> {
             var config = TomlParser.parse(tomlFile);
             var compilerTarget = CompilerTargetRegistry.targetForProfileId(targetProfile);
             var options = OptimizationConfiguration.apply(
-                    new CompilerOptions().setTarget(compilerTarget).setVerbose(verbose),
+                    new CompilerOptions().setTarget(compilerTarget).setVerbose(verbose)
+                            .setListToArrayPromotion(listToArrayPromotion),
                     optimizationSelection,
                     costProfile);
             System.out.println("Building " + AnsiColors.bold(config.name())
@@ -250,7 +255,8 @@ public class BuildCommand implements Callable<Integer> {
         String sizeStr = result.scriptSizeFormatted();
         System.out.println(AnsiColors.green("OK") + " "
                 + AnsiColors.dim("[" + result.target().profileId() + ", "
-                        + result.optimizationReport().level().profileId() + ", compiler: "
+                        + result.optimizationReport().level().profileId() + ", listToArrayPromotion: "
+                        + result.optimizationReport().listToArrayPromotion() + ", compiler: "
                         + result.optimizationReport().compilerVersion() + ", "
                         + sizeStr + ", " + hash.substring(0, 8) + "...]"));
     }

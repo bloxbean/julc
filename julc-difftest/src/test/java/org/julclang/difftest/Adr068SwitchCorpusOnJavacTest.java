@@ -2,9 +2,7 @@ package org.julclang.difftest;
 
 import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
 import org.julclang.compiler.error.CompilerDiagnostic;
 import org.julclang.core.flat.UplcFlatEncoder;
 import org.julclang.stdlib.StdlibRegistry;
@@ -30,10 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class Adr068SwitchCorpusOnJavacTest {
 
-    private static String answer(String source, OptimizationLevel level) throws NoSuchAlgorithmException {
+    private static String answer(String source, DiffConfig level) throws NoSuchAlgorithmException {
         try {
             CompileResult result = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                    new CompilerOptions().setOptimizationLevel(level)).compileMethod(source, "m");
+                    level.options()).compileMethod(source, "m");
             return "bytes " + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(UplcFlatEncoder.encodeProgram(result.program())));
         } catch (CompilerException e) {

@@ -15,6 +15,7 @@ public final class OptimizationConfiguration {
             String costProfileId) {
         var level = OptimizationLevel.forSelection(selection);
         options.setOptimizationLevel(level);
+        options.validateListToArrayPromotion();
         if (costProfileId != null && !costProfileId.isBlank()) {
             try {
                 options.setOptimizationCostProfile(OptimizationCostProfiles.forId(costProfileId));

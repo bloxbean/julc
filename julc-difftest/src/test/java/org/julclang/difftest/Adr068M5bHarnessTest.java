@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
  * ADR-068 M5, part 2 ({@code adr/evidence/068-m5a.md}): the shapes that stopped at {@code JULC0084} and now lower on
- * {@code frontend=JAVAC} give the JVM's value at NONE, BASELINE, SAFE and COSTED, for every input below. The reference
+ * {@code frontend=JAVAC} give the JVM's value at NONE, BASELINE, SAFE and SAFE with O9, for every input below. The reference
  * is not asserted: where it misreads the shape (a hash read as Data, a negated minimum value, a lambda's parameter as Data) it is
  * on the follow-ups' "Closed by M5".
  */

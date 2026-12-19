@@ -21,6 +21,7 @@ public class CompilerOptions {
     private boolean sourceMapEnabled = false;
     private CompilerTarget target = CompilerTarget.PLUTUS_V3_PV11;
     private OptimizationLevel optimizationLevel = OptimizationLevel.DEFAULT;
+    private boolean listToArrayPromotion;
     private OptimizationCostProfile optimizationCostProfile;
     private final Set<String> disabledOptimizationRules = new LinkedHashSet<>();
     private final Set<String> compactExperiments = new LinkedHashSet<>();
@@ -53,6 +54,26 @@ public class CompilerOptions {
 
     public OptimizationLevel getOptimizationLevel() {
         return optimizationLevel;
+    }
+
+    /**
+     * Opt into ADR-043 on SAFE or COMPACT. Repeated list indexing may become cheaper,
+     * but conversion costs depend on list length and out-of-range errors can name IndexArray.
+     */
+    public CompilerOptions setListToArrayPromotion(boolean enabled) {
+        listToArrayPromotion = enabled;
+        return this;
+    }
+
+    public boolean isListToArrayPromotion() {
+        return listToArrayPromotion;
+    }
+
+    /** Validate after both options have been set, independently of setter order. */
+    void validateListToArrayPromotion() {
+        if (listToArrayPromotion && !optimizationLevel.pv11SafeRulesEnabled()) {
+            throw new CompilerException("List-to-array promotion requires optimization level safe or compact.");
+        }
     }
 
     /**

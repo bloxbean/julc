@@ -38,7 +38,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -60,16 +59,13 @@ import java.util.stream.Stream;
 final class Adr068Ledger {
 
     /** The levels the frozen tables have rows for: a level that is added later has none (ADR-079 V9). */
-    static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE,
-            OptimizationLevel.SAFE, OptimizationLevel.COSTED);
+    static final DiffConfig DEFAULT = new DiffConfig(OptimizationLevel.SAFE, "Java");
+    static final List<DiffConfig> LEVELS = List.of(new DiffConfig(OptimizationLevel.NONE, "Java"),
+            new DiffConfig(OptimizationLevel.BASELINE, "Java"), DEFAULT, new DiffConfig(OptimizationLevel.SAFE, "Java", true));
 
-    /** The frozen ADR-068 tables use pre-ADR-083 enum names. */
-    static String column(OptimizationLevel level) {
-        return switch (level) {
-            case SAFE -> "PV11_SAFE";
-            case COSTED -> "PV11_COSTED";
-            default -> level.name();
-        };
+    static String column(DiffConfig config) {
+        if (config.level() != OptimizationLevel.SAFE) return config.level().name();
+        return config.listToArrayPromotion() ? "PV11_COSTED" : "PV11_SAFE";
     }
 
     /** One diagnostic: level, code (null when uncoded), message without run-to-run noise, and its anchor. */
@@ -129,8 +125,8 @@ final class Adr068Ledger {
     }
 
     /** The result of one case: an outcome per level, the source-map digest, and each instantiation's outcomes. */
-    record CaseResult(Map<OptimizationLevel, Outcome> outcomes, String sourceMap,
-                      Map<String, Map<OptimizationLevel, Outcome>> instantiations) {
+    record CaseResult(Map<DiffConfig, Outcome> outcomes, String sourceMap,
+                      Map<String, Map<DiffConfig, Outcome>> instantiations) {
     }
 
     private final Adr068Corpus corpus;
@@ -154,20 +150,20 @@ final class Adr068Ledger {
     }
 
     private CaseResult compile(Adr068Corpus.Case c) {
-        var outcomes = new LinkedHashMap<OptimizationLevel, Outcome>();
+        var outcomes = new LinkedHashMap<DiffConfig, Outcome>();
         String reason = unreplayableReason(c);
         for (var level : LEVELS) outcomes.put(level, reason != null ? Outcome.unreplayable(reason) : compileAt(c, level, c.sourceMap));
         String sourceMap = "-";
         if (reason == null && isProgramEntry(c.entry)) {
             try {
-                sourceMap = sourceMapDigest(invoke(c, options(c, OptimizationLevel.DEFAULT, true)));
+                sourceMap = sourceMapDigest(invoke(c, options(c, DEFAULT, true)));
             } catch (Throwable t) {
                 sourceMap = "R";
             }
         }
-        var instantiations = new TreeMap<String, Map<OptimizationLevel, Outcome>>();
+        var instantiations = new TreeMap<String, Map<DiffConfig, Outcome>>();
         c.instantiations.forEach((digest, text) -> {
-            var perLevel = new LinkedHashMap<OptimizationLevel, Outcome>();
+            var perLevel = new LinkedHashMap<DiffConfig, Outcome>();
             String why = reason != null ? reason : c.unreplayableInstantiations.get(digest);
             for (var level : LEVELS) perLevel.put(level, why != null ? Outcome.unreplayable(why) : instantiate(c, level, text));
             instantiations.put(digest, perLevel);
@@ -195,7 +191,7 @@ final class Adr068Ledger {
         return null;
     }
 
-    private Outcome compileAt(Adr068Corpus.Case c, OptimizationLevel level, boolean sourceMap) {
+    private Outcome compileAt(Adr068Corpus.Case c, DiffConfig level, boolean sourceMap) {
         try {
             return switch (c.entry) {
                 case "JavaLibraryProvider" -> {
@@ -220,7 +216,7 @@ final class Adr068Ledger {
     }
 
     /** Replays one specialization request on a provider built from the case, as the producer made it (F302). */
-    private Outcome instantiate(Adr068Corpus.Case c, OptimizationLevel level, String text) {
+    private Outcome instantiate(Adr068Corpus.Case c, DiffConfig level, String text) {
         try {
             var request = RequestText.decode(text);
             var provider = new JavaLibraryProvider(texts(c.libraries), lookup(c.lookup), options(c, level, false));
@@ -250,7 +246,12 @@ final class Adr068Ledger {
     }
 
     static CompilerOptions options(Adr068Corpus.Case c, OptimizationLevel level, boolean sourceMap) {
-        var options = new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(sourceMap)
+        return options(c, new DiffConfig(level, "Java"), sourceMap);
+    }
+
+    static CompilerOptions options(Adr068Corpus.Case c, DiffConfig config, boolean sourceMap) {
+        var level = config.level();
+        var options = config.options().setSourceMapEnabled(sourceMap)
                 .setLogger(message -> { });
         // A compact experiment and its override belong to the same level. Other IDs still go through validation.
         for (var id : c.disabledRules) {
@@ -464,8 +465,8 @@ final class Adr068Ledger {
     // --- Runs ---
 
     /** One harness run: the JVM observation and, per level, the UPLC observation, the verdict and the budget. */
-    record RunResult(String caseKey, String tag, String args, String jvm, Map<OptimizationLevel, String> semantic,
-                     Map<OptimizationLevel, String> verdicts, Map<OptimizationLevel, String> budgets) {
+    record RunResult(String caseKey, String tag, String args, String jvm, Map<DiffConfig, String> semantic,
+                     Map<DiffConfig, String> verdicts, Map<DiffConfig, String> budgets) {
     }
 
     List<RunResult> runAll() {
@@ -474,14 +475,14 @@ final class Adr068Ledger {
         for (var c : corpus.sorted()) {
             for (var run : c.runs) {
                 var report = runner.run(run.diffCase());
-                var semantic = new LinkedHashMap<OptimizationLevel, String>();
-                var verdicts = new LinkedHashMap<OptimizationLevel, String>();
-                var budgets = new LinkedHashMap<OptimizationLevel, String>();
+                var semantic = new LinkedHashMap<DiffConfig, String>();
+                var verdicts = new LinkedHashMap<DiffConfig, String>();
+                var budgets = new LinkedHashMap<DiffConfig, String>();
                 report.results().forEach((config, result) -> {
-                    semantic.put(config.level(), observation(result.uplc()));
-                    verdicts.put(config.level(), result.verdict().kind().name());
+                    semantic.put(config, observation(result.uplc()));
+                    verdicts.put(config, result.verdict().kind().name());
                     var m = result.measurement();
-                    budgets.put(config.level(), m == null ? "-" : m.cpu() + "/" + m.memory() + "/" + m.scriptBytes());
+                    budgets.put(config, m == null ? "-" : m.cpu() + "/" + m.memory() + "/" + m.scriptBytes());
                 });
                 runs.add(new RunResult(c.key, run.tag(), argsDigest(run.diffCase().args()), observation(report.jvm()),
                         semantic, verdicts, budgets));
@@ -544,7 +545,7 @@ final class Adr068Ledger {
                     .append('\t').append((c.target == null ? "-" : c.target) + (c.costProfile == null ? "" : "+" + c.costProfile.split(" ")[0]))
                     .append('\t').append(String.join(",", c.parts()));
             for (var level : LEVELS) row.append('\t').append(r.outcomes().get(level).cell());
-            row.append('\t').append(r.outcomes().get(OptimizationLevel.DEFAULT).diagnosticsCell());
+            row.append('\t').append(r.outcomes().get(DEFAULT).diagnosticsCell());
             row.append('\t').append(r.sourceMap());
             lines.add(row.toString());
         }
@@ -608,8 +609,8 @@ final class Adr068Ledger {
     }
 
     /** Per level: accepted, rejected, unreplayable. */
-    Map<OptimizationLevel, int[]> totals() {
-        var totals = new LinkedHashMap<OptimizationLevel, int[]>();
+    Map<DiffConfig, int[]> totals() {
+        var totals = new LinkedHashMap<DiffConfig, int[]>();
         for (var level : LEVELS) totals.put(level, new int[3]);
         for (var r : results.values()) {
             r.outcomes().forEach((level, o) -> totals.get(level)[o.accepted() ? 0 : o.unreplayable() ? 2 : 1]++);
@@ -618,8 +619,8 @@ final class Adr068Ledger {
     }
 
     /** Instantiations per level: accepted, rejected, unreplayable. */
-    Map<OptimizationLevel, int[]> instantiationTotals() {
-        var totals = new LinkedHashMap<OptimizationLevel, int[]>();
+    Map<DiffConfig, int[]> instantiationTotals() {
+        var totals = new LinkedHashMap<DiffConfig, int[]>();
         for (var level : LEVELS) totals.put(level, new int[3]);
         for (var r : results.values()) {
             r.instantiations().values().forEach(perLevel -> perLevel.forEach((level, o) ->
@@ -715,8 +716,8 @@ final class Adr068Ledger {
     }
 
     private static void addRows(List<InventoryRow> rows, Adr068Corpus.Case c, String subject,
-                                Map<OptimizationLevel, Outcome> outcomes, String sources) {
-        var byDiagnostic = new LinkedHashMap<String, List<OptimizationLevel>>();
+                                Map<DiffConfig, Outcome> outcomes, String sources) {
+        var byDiagnostic = new LinkedHashMap<String, List<DiffConfig>>();
         var first = new LinkedHashMap<String, Diagnostic>();
         var exceptions = new LinkedHashMap<String, String>();
         outcomes.forEach((level, o) -> {

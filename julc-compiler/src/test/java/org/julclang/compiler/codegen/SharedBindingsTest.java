@@ -2,10 +2,9 @@ package org.julclang.compiler.codegen;
 
 import org.julclang.compiler.Adr076Sharing;
 import org.julclang.compiler.CompileResult;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
 import org.julclang.compiler.JulcCompiler;
-import org.julclang.compiler.OptimizationLevel;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.pir.PirHelpers;
 import org.julclang.compiler.pir.PirTerm;
 import org.julclang.compiler.uplc.InlinedMethods;
@@ -268,7 +267,7 @@ class SharedBindingsTest {
             }
             """;
 
-    private static final List<OptimizationLevel> LEVELS = List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED);
+    private static final List<TestOptimization> LEVELS = List.of(TestOptimization.SAFE, TestOptimization.SAFE_O9);
 
     /**
      * The machine steps a run with no handler pays with D1 on: the shared binding of {@code underLimit} is evaluated
@@ -668,8 +667,8 @@ class SharedBindingsTest {
         assertEquals(InlinedMethods.flat(expected), InlinedMethods.flat(actual), label);
     }
 
-    private static CompileResult compile(String source, OptimizationLevel level, boolean maps, boolean d1, boolean d2) {
-        var options = new CompilerOptions().setOptimizationLevel(level).setSourceMapEnabled(maps);
+    private static CompileResult compile(String source, TestOptimization level, boolean maps, boolean d1, boolean d2) {
+        var options = level.options().setSourceMapEnabled(maps);
         if (!d1) options.disableOptimizationRule(SharedBindings.RULE);
         if (!d2) options.disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE);
         var result = new JulcCompiler(StdlibRegistry.defaultRegistry(), options).compileWithDetails(source);

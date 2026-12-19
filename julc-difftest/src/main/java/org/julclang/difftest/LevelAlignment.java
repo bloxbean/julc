@@ -33,7 +33,9 @@ final class LevelAlignment {
 
     private static void compare(Map<DiffConfig, DiffRunner.Result> results, DiffConfig compact, OptimizationLevel level,
                                 boolean text, List<String> differences) {
-        var reference = results.get(new DiffConfig(level, compact.vm()));
+        // Compare exact failure text only for matching O9 settings (ADR-043).
+        var reference = results.get(new DiffConfig(level, compact.vm(),
+                level == OptimizationLevel.SAFE && compact.listToArrayPromotion()));
         if (reference == null) return;
         var expected = reference.uplc();
         var actual = results.get(compact).uplc();

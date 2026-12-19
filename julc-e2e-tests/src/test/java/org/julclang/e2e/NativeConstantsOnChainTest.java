@@ -39,14 +39,14 @@ class NativeConstantsOnChainTest extends E2ETestBase {
 
     @ParameterizedTest
     @MethodSource("org.julclang.e2e.NativeConstantFixtures#cases")
-    void confirmedNativeConstantsMatchHaskell(NativeConstantFixtures.Kind kind, OptimizationLevel level) throws Exception {
+    void confirmedNativeConstantsMatchHaskell(NativeConstantFixtures.Kind kind, OptimizationLevel level, boolean promotion) throws Exception {
         var params = new DefaultProtocolParamsSupplier(backendService.getEpochService()).getProtocolParams();
         assertEquals(11, params.getProtocolMajorVer(), "Release fixture is pinned to PV11");
         assertEquals(0, params.getProtocolMinorVer());
         assertArrayEquals(OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1.costModelParameters(),
                 CostModelUtil.getCostModelFromProtocolParams(params, Language.PLUTUS_V3).orElseThrow().getCosts(),
                 "Network cost-model drift: review the model and baselines, do not silently update goldens");
-        var compiled = NativeConstantFixtures.compile(kind, level);
+        var compiled = NativeConstantFixtures.compile(kind, level, promotion);
         var script = JulcScriptAdapter.fromProgram(compiled.program());
         var hash = JulcScriptAdapter.scriptHash(compiled.program());
         var address = AddressProvider.getEntAddress(script, Networks.testnet()).toBech32();
@@ -87,7 +87,7 @@ class NativeConstantsOnChainTest extends E2ETestBase {
             assertEquals(hash, costs.get(0).path("scriptHash").asText());
             assertEquals(budget.getSteps(), costs.get(0).path("executionUnits").path("steps").bigIntegerValue());
             assertEquals(budget.getMem(), costs.get(0).path("executionUnits").path("memory").bigIntegerValue());
-            NativeConstantFixtures.assertGolden(kind, level, scenario, compiled,
+            NativeConstantFixtures.assertGolden(kind, level, promotion, scenario, compiled,
                     budget.getSteps().longValueExact(), budget.getMem().longValueExact());
 
             if (scenario.equals(NativeConstantFixtures.scenarios(kind).getFirst())) {

@@ -32,10 +32,11 @@ class ExpModDecisionGateTest {
                         }
                     }
                     """.formatted(expression);
-            for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COSTED)) {
+            for (boolean promote : List.of(false, true)) {
                 var comparison = OptimizationBenchmarkRunner.compareWithJavaAndTruffle(
                         new OptimizationBenchmarkRunner.Fixture("expmod-decision", source, "run", cases),
-                        level, OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1);
+                        OptimizationLevel.SAFE, OptimizationCostProfiles.PLUTUS_V3_PV11_COSTS_V1,
+                        options -> options.setListToArrayPromotion(promote));
                 comparison.verifyEquivalent(); // Includes exact failure text and trace order for each backend.
                 assertEquals(explicit, comparison.candidateArtifact().termMetrics().builtins()
                         .containsKey(DefaultFun.ExpModInteger));

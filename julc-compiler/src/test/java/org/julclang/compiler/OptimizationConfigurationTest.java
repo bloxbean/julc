@@ -58,7 +58,7 @@ class OptimizationConfigurationTest {
         assertEquals("safe", OptimizationLevel.DEFAULT_SELECTOR);
         assertEquals(OptimizationLevel.DEFAULT, OptimizationLevel.forSelection(OptimizationLevel.DEFAULT_SELECTOR));
         var pins = Map.of("none", "none", "baseline", "baseline", "safe", "pv11-safe",
-                "costed", "pv11-costed", "compact", "pv11-compact-preview1");
+                "compact", "pv11-compact-preview1");
         assertEquals(OptimizationLevel.values().length, pins.size());
         pins.forEach((selector, id) -> {
             var level = OptimizationLevel.forProfileId(id);
@@ -81,7 +81,7 @@ class OptimizationConfigurationTest {
     @Test
     void unknownSelectorsAndUnreleasedPinsFailClosed() {
         for (String input : List.of("", " ", "SAFE", "PV11_COMPACT", "Compact", " compact", "safe ",
-                "latest", "pv11-compact", "pv11-compact-preview2", "pv12-safe")) {
+                "latest", "costed", "pv11-costed", "pv11-compact", "pv11-compact-preview2", "pv12-safe")) {
             var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.NONE);
             var error = assertThrows(CompilerException.class,
                     () -> OptimizationConfiguration.apply(options, input, null), input);
@@ -89,6 +89,41 @@ class OptimizationConfigurationTest {
             assertEquals(OptimizationLevel.NONE, options.getOptimizationLevel(), input);
         }
         assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId("compact"));
+    }
+
+    @Test
+    void promotionIsExplicitAndIndependentOfLevelAndCostModel() {
+        var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
+        for (var level : List.of(OptimizationLevel.NONE, OptimizationLevel.BASELINE)) {
+            assertThrows(CompilerException.class, () -> CompilationContext.resolve(
+                    new CompilerOptions().setListToArrayPromotion(true).setOptimizationLevel(level)));
+            assertThrows(CompilerException.class, () -> OptimizationConfiguration.apply(
+                    new CompilerOptions().setListToArrayPromotion(true), level.selector(), null));
+        }
+        for (var level : List.of(OptimizationLevel.SAFE, OptimizationLevel.COMPACT)) {
+            var options = new CompilerOptions().setOptimizationLevel(level);
+            assertFalse(options.isListToArrayPromotion());
+            var plain = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertFalse(plain.optimizationReport().listToArrayPromotion());
+            options.setListToArrayPromotion(true);
+            var snapshot = CompilationContext.resolve(options);
+            var promoted = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertTrue(promoted.optimizationReport().listToArrayPromotion());
+            assertEquals(level, promoted.optimizationReport().level());
+            assertTrue(promoted.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
+            assertTrue(promoted.scriptSizeBytes() < plain.scriptSizeBytes());
+            options.disableOptimizationRule("pv11.o9.list-to-array");
+            var disabled = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
+                    .compileMethod(fixture.source(), fixture.method());
+            assertTrue(disabled.optimizationReport().listToArrayPromotion());
+            assertFalse(disabled.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
+            assertArrayEquals(UplcFlatEncoder.encodeProgram(plain.program()), UplcFlatEncoder.encodeProgram(disabled.program()));
+            options.setListToArrayPromotion(false);
+            assertTrue(snapshot.candidate().listToArrayPromotion());
+            assertFalse(CompilationContext.resolve(options).listToArrayPromotion());
+        }
     }
 
     @Test
@@ -130,7 +165,7 @@ class OptimizationConfigurationTest {
     void canonicalAndLegacyOptionsPreserveO9ArtifactsAndSourceMaps() {
         var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
         for (boolean maps : List.of(false, true)) {
-            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.COSTED)
+            var options = new CompilerOptions().setListToArrayPromotion(true)
                     .setSourceMapEnabled(maps);
             var absent = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                     .compileMethod(fixture.source(), fixture.method());
@@ -138,8 +173,8 @@ class OptimizationConfigurationTest {
             assertTrue(absent.optimizationReport().appliedRules().contains("pv11.o9.list-to-array"));
             for (var id : List.of("plutus-v3-pv11-costs-v1", "cardano-node-11.0.1-plutus-v3-pv11")) {
                 var supplied = new JulcCompiler(StdlibRegistry.defaultRegistry(),
-                        OptimizationConfiguration.apply(new CompilerOptions().setSourceMapEnabled(maps),
-                                "pv11-costed", id)).compileMethod(fixture.source(), fixture.method());
+                        OptimizationConfiguration.apply(new CompilerOptions().setSourceMapEnabled(maps)
+                                .setListToArrayPromotion(true), "safe", id)).compileMethod(fixture.source(), fixture.method());
                 assertEquals(absent.program(), supplied.program());
                 assertArrayEquals(UplcFlatEncoder.encodeProgram(absent.program()),
                         UplcFlatEncoder.encodeProgram(supplied.program()));
@@ -161,7 +196,7 @@ class OptimizationConfigurationTest {
                 pinned.costModelParameters());
 
         var error = assertThrows(CompilerException.class,
-                () -> compile(OptimizationLevel.COSTED, mismatched));
+                () -> compile(OptimizationLevel.SAFE, mismatched));
         assertEquals("JULC0038", error.diagnostics().getFirst().code());
     }
 
@@ -190,7 +225,7 @@ class OptimizationConfigurationTest {
 
         var profileError = assertThrows(CompilerException.class,
                 () -> OptimizationConfiguration.apply(
-                        new CompilerOptions(), "pv11-costed", "latest"));
+                        new CompilerOptions().setListToArrayPromotion(true), "safe", "latest"));
         assertEquals("JULC0040", profileError.diagnostics().getFirst().code());
     }
 

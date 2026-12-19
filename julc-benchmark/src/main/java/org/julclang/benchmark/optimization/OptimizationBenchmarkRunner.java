@@ -106,6 +106,7 @@ public final class OptimizationBenchmarkRunner {
      */
     public record ArtifactMeasurement(
             OptimizationLevel level,
+            boolean listToArrayPromotion,
             String targetId,
             String costProfileId,
             String costParameterHash,
@@ -247,8 +248,7 @@ public final class OptimizationBenchmarkRunner {
     }
 
     /**
-     * Compare two optimizer levels under selected backends. A costed-only rule (ADR-043 O9) is
-     * measured against {@code SAFE} so the delta is the rule alone, not the safe rules too.
+     * Compare two optimizer levels under selected backends.
      */
     public static Comparison compare(
             Fixture fixture,
@@ -271,6 +271,11 @@ public final class OptimizationBenchmarkRunner {
         Objects.requireNonNull(ruleId, "ruleId");
         return compare(fixture, level, options -> options.disableOptimizationRule(ruleId), level, options -> { },
                 costProfile, List.of(Backend.javaVm(), Backend.truffleVm()));
+    }
+
+    static Comparison compareListPromotion(Fixture fixture, OptimizationLevel level, OptimizationCostProfile costs) {
+        return compare(fixture, level, options -> { }, level, options -> options.setListToArrayPromotion(true),
+                costs, List.of(Backend.javaVm(), Backend.truffleVm()));
     }
 
     private static Comparison compare(
@@ -355,6 +360,7 @@ public final class OptimizationBenchmarkRunner {
         var candidateArtifact = measureArtifact(candidate, costProfile);
         candidateArtifact = new ArtifactMeasurement(
                 candidateArtifact.level(),
+                candidateArtifact.listToArrayPromotion(),
                 candidateArtifact.targetId(),
                 candidateArtifact.costProfileId(),
                 candidateArtifact.costParameterHash(),
@@ -471,6 +477,7 @@ public final class OptimizationBenchmarkRunner {
             OptimizationCostProfile costProfile) {
         return new ArtifactMeasurement(
                 compiled.optimizationReport().level(),
+                compiled.optimizationReport().listToArrayPromotion(),
                 compiled.target().profileId(),
                 costProfile.profileId(),
                 costProfile.parameterHash(),
@@ -488,6 +495,7 @@ public final class OptimizationBenchmarkRunner {
             OptimizationCostProfile costProfile) {
         return new ArtifactMeasurement(
                 level,
+                false,
                 CompilerTarget.PLUTUS_V3_PV11.profileId(),
                 costProfile.profileId(),
                 costProfile.parameterHash(),

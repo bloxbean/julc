@@ -38,7 +38,7 @@ class BuildCommandTest {
     }
 
     @Test
-    void optimizerSelectionIsExactAndCostedNeedsNoProfile(@TempDir Path tempDir)
+    void optimizerSelectionIsExactAndPromotionNeedsNoCostProfile(@TempDir Path tempDir)
             throws Exception {
         Path project = tempDir.resolve("optimization-build");
         ProjectScaffolder.scaffold(project, "optimization-build");
@@ -48,23 +48,27 @@ class BuildCommandTest {
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "PV11_SAFE"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "costed"));
+                project.toString(), "--list-to-array-promotion"));
         var artifact = ProjectLayout.plutusDir(project).resolve("AlwaysSucceeds.compiledCode.hex");
         var expected = Files.readString(artifact);
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "costed",
+                project.toString(), "--list-to-array-promotion",
                 "--cost-profile", "plutus-v3-pv11-costs-v1"));
         assertEquals(expected, Files.readString(artifact));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(),
-                "--optimization", "costed",
+                "--list-to-array-promotion",
                 "--cost-profile", "cardano-node-11.0.1-plutus-v3-pv11"));
         assertEquals(expected, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "costed", "--cost-profile", "latest"));
+                project.toString(), "--list-to-array-promotion", "--cost-profile", "latest"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "compact"));
         var compact = Files.readString(artifact);
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "compact", "--list-to-array-promotion"));
+        assertEquals(1, new CommandLine(new BuildCommand()).execute(
+                project.toString(), "--optimization", "none", "--list-to-array-promotion"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-compact-preview1"));
         assertEquals(compact, Files.readString(artifact));
