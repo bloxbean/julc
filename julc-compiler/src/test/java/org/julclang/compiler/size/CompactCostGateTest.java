@@ -61,14 +61,17 @@ class CompactCostGateTest {
         JulcVm vm = CompilerTestVm.pv11();
         var dearer = new ArrayList<String>();
         var scenarios = scenarios();
+        var previousRules = CompactPhase.LEVEL_RULES.stream()
+                .filter(rule -> !rule.equals(CompactPhase.DIRECT_RECURSION_RULE)).toList();
         var milestones = List.of(List.of(INLINE), List.of(INLINE, SIMPLIFY),
-                List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES, CompactPhase.LEVEL_RULES);
+                List.of(INLINE, SIMPLIFY, LEADING), CompactPhase.RULES, previousRules, CompactPhase.LEVEL_RULES);
         assertTrue(scenarios.stream().anyMatch(Scenario::accepts));
         for (var off : List.<List<String>>of(List.of(), List.of(UplcOptimizer.SHARED_CLOSED_VALUES_RULE))) {
             var safe = CounterBenchmarkTest.julc("SAFE", source, options(OptimizationLevel.SAFE, off, List.of()));
+            var previous = milestone(source, previousRules, off);
             for (var rules : milestones) {
                 assertTrue(CompactPhase.LEVEL_RULES.containsAll(rules), rules::toString);
-                var compact = milestone(source, rules, off);
+                var compact = rules.equals(previousRules) ? previous : milestone(source, rules, off);
                 System.out.printf("%nCostGate without %s, rules %s: %d -> %d FLAT bytes%n", off, rules, safe.flatSize(), compact.flatSize());
                 assertTrue(compact.flatSize() < safe.flatSize(), "no compact saving for " + rules + " without " + off);
                 for (var scenario : scenarios) {
@@ -81,6 +84,14 @@ class CompactCostGateTest {
                     assertEquals(before.traces(), after.traces(), label);
                     System.out.printf("  %-28s cpu %11d -> %11d  mem %8d -> %8d%n", scenario.name(), before.budget().cpuSteps(),
                             after.budget().cpuSteps(), before.budget().memoryUnits(), after.budget().memoryUnits());
+                    if (rules.equals(CompactPhase.LEVEL_RULES)) {
+                        var old = evaluate(vm, previous, scenario, label);
+                        assertTrue(compact.flatSize() <= previous.flatSize(), label);
+                        if (after.budget().cpuSteps() > old.budget().cpuSteps()
+                                || after.budget().memoryUnits() > old.budget().memoryUnits()) {
+                            dearer.add(label + ": " + after.budget() + " instead of preview 1 " + old.budget());
+                        }
+                    }
                     if (!scenario.accepts()) continue;
                     if (after.budget().cpuSteps() > before.budget().cpuSteps() || after.budget().memoryUnits() > before.budget().memoryUnits()) {
                         dearer.add(label + ": " + after.budget() + " instead of " + before.budget());

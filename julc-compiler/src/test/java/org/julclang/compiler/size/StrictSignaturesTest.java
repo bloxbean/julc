@@ -59,14 +59,15 @@ class StrictSignaturesTest {
     }
 
     @Test
-    void defaultIsCompactAndDoesNotEnableExperiments() {
+    void defaultIsCompactAndTriesDirectRecursion() {
         var defaults = new CompilerOptions();
         assertEquals(OptimizationLevel.COMPACT, defaults.getOptimizationLevel());
         assertArrayEquals(flat(compile(options())),
                 flat(compile(defaults)));
         var ordinary = compile(options());
-        assertTrue(ordinary.compactReport().steps().stream().noneMatch(step -> step.rule().equals(RULE)));
-        assertArrayEquals(flat(ordinary), flat(compile(options().disableOptimizationRule(RULE))));
+        assertTrue(ordinary.compactReport().steps().stream().anyMatch(step -> step.rule().equals(RULE)));
+        assertTrue(defaults.getCompactExperiments().isEmpty());
+        assertTrue(flat(ordinary).length < flat(compile(options().disableOptimizationRule(RULE))).length);
         for (var level : OptimizationLevel.values()) {
             if (level != OptimizationLevel.COMPACT) {
                 assertThrows(IllegalArgumentException.class, () -> CompilationContext.resolve(
@@ -76,7 +77,7 @@ class StrictSignaturesTest {
     }
 
     @Test
-    void optInSnapshotDisableAndSourceMaps() {
+    void legacyRequestIsIdempotentAndDisableTakesPrecedence() {
         var requested = options().enableCompactExperiment(RULE);
         var snapshot = CompilationContext.resolve(requested);
         var changed = compile(requested);
@@ -90,7 +91,9 @@ class StrictSignaturesTest {
                 null, List.of()).contains("compactExperiments"));
         var off = compile(requested.disableOptimizationRule(RULE));
         assertTrue(snapshot.ruleEnabled(RULE));
-        assertArrayEquals(flat(compile(options())), flat(off));
+        assertArrayEquals(flat(compile(options())), flat(changed));
+        assertArrayEquals(flat(compile(options().disableOptimizationRule(RULE))), flat(off));
+        assertTrue(off.compactReport().steps().stream().noneMatch(step -> step.rule().equals(RULE)));
         assertTrue(flat(changed).length < flat(off).length);
         var mapped = compile(options().enableCompactExperiment(RULE).setSourceMapEnabled(true));
         assertNull(mapped.compactReport());
@@ -120,8 +123,8 @@ class StrictSignaturesTest {
     }
 
     private static void replay(String engine) {
-        var before = program(options());
-        var after = program(options().enableCompactExperiment(RULE));
+        var before = program(options().disableOptimizationRule(RULE));
+        var after = program(new CompilerOptions());
         var many = new PlutusData[64];
         Arrays.fill(many, OTHER);
         many[63] = KEY;

@@ -75,11 +75,11 @@ class CompactLevelTest {
 
     @Test
     void theDefaultLevelHasAnExactPreviewIdentifier() {
-        assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview1"));
+        assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview2"));
         assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.DEFAULT);
-        assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-compact-preview1"),
+        assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-compact-preview2"),
                 OptimizationLevel.supportedProfileIds());
-        for (var near : List.of("pv11-compact", "pv11-compact-preview", "PV11_COMPACT", "pv11-compact-preview2")) {
+        for (var near : List.of("pv11-compact", "pv11-compact-preview", "PV11_COMPACT", "pv11-compact-preview1", "pv11-compact-preview3")) {
             assertEquals("JULC0039", assertThrows(CompilerException.class, () -> OptimizationLevel.forProfileId(near))
                     .diagnostics().getFirst().code());
         }

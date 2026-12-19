@@ -60,7 +60,7 @@ class OptimizationConfigurationTest {
         assertEquals("compact", OptimizationLevel.DEFAULT_SELECTOR);
         assertEquals(OptimizationLevel.DEFAULT, OptimizationLevel.forSelection(OptimizationLevel.DEFAULT_SELECTOR));
         var pins = Map.of("none", "none", "baseline", "baseline", "safe", "pv11-safe",
-                "compact", "pv11-compact-preview1");
+                "compact", "pv11-compact-preview2");
         assertEquals(OptimizationLevel.values().length, pins.size());
         pins.forEach((selector, id) -> {
             var level = OptimizationLevel.forProfileId(id);
@@ -83,7 +83,7 @@ class OptimizationConfigurationTest {
     @Test
     void unknownSelectorsAndUnreleasedPinsFailClosed() {
         for (String input : List.of("", " ", "SAFE", "PV11_COMPACT", "Compact", " compact", "safe ",
-                "latest", "costed", "pv11-costed", "pv11-compact", "pv11-compact-preview2", "pv12-safe")) {
+                "latest", "costed", "pv11-costed", "pv11-compact", "pv11-compact-preview1", "pv11-compact-preview3", "pv12-safe")) {
             var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.NONE);
             var error = assertThrows(CompilerException.class,
                     () -> OptimizationConfiguration.apply(options, input, null), input);

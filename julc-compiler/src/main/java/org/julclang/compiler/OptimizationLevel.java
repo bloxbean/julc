@@ -22,7 +22,7 @@ public enum OptimizationLevel {
      * SAFE plus the script-size rules of ADR-079, the default. A new preview receives a new profile ID
      * when its rules change. A smaller script has a different hash and address.
      */
-    COMPACT("pv11-compact-preview1", true, true);
+    COMPACT("pv11-compact-preview2", true, true);
 
     /** Default rollout selected when a public compiler entry point omits the level. */
     public static final OptimizationLevel DEFAULT = COMPACT;
@@ -31,7 +31,7 @@ public enum OptimizationLevel {
     public static final String DEFAULT_SELECTOR = "compact";
 
     /** Stable profile identifier corresponding to {@link #DEFAULT}. */
-    public static final String DEFAULT_PROFILE_ID = "pv11-compact-preview1";
+    public static final String DEFAULT_PROFILE_ID = "pv11-compact-preview2";
 
     private final String profileId;
     private final boolean baselineOptimizerEnabled;

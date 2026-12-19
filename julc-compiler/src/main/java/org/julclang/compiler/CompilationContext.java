@@ -208,13 +208,11 @@ public final class CompilationContext {
             }
         }
         for (var ruleId : effectiveOptions.getDisabledOptimizationRules()) {
-            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && (CompactPhase.LEVEL_RULES.contains(ruleId)
-                    || CompactPhase.EXPERIMENTS.contains(ruleId));
+            boolean compactRule = optimizationLevel.pv11CompactRulesEnabled() && CompactPhase.LEVEL_RULES.contains(ruleId);
             if (!SWITCHABLE_OPTIMIZATION_RULES.contains(ruleId) && !compactRule) {
                 var known = new ArrayList<>(switchableOptimizationRules());
                 if (optimizationLevel.pv11CompactRulesEnabled()) {
                     known.addAll(CompactPhase.LEVEL_RULES);
-                    known.addAll(CompactPhase.EXPERIMENTS);
                 }
                 throw CompilerTargetDiagnostics.unknownOptimizationRule(ruleId, known);
             }

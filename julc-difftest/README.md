@@ -18,14 +18,15 @@ It then compares the two results. A difference in value, outcome kind or trace s
 ./gradlew :julc-difftest:rediscoveryDiffTest -Pdifftest.profile=REDISCOVER_209 -Pdifftest.form=value   # only value mismatches (or =failure, =runtime)
 ```
 
-## Direct recursion experiment
+## Direct recursion in COMPACT
 
 `DirectRecursionDifferentialTest` runs in the normal test task. It uses
 `DiffRunner.standard()` to compare the same Java program on the JVM and
-at every standard JuLC level. It then evaluates the explicitly enabled
-[ADR-082](../adr/082-compact-loop-experiments.md) trial from its encoded
-script, checking the selected rule, results, traces and path costs. The
-experiment stays outside the default configuration matrix.
+at every standard JuLC level. It then decodes and evaluates both
+[COMPACT preview 2](../adr/086-compact-direct-recursion.md) and the
+previous trial with direct recursion disabled. It checks rule selection,
+results, failures, ordered traces and CPU and memory on each path,
+including indexed reads with list-to-array promotion enabled.
 
 ```sh
 ./gradlew :julc-difftest:test --tests '*DirectRecursionDifferentialTest'

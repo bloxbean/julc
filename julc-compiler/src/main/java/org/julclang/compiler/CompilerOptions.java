@@ -116,9 +116,9 @@ public class CompilerOptions {
     }
 
     /**
-     * Opt into one versioned compiler experiment (ADR-082). Requires COMPACT.
-     * Identifiers are checked when the options are resolved. Source-map builds stay safe.
-     * Disabling the same rule takes precedence. This selection can change script hashes.
+     * Replay a versioned ADR-082 request. Direct recursion already runs at COMPACT
+     * in preview 2. An explicit request has no additional effect. Other levels and
+     * unknown IDs are rejected. Disabling the rule takes precedence.
      */
     public CompilerOptions enableCompactExperiment(String ruleId) {
         compactExperiments.add(Objects.requireNonNull(ruleId, "ruleId"));

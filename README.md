@@ -185,8 +185,9 @@ reads. Measure budgets for short and empty loops as well as long ones. See the [
 for the failure behavior and migration from `costed`.
 
 The [compact preview](adr/079-whole-program-script-size.md) includes shared
-boundary checks. [Direct recursion](adr/082-compact-loop-experiments.md) still
-requires an explicit Java experiment. **Rebuilding with the new default can
+boundary checks. [COMPACT preview 2](adr/086-compact-direct-recursion.md)
+also tries guarded direct recursion for eligible loops and recursive calls.
+It keeps the existing code on a size tie. **Rebuilding with the new default can
 change script hashes, addresses and execution budgets.** Retain the script, promotion setting and resolved profile
 ID when [reproducing a build](docs/src/content/docs/reference/hash-stability.md).
 The [release notes](docs/src/content/docs/reference/release-notes.md) cover

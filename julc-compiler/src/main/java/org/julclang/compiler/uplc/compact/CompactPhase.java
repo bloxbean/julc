@@ -32,15 +32,18 @@ public final class CompactPhase {
      */
     public static final List<String> RULES = List.of(SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
-    /** Additional versioned rules. None runs without explicit selection (ADR-082). */
-    public static final List<String> EXPERIMENTS = List.of(DirectRecursion.RULE);
+    /** ADR-086. A separate trial before the ordinary compact rounds. */
+    public static final String DIRECT_RECURSION_RULE = DirectRecursion.RULE;
+
+    /** Legacy explicit requests accepted for replay of ADR-082 builds. */
+    public static final List<String> EXPERIMENTS = List.of(DIRECT_RECURSION_RULE);
 
     /** ADR-079 D3: boundary checkers as functions, a rule of lowering that I6's fork applies, not of this phase. */
     public static final String BOUNDARY_FUNCTIONS_RULE = "pv11.o18.boundary-functions";
 
     /** The rules of the compact level that {@code CompilerOptions.disableOptimizationRule} accepts there. */
-    public static final List<String> LEVEL_RULES = List.of(BOUNDARY_FUNCTIONS_RULE, SingleUseInline.RULE, CaseSimplify.RULE,
-            LeadingUnits.RULE, ClosedConstants.RULE);
+    public static final List<String> LEVEL_RULES = List.of(BOUNDARY_FUNCTIONS_RULE, DIRECT_RECURSION_RULE,
+            SingleUseInline.RULE, CaseSimplify.RULE, LeadingUnits.RULE, ClosedConstants.RULE);
 
     /**
      * The rounds of D10, at most. Every rule is sound alone, so stopping after any round is; a chain that needs more rounds
@@ -82,8 +85,8 @@ public final class CompactPhase {
         var report = compare(safe, compact, rewritten.steps(), context);
         // Always compare the complete candidate with ordinary compact on this side of the fork.
         // A lower intermediate node count alone says nothing about the final FLAT size.
-        if (context.compactExperiments().contains(DirectRecursion.RULE) && context.ruleEnabled(DirectRecursion.RULE)) {
-            var trial = experiment(safe.term(), rules);
+        if (context.ruleEnabled(DIRECT_RECURSION_RULE)) {
+            var trial = directRecursion(safe.term(), rules);
             if (trial != null) {
                 var candidate = new Program(safe.major(), safe.minor(), safe.patch(), trial.term());
                 var measured = compare(safe, candidate, trial.steps(), context);
@@ -131,7 +134,7 @@ public final class CompactPhase {
         return finish(term, Node.of(term), rules, new ArrayList<>(), observer);
     }
 
-    private static Rewritten experiment(Term term, Set<String> rules) {
+    private static Rewritten directRecursion(Term term, Set<String> rules) {
         var steps = new ArrayList<Step>();
         Node input = Node.of(term);
         var trial = walked(DirectRecursion.RULE, "FIX", input, DirectRecursion.run(input), steps, Observer.NONE);

@@ -210,7 +210,7 @@ class CompileToolTest {
         var optimization = (Map<String, Object>) body.get("optimization");
         assertEquals(false, optimization.get("listToArrayPromotion"));
         assertEquals("compact", optimization.get("selector"));
-        assertEquals("pv11-compact-preview1", optimization.get("level"));
+        assertEquals("pv11-compact-preview2", optimization.get("level"));
         assertFalse(((String) optimization.get("compilerVersion")).isBlank());
         assertFalse(optimization.containsKey("costProfile"));
         assertFalse(optimization.containsKey("costProfileHash"));
@@ -243,7 +243,7 @@ class CompileToolTest {
         @SuppressWarnings("unchecked")
         var compactBody = (Map<String, Object>) compact.structuredContent();
         assertEquals(Boolean.TRUE, compactBody.get("ok"), compactBody.toString());
-        assertEquals("pv11-compact-preview1", ((Map<?, ?>) compactBody.get("optimization")).get("level"));
+        assertEquals("pv11-compact-preview2", ((Map<?, ?>) compactBody.get("optimization")).get("level"));
         // What the script-size rules did stands beside the rules of the result they start from, and only at their level.
         var rules = (Map<?, ?>) ((Map<?, ?>) compactBody.get("optimization")).get("compact");
         int safeBytes = (Integer) rules.get("safeFlatBytes");

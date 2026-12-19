@@ -12,7 +12,7 @@ parameters, compiler target, optimization level, rule switches, experiment IDs a
 Keep the original script bytes, hash and compilation report. The same inputs must generate
 the same bytes. Out-of-band compiler-version metadata can differ without changing a script.
 
-The default `compact` resolves to `pv11-compact-preview1` on PV11. Builds that
+The default `compact` resolves to `pv11-compact-preview2` on PV11. Builds that
 previously omitted the level may now produce different scripts. To keep the
 previous selection, set `optimization = 'safe'` in Gradle or use
 `julc build . --optimization safe`. This resolves to `pv11-safe`. Retain both
@@ -30,6 +30,10 @@ may change what `compact` selects and assign a new preview ID.
 Performance improvements must preserve existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.
 ADR-085 changes which existing profile is selected when the level is omitted.
+ADR-086 promotes the guarded direct recursion trial into COMPACT. Recompiling
+with the short name can therefore change the script even if COMPACT was
+already selected. The retired `pv11-compact-preview1` pin fails explicitly.
+Use the [migration notes](./release-notes.md) to compare both trials.
 
 **Correctness takes priority over hash stability.** An announced fix can change affected
 scripts at every level, including `none` and `baseline`, or reject unsafe source. Release

@@ -10,9 +10,17 @@ Each section below is a release, newest first.
 ### Compact scripts by default
 
 Gradle, `julc build`, Java, annotation processing and MCP now select
-`compact` (`pv11-compact-preview1`) when the optimization level is omitted.
-Explicit levels keep their behavior. Source maps still use the safe output.
-List-to-array promotion and direct recursion remain off by default.
+`compact` (`pv11-compact-preview2`) when the optimization level is omitted.
+This also affects explicit `compact` builds. SAFE and source-map builds
+keep their behavior. List-to-array promotion remains off by default.
+
+COMPACT now tries guarded direct recursion and selects it only when the
+complete eligible FLAT script is smaller. The exact `pv11-compact-preview1`
+pin is retired and fails compilation. For a Java comparison with the previous
+COMPACT trial use `new CompilerOptions().disableOptimizationRule("pv11.direct-recursion.v1")`.
+The former explicit experiment request is redundant and the override wins.
+The decompiler now recognizes a leading argument behind a guarded recursive
+helper in both the old and new encodings.
 
 **Recompiling can change validator hashes, addresses and execution budgets.**
 Check the deployment artifacts and re-evaluate transactions. To keep the
@@ -31,7 +39,7 @@ MCP reports the short name in `optimization.selector` and the exact ID in
 | Previous Java constant | Java constant | Build setting | Resolved ID on PV11 |
 | --- | --- | --- | --- |
 | `PV11_SAFE` | `SAFE` | `safe` | `pv11-safe` |
-| `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview1` |
+| `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview2` |
 
 ### List-to-array promotion is a separate option
 
@@ -45,7 +53,6 @@ to promotion off. The advanced levels `baseline` and `none` reject promotion.
 This flag changes the cost of repeated list reads and can change script hashes.
 Invalid promoted indexes still fail, with different off-chain error text.
 See [list-to-array promotion](./cost-model-profiles.md) for details.
-Direct recursion still requires an explicit experiment.
 
 ## 0.1.0-pre21
 

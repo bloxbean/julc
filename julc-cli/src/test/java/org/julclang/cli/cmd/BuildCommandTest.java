@@ -91,7 +91,7 @@ class BuildCommandTest {
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "none", "--list-to-array-promotion"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
-                project.toString(), "--optimization", "pv11-compact-preview1"));
+                project.toString(), "--optimization", "pv11-compact-preview2"));
         assertEquals(compact, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "pv11-compact"));

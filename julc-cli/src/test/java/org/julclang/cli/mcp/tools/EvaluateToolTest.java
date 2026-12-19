@@ -149,7 +149,7 @@ class EvaluateToolTest {
         var body = (Map<String, Object>) res.structuredContent();
         assertEquals(Boolean.TRUE, body.get("ok"), body.toString());
         var optimization = (Map<?, ?>) body.get("optimization");
-        assertEquals("pv11-compact-preview1", optimization.get("level"));
+        assertEquals("pv11-compact-preview2", optimization.get("level"));
         assertEquals(true, optimization.get("listToArrayPromotion"));
     }
 

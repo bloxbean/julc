@@ -325,7 +325,7 @@ class JulcAnnotationProcessorTest {
                 List.of("-Ajulc.optimization=compact", "-Ajulc.listToArrayPromotion=true"));
         assertTrue(compact.success(), compact.diagnostics().toString());
         assertTrue(compact.diagnostics().stream().anyMatch(diagnostic ->
-                diagnostic.getMessage(null).contains("optimization: pv11-compact-preview1, listToArrayPromotion: true")));
+                diagnostic.getMessage(null).contains("optimization: pv11-compact-preview2, listToArrayPromotion: true")));
 
         for (String invalid : List.of("yes", "tru", "1")) {
             var rejected = compileWithProcessorAndOptions(source, "OptimizationValidator",
@@ -365,7 +365,7 @@ class JulcAnnotationProcessorTest {
 
         assertTrue(result.success(), result.diagnostics().toString());
         assertTrue(result.diagnostics().stream().anyMatch(diagnostic ->
-                diagnostic.getMessage(null).contains("optimization: pv11-compact-preview1, listToArrayPromotion: false")));
+                diagnostic.getMessage(null).contains("optimization: pv11-compact-preview2, listToArrayPromotion: false")));
     }
 
     @Test

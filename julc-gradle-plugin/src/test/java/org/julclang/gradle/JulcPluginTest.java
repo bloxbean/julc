@@ -64,7 +64,7 @@ class JulcPluginTest {
 
         BuildResult result = createRunner("compileJulc").build();
         assertEquals(TaskOutcome.SUCCESS, result.task(":compileJulc").getOutcome());
-        assertTrue(result.getOutput().contains("optimization: pv11-compact-preview1"));
+        assertTrue(result.getOutput().contains("optimization: pv11-compact-preview2"));
 
         // Verify output JSON exists
         Path outputJson = testProjectDir.resolve("build/plutus/AlwaysTrue.json");
@@ -162,12 +162,12 @@ class JulcPluginTest {
 
         Files.writeString(buildFile, plugins + "julc { optimization = 'compact' }\n");
         assertTrue(createRunner("clean", "compileJulc").build().getOutput()
-                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: false"));
+                .contains("optimization: pv11-compact-preview2, listToArrayPromotion: false"));
         var compact = Files.readString(artifact);
         assertEquals(defaults, compact);
         Files.writeString(buildFile, "julc { listToArrayPromotion = true }\n", java.nio.file.StandardOpenOption.APPEND);
         assertTrue(createRunner("compileJulc").build().getOutput()
-                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: true"));
+                .contains("optimization: pv11-compact-preview2, listToArrayPromotion: true"));
         assertNotEquals(compact, Files.readString(artifact));
 
         Files.writeString(buildFile, """
