@@ -382,10 +382,10 @@ can exhaust the JVM stack off-chain.</p>
 </tbody>
 </table>
 <p>Reviewer measurements on the Java VM illustrate the trade-off. At 502 policies
-and PV11_SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
+and SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
 <code dir="auto">ValuesLib.lovelaceOf</code> and <code dir="auto">Value.assetOf</code>, respectively. With 300 inputs,
-<code dir="auto">findInput(tx, ref).isPresent()</code> cost 6.9% more CPU at PV11_SAFE and 3.5%
-more at PV11_COMPACT than an inline scan. Measure the whole validator with
+<code dir="auto">findInput(tx, ref).isPresent()</code> cost 6.9% more CPU at SAFE and 3.5%
+more at COMPACT than an inline scan. Measure the whole validator with
 representative input sizes.</p>
 <div class="sl-heading-wrapper level-h3"><h3 id="valueslib">ValuesLib</h3><a class="sl-anchor-link" href="#valueslib"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “ValuesLib”</span></a></div>
 <table>
@@ -943,13 +943,13 @@ representative input sizes.</p>
 CPU per index step at PV11 costs. When one list variable is indexed at two or
 more sites, or inside a loop, either convert it yourself once with
 <code dir="auto">list.toArray()</code> and index the <code dir="auto">JulcArray</code> (PV11 only, O(1) per access), or
-compile at the opt-in <code dir="auto">pv11-costed</code> level, where the compiler performs exactly
+enable <code dir="auto">listToArrayPromotion</code> on <code dir="auto">safe</code> or <code dir="auto">compact</code> to request
 that rewrite automatically (<code dir="auto">pv11.o9.list-to-array</code>), placing the conversion at
 the innermost expression that contains every index site (for two sites in one
-expression the output is byte-identical to the manual form written there). At <code dir="auto">pv11-costed</code> an out-of-range index fails
+expression the output is byte-identical to the manual form written there). A promoted out-of-range index fails
 at <code dir="auto">IndexArray</code> with <code dir="auto">IndexArray: index I out of bounds for array of size N</code>
 instead of <code dir="auto">HeadList</code>/<code dir="auto">TailList: empty list</code>; the failure point is the same.
-The default <code dir="auto">pv11-safe</code> level leaves <code dir="auto">get</code> as written.</p>
+Both levels leave promotion off by default.</p>
 </blockquote>
 <blockquote>
 <p><strong>Array literals (ADR-046).</strong> <code dir="auto">JulcArray.of(a, b, c)</code> writes an array down:
@@ -957,7 +957,7 @@ on-chain it is <code dir="auto">JulcList.of(a, b, c).toArray()</code>, with the 
 element representation every <code dir="auto">JulcArray&lt;T&gt;</code> has; <code dir="auto">get</code> decodes by the element
 type, declared (<code dir="auto">JulcArray&lt;BigInteger&gt; fees = JulcArray.of(...)</code>) or inferred
 from the elements under <code dir="auto">var</code> (elements of different types are rejected). At
-the default <code dir="auto">pv11-safe</code> level an array whose elements are all literals
+both <code dir="auto">safe</code> and <code dir="auto">compact</code> an array whose elements are all literals
 (integers, byte strings, strings, booleans, nested list literals) becomes one
 UPLC array constant, <code dir="auto">length()</code> on it becomes a constant, and <code dir="auto">get(i)</code> with a
 literal index becomes the element; <code dir="auto">get(i)</code> with a runtime index keeps the
@@ -1437,7 +1437,7 @@ ledger API’s Data-encoded <code dir="auto">Value</code>.</p>
 Data once with <code dir="auto">fromData</code>, keep intermediate operations in <code dir="auto">JulcValue</code>, and
 convert back with <code dir="auto">toData</code> only at a Data boundary.</p>
 <blockquote>
-<p><strong>Automatic sharing (ADR-042).</strong> At the default <code dir="auto">pv11-safe</code> level the compiler
+<p><strong>Automatic sharing (ADR-042).</strong> At both <code dir="auto">safe</code> and <code dir="auto">compact</code> the compiler
 binds a repeated <code dir="auto">fromData(x)</code> / <code dir="auto">Builtins.unValueData(x)</code> of the same variable
 once per scope when that conversion is already the first thing the scope
 evaluates, including a conversion repeated inside a loop body. The output is
@@ -1525,7 +1525,7 @@ They live in <code dir="auto">Builtins</code> rather than <code dir="auto">Nativ
 them keep their bytes at every level.</p>
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="java"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">JulcValue</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">required</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">NativeValueLib</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">union</span><span style="--0:#D9F5DD;--1:#111111">(</span></div></div><div class="ec-line"><div class="code"><span class="indent">        </span><span style="--0:#C5E478;--1:#3B61B0">Builtins</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">singletonValue</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#D6DEEB;--1:#403F53">policyId, tokenName, </span><span style="--0:#C5E478;--1:#3B61B0">BigInteger</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--1:#111111"><span style="--0:#FAF39F">ONE</span><span style="--0:#D9F5DD">)</span></span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">        </span><span style="--0:#C5E478;--1:#3B61B0">Builtins</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">lovelaceValue</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#C5E478;--1:#3B61B0">BigInteger</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">valueOf</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#F78C6C;--1:#AA0982">2_000_000</span><span style="--0:#D9F5DD;--1:#111111">)))</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">return</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">NativeValueLib</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">contains</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#C5E478;--1:#3B61B0">NativeValueLib</span><span style="--0:#D6DEEB;--1:#403F53">.</span><span style="--0:#82AAFF;--1:#3B61B0">fromData</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#D6DEEB;--1:#403F53">minted</span><span style="--0:#D9F5DD;--1:#111111">)</span><span style="--0:#D6DEEB;--1:#403F53">, required</span><span style="--0:#D9F5DD;--1:#111111">)</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="JulcValue required = NativeValueLib.union(        Builtins.singletonValue(policyId, tokenName, BigInteger.ONE),        Builtins.lovelaceValue(BigInteger.valueOf(2_000_000)));return NativeValueLib.contains(NativeValueLib.fromData(minted), required);"><div></div></button></div></figure></div>
 <blockquote>
-<p><strong>Literal folding (ADR-045).</strong> At the default <code dir="auto">pv11-safe</code> level a call of any
+<p><strong>Literal folding (ADR-045).</strong> At both <code dir="auto">safe</code> and <code dir="auto">compact</code> a call of any
 <code dir="auto">NativeValueLib</code> operation whose arguments are all literals (constants, or locals
 bound once to a literal) is replaced at compile time by the Value, integer, boolean
 or Data it evaluates to, computed by the same code the VM runs. The <code dir="auto">required</code> Value
@@ -1603,7 +1603,7 @@ as a compiled method’s Data argument.</p>
 <ul>
 <li><strong>Builtins.expModInteger()</strong> — Modular exponentiation (tag 87, CIP-109)</li>
 <li><strong>Builtins.dropList()</strong> — Drop the first n elements from a list (tag 88, CIP-132)</li>
-<li><strong>JulcArray&lt;T&gt;</strong> — Immutable arrays with O(1) random access (tags 89-91, CIP-138); <code dir="auto">JulcArray.of(...)</code> writes one down and folds to an array constant at <code dir="auto">pv11-safe</code> (ADR-046); at the opt-in <code dir="auto">pv11-costed</code> level the compiler also promotes a repeatedly indexed <code dir="auto">JulcList</code> variable to an array automatically (ADR-043)</li>
+<li><strong>JulcArray&lt;T&gt;</strong> — Immutable arrays with O(1) random access (tags 89-91, CIP-138); <code dir="auto">JulcArray.of(...)</code> writes one down and folds to an array constant at <code dir="auto">safe</code> (ADR-046); with <code dir="auto">listToArrayPromotion</code> enabled the compiler also promotes a repeatedly indexed <code dir="auto">JulcList</code> variable to an array automatically (ADR-043)</li>
 <li><strong>BLS multi-scalar multiplication</strong> — <code dir="auto">BlsLib.g1MultiScalarMul</code>/<code dir="auto">g2MultiScalarMul</code> over the typed <code dir="auto">JulcScalars</code> and <code dir="auto">JulcG1Points</code>/<code dir="auto">JulcG2Points</code> lists (tags 92-93, CIP-133; ADR-047)</li>
 <li><strong>NativeValueLib</strong> — Native MaryEra Value operations (CIP-153)</li>
 </ul>

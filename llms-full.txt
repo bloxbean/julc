@@ -3,7 +3,7 @@
 > Single-file dump of the JuLC docsite, suitable for AI agent ingestion.
 
 julcVersion: 0.1.0-pre22
-Generated: 2026-12-17T12:41:12.566Z
+Generated: 2026-12-19T16:28:45.004Z
 Site: https://julc.dev
 Repo: https://github.com/bloxbean/julc
 Examples: https://github.com/bloxbean/julc-examples
@@ -12087,10 +12087,10 @@ can exhaust the JVM stack off-chain.
 | `findInput(tx, ref)` | Return the last matching spending input as an Optional. Check script purpose separately |
 
 Reviewer measurements on the Java VM illustrate the trade-off. At 502 policies
-and PV11_SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
+and SAFE, the shared ADA and asset reads cost about 2.4% more CPU than
 `ValuesLib.lovelaceOf` and `Value.assetOf`, respectively. With 300 inputs,
-`findInput(tx, ref).isPresent()` cost 6.9% more CPU at PV11_SAFE and 3.5%
-more at PV11_COMPACT than an inline scan. Measure the whole validator with
+`findInput(tx, ref).isPresent()` cost 6.9% more CPU at SAFE and 3.5%
+more at COMPACT than an inline scan. Measure the whole validator with
 representative input sizes.
 
 ##### ValuesLib
@@ -12404,20 +12404,20 @@ ListsLib provides list construction, traversal, searching, and higher-order func
 > CPU per index step at PV11 costs. When one list variable is indexed at two or
 > more sites, or inside a loop, either convert it yourself once with
 > `list.toArray()` and index the `JulcArray` (PV11 only, O(1) per access), or
-> compile at the opt-in `pv11-costed` level, where the compiler performs exactly
+> enable `listToArrayPromotion` on `safe` or `compact` to request
 > that rewrite automatically (`pv11.o9.list-to-array`), placing the conversion at
 > the innermost expression that contains every index site (for two sites in one
-> expression the output is byte-identical to the manual form written there). At `pv11-costed` an out-of-range index fails
+> expression the output is byte-identical to the manual form written there). A promoted out-of-range index fails
 > at `IndexArray` with `IndexArray: index I out of bounds for array of size N`
 > instead of `HeadList`/`TailList: empty list`; the failure point is the same.
-> The default `pv11-safe` level leaves `get` as written.
+> Both levels leave promotion off by default.
 
 > **Array literals (ADR-046).** `JulcArray.of(a, b, c)` writes an array down:
 > on-chain it is `JulcList.of(a, b, c).toArray()`, with the same Data-encoded
 > element representation every `JulcArray<T>` has; `get` decodes by the element
 > type, declared (`JulcArray<BigInteger> fees = JulcArray.of(...)`) or inferred
 > from the elements under `var` (elements of different types are rejected). At
-> the default `pv11-safe` level an array whose elements are all literals
+> both `safe` and `compact` an array whose elements are all literals
 > (integers, byte strings, strings, booleans, nested list literals) becomes one
 > UPLC array constant, `length()` on it becomes a constant, and `get(i)` with a
 > literal index becomes the element; `get(i)` with a runtime index keeps the
@@ -13736,7 +13736,7 @@ larger sums.
 Data once with `fromData`, keep intermediate operations in `JulcValue`, and
 convert back with `toData` only at a Data boundary.
 
-> **Automatic sharing (ADR-042).** At the default `pv11-safe` level the compiler
+> **Automatic sharing (ADR-042).** At both `safe` and `compact` the compiler
 > binds a repeated `fromData(x)` / `Builtins.unValueData(x)` of the same variable
 > once per scope when that conversion is already the first thing the scope
 > evaluates, including a conversion repeated inside a loop body. The output is
@@ -13794,7 +13794,7 @@ JulcValue required = NativeValueLib.union(
 return NativeValueLib.contains(NativeValueLib.fromData(minted), required);
 ```
 
-> **Literal folding (ADR-045).** At the default `pv11-safe` level a call of any
+> **Literal folding (ADR-045).** At both `safe` and `compact` a call of any
 > `NativeValueLib` operation whose arguments are all literals (constants, or locals
 > bound once to a literal) is replaced at compile time by the Value, integer, boolean
 > or Data it evaluates to, computed by the same code the VM runs. The `required` Value
@@ -13971,7 +13971,7 @@ The following features require protocol version 11 or later and will not work on
 
 - **Builtins.expModInteger()** — Modular exponentiation (tag 87, CIP-109)
 - **Builtins.dropList()** — Drop the first n elements from a list (tag 88, CIP-132)
-- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `pv11-safe` (ADR-046); at the opt-in `pv11-costed` level the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
+- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `safe` (ADR-046); with `listToArrayPromotion` enabled the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
 - **BLS multi-scalar multiplication** — `BlsLib.g1MultiScalarMul`/`g2MultiScalarMul` over the typed `JulcScalars` and `JulcG1Points`/`JulcG2Points` lists (tags 92-93, CIP-133; ADR-047)
 - **NativeValueLib** — Native MaryEra Value operations (CIP-153)
 
@@ -14846,6 +14846,55 @@ Source: https://julc.dev/reference/release-notes/
 > JuLC release notes and migration guidance
 
 Each section below is a release, newest first.
+
+#### Unreleased
+
+##### Compact scripts by default
+
+Gradle, `julc build`, Java, annotation processing and MCP now select
+`compact` (`pv11-compact-preview2`) when the optimization level is omitted.
+This also affects explicit `compact` builds. SAFE and source-map builds
+keep their behavior. List-to-array promotion remains off by default.
+
+COMPACT now tries guarded direct recursion and selects it only when the
+complete eligible FLAT script is smaller. The exact `pv11-compact-preview1`
+pin is retired and fails compilation. For a Java comparison with the previous
+COMPACT trial use `new CompilerOptions().disableOptimizationRule("pv11.direct-recursion.v1")`.
+The former explicit experiment request is redundant and the override wins.
+The decompiler now recognizes a leading argument behind a guarded recursive
+helper in both the old and new encodings.
+
+**Recompiling can change validator hashes, addresses and execution budgets.**
+Check the deployment artifacts and re-evaluate transactions. To keep the
+previous selection, use `julc { optimization = 'safe' }`,
+`julc build . --optimization safe`, `-Ajulc.optimization=safe` or
+`new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)`.
+Retain the original compiler and script bytes for exact reproduction.
+
+##### Optimization level names
+
+Recompile Java clients after renaming the preview enum constants. Use
+`OptimizationLevel.COMPACT` (default) or `OptimizationLevel.SAFE`. `CompactReport.Emitted.PV11_SAFE` becomes `CompactReport.Emitted.SAFE`.
+MCP reports the short name in `optimization.selector` and the exact ID in
+`optimization.level`. The compact fallback label is now `safe`.
+
+| Previous Java constant | Java constant | Build setting | Resolved ID on PV11 |
+| --- | --- | --- | --- |
+| `PV11_SAFE` | `SAFE` | `safe` | `pv11-safe` |
+| `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview2` |
+
+##### List-to-array promotion is a separate option
+
+The compiler no longer accepts the preview level `COSTED` or its build
+settings `costed` and `pv11-costed`. Use `SAFE` plus `.setListToArrayPromotion(true)` to reproduce the old
+behavior. The same option now works with `COMPACT`. For Gradle use
+`listToArrayPromotion = true`, for the CLI use `--list-to-array-promotion`,
+and for javac use `-Ajulc.listToArrayPromotion=true`. Both levels default
+to promotion off. The advanced levels `baseline` and `none` reject promotion.
+
+This flag changes the cost of repeated list reads and can change script hashes.
+Invalid promoted indexes still fail, with different off-chain error text.
+See [list-to-array promotion](./cost-model-profiles.md) for details.
 
 #### 0.1.0-pre21
 
@@ -16784,20 +16833,40 @@ Source: https://julc.dev/reference/cost-model-profiles/
 
 > Immutable cost snapshots for reproducible evaluation and benchmarks
 
-Compilation does not require a cost model. Select the target and optimization
-level independently; `pv11-costed` enables the structural list-to-array rule
-without reading numeric costs. Its performance evidence is measured against a
-pinned model, but its benefit still depends on runtime list lengths and indexes.
+Compilation requires no numeric cost model. The compiler target, optimization
+level and list-to-array promotion setting are independent of the model used to
+measure a script.
+
+#### List-to-array promotion (O9)
+
+On `compact` (default) or `safe`, opt into converting an eligible list variable to an array
+when it is indexed at multiple sites or inside a loop. The option defaults to
+off. To reproduce the former `costed` setting, choose `safe` and enable promotion.
 
 ```groovy
 julc {
-    optimization = 'pv11-costed'
+    optimization = 'compact'
+    listToArrayPromotion = true
 }
 ```
 
-Equivalent choices are `OptimizationLevel.PV11_COSTED` in Java,
-`julc build --optimization pv11-costed`, and `-Ajulc.optimization=pv11-costed`
-for the annotation processor. The default remains `pv11-safe`.
+| Interface | Enable promotion |
+| --- | --- |
+| Java | `new CompilerOptions().setListToArrayPromotion(true)` |
+| CLI | `julc build . --list-to-array-promotion` |
+| javac | `-Ajulc.listToArrayPromotion=true` |
+| MCP compile and evaluate | `"listToArrayPromotion": true` |
+
+The conversion costs CPU and memory proportional to the list length. It can pay
+off for repeated reads but cost more when a loop is empty, only one branch
+runs or the indexes are near the start of a long list. Out-of-range reads still
+fail after evaluating the index. The VM can now report `IndexArray` instead of
+`HeadList` or `TailList`. Measure the full validator before adopting the option.
+
+`result.optimizationReport().listToArrayPromotion()` records the requested
+setting. Look for `pv11.o9.list-to-array` in `appliedRules()` to check whether
+the pass rewrote any sites. Disabling that rule explicitly takes precedence.
+Source maps retain the PIR pass and skip the compact rewrites.
 
 #### Immutable profile catalog
 
@@ -23782,10 +23851,9 @@ variable lookup. Gate: the exact PV11 target and a safe level as for O4/O5, but
 on `VALUE_CONSTANTS` instead of `CASE_ON_BUILTIN_CONSTANTS`; rule provenance is
 `pv11.o8.value-sharing`; NONE/BASELINE keep their bytes.
 
-`ListIndexPromotionPass` (ADR-043, O9) runs between the two passes above and is
-the first costed-only rule: its gate is the exact PV11 target,
-`OptimizationLevel.pv11CostedRulesEnabled()` (the opt-in `PV11_COSTED` level,
-independent of cost profiles), `ARRAY_CONSTANTS`, and both array builtins on the resolved feature
+`ListIndexPromotionPass` (ADR-043, O9) runs between the two passes above.
+It requires the exact PV11 target, `CompilationContext.listToArrayPromotion()`
+(an explicit option on SAFE or COMPACT), `ARRAY_CONSTANTS`, and both array builtins on the resolved feature
 profile. For a `Let`, lambda-parameter or match-field binding of a list variable
 whose scope holds the recursive `JulcList.get` lowering
 (`PirHelpers.recursiveListGet`, recognised structurally through the shared
@@ -23817,8 +23885,8 @@ and so is every alias of it, including the loop lowering's post-loop
 `let xs = xs`, and so is every helper parameter or result such a value reaches.
 `ListToArray` is total and pure on a list, so placement is a budget decision; an
 out-of-range index fails at `IndexArray` instead of inside the traversal (the
-ADR-043 failure contract, costed profile only). Rule provenance is `pv11.o9.list-to-array`; NONE/BASELINE/PV11_SAFE keep
-their bytes, and `MultiIndexArray` is never emitted.
+ADR-043 failure contract for promoted reads). Rule provenance is `pv11.o9.list-to-array`.
+Builds without the option keep their bytes. `MultiIndexArray` is never emitted.
 
 ADR-044 (O15) generalises `ValueConversionSharingPass` from one unit class to
 three, under the same leading rule. A *unit* is a closed, deterministic
@@ -23852,9 +23920,9 @@ binders, so neither produces chains; nested projections (`ctx.txInfo()`,
 `txInfo.outputs()` on a local or parameter, loop items, cast locals) do. Gate:
 the exact PV11 target and a safe level, no capability (the builtins predate
 PV11; the gate is rollout policy); provenance `pv11.o15.projection-sharing`.
-Because O15 binds a projected list once, ADR-043 sees that binding as a proven
-list and promotes `b.items().get(i)` sites at the costed profile that it could
-not reach before.
+O15 binds a projected list once. When promotion is enabled, ADR-043 can use
+that binding to promote repeated reads such as `b.items().get(i)` even when
+the original projection would have prevented promotion.
 
 ADR-045 (O14) adds `ValueLiteralFoldPass`, which runs first among the PIR-to-PIR
 passes (its machinery is the abstract `LiteralFoldPass`, shared with ADR-046's
@@ -26053,18 +26121,32 @@ JuLC remains experimental. This policy does not certify production or mainnet sa
 #### Reproduce an artifact
 
 Pin the compiler and bundled/user library versions, all source inputs and compile-time
-parameters, compiler target, optimization level, rule switches and source-map options.
+parameters, compiler target, optimization level, rule switches, experiment IDs and source-map options.
 Keep the original script bytes, hash and compilation report. The same inputs must generate
 the same bytes. Out-of-band compiler-version metadata can differ without changing a script.
 
-The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target, `pv11-safe`
-default and bounded rule set. `pv11-costed` remains opt-in and adds structural list-to-array
-promotion; it does not require or consume a numeric compiler cost model. `pv11-compact-preview1`
-is opt-in too, and a preview: it is for measuring script size, a release may change what it emits
-(its identifier then takes a new number), and a script that it makes smaller has another hash, and so
-another address, than at `pv11-safe`. Performance-only
-improvements must not silently change existing supported programs under frozen settings.
+The default `compact` resolves to `pv11-compact-preview2` on PV11. Builds that
+previously omitted the level may now produce different scripts. To keep the
+previous selection, set `optimization = 'safe'` in Gradle or use
+`julc build . --optimization safe`. This resolves to `pv11-safe`. Retain both
+`result.optimizationReport().level().profileId()` and
+`result.optimizationReport().listToArrayPromotion()`. A currently supported
+exact ID can pin the base profile. An unavailable ID fails compilation.
+
+The pre17 freeze preserves the existing `plutus-v3-pv11-uplc-1.1.0` target,
+`pv11-safe` profile and bounded rule set. To reproduce the historical
+`pv11-costed` configuration, use `safe` with list-to-array promotion enabled.
+Switching the flag can change script hashes, addresses and execution budgets.
+Compact compares against the safe script with the same flag. A later release
+may change what `compact` selects and assign a new preview ID.
+
+Performance improvements must preserve existing supported programs under frozen settings.
 New byte-changing optimizations require a separately reviewed opt-in configuration.
+ADR-085 changes which existing profile is selected when the level is omitted.
+ADR-086 promotes the guarded direct recursion trial into COMPACT. Recompiling
+with the short name can therefore change the script even if COMPACT was
+already selected. The retired `pv11-compact-preview1` pin fails explicitly.
+Use the [migration notes](./release-notes.md) to compare both trials.
 
 **Correctness takes priority over hash stability.** An announced fix can change affected
 scripts at every level, including `none` and `baseline`, or reject unsafe source. Release

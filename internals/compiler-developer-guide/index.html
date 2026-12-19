@@ -345,10 +345,9 @@ a path that reaches no second occurrence pays one lambda, one application and on
 variable lookup. Gate: the exact PV11 target and a safe level as for O4/O5, but
 on <code dir="auto">VALUE_CONSTANTS</code> instead of <code dir="auto">CASE_ON_BUILTIN_CONSTANTS</code>; rule provenance is
 <code dir="auto">pv11.o8.value-sharing</code>; NONE/BASELINE keep their bytes.</p>
-<p><code dir="auto">ListIndexPromotionPass</code> (ADR-043, O9) runs between the two passes above and is
-the first costed-only rule: its gate is the exact PV11 target,
-<code dir="auto">OptimizationLevel.pv11CostedRulesEnabled()</code> (the opt-in <code dir="auto">PV11_COSTED</code> level,
-independent of cost profiles), <code dir="auto">ARRAY_CONSTANTS</code>, and both array builtins on the resolved feature
+<p><code dir="auto">ListIndexPromotionPass</code> (ADR-043, O9) runs between the two passes above.
+It requires the exact PV11 target, <code dir="auto">CompilationContext.listToArrayPromotion()</code>
+(an explicit option on SAFE or COMPACT), <code dir="auto">ARRAY_CONSTANTS</code>, and both array builtins on the resolved feature
 profile. For a <code dir="auto">Let</code>, lambda-parameter or match-field binding of a list variable
 whose scope holds the recursive <code dir="auto">JulcList.get</code> lowering
 (<code dir="auto">PirHelpers.recursiveListGet</code>, recognised structurally through the shared
@@ -380,8 +379,8 @@ and so is every alias of it, including the loop lowering’s post-loop
 <code dir="auto">let xs = xs</code>, and so is every helper parameter or result such a value reaches.
 <code dir="auto">ListToArray</code> is total and pure on a list, so placement is a budget decision; an
 out-of-range index fails at <code dir="auto">IndexArray</code> instead of inside the traversal (the
-ADR-043 failure contract, costed profile only). Rule provenance is <code dir="auto">pv11.o9.list-to-array</code>; NONE/BASELINE/PV11_SAFE keep
-their bytes, and <code dir="auto">MultiIndexArray</code> is never emitted.</p>
+ADR-043 failure contract for promoted reads). Rule provenance is <code dir="auto">pv11.o9.list-to-array</code>.
+Builds without the option keep their bytes. <code dir="auto">MultiIndexArray</code> is never emitted.</p>
 <p>ADR-044 (O15) generalises <code dir="auto">ValueConversionSharingPass</code> from one unit class to
 three, under the same leading rule. A <em>unit</em> is a closed, deterministic
 computation of one variable <code dir="auto">x</code>: the native Value conversion of ADR-042; a
@@ -414,9 +413,9 @@ binders, so neither produces chains; nested projections (<code dir="auto">ctx.tx
 <code dir="auto">txInfo.outputs()</code> on a local or parameter, loop items, cast locals) do. Gate:
 the exact PV11 target and a safe level, no capability (the builtins predate
 PV11; the gate is rollout policy); provenance <code dir="auto">pv11.o15.projection-sharing</code>.
-Because O15 binds a projected list once, ADR-043 sees that binding as a proven
-list and promotes <code dir="auto">b.items().get(i)</code> sites at the costed profile that it could
-not reach before.</p>
+O15 binds a projected list once. When promotion is enabled, ADR-043 can use
+that binding to promote repeated reads such as <code dir="auto">b.items().get(i)</code> even when
+the original projection would have prevented promotion.</p>
 <p>ADR-045 (O14) adds <code dir="auto">ValueLiteralFoldPass</code>, which runs first among the PIR-to-PIR
 passes (its machinery is the abstract <code dir="auto">LiteralFoldPass</code>, shared with ADR-046’s
 <code dir="auto">ArrayLiteralFoldPass</code> below). <code dir="auto">Builtins.emptyValue()</code> lowers to a UPLC Value constant, typed

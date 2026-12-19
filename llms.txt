@@ -1,7 +1,7 @@
 # JuLC
 
 julcVersion: 0.1.0-pre22
-generatedAt: 2026-12-17T12:41:12.566Z
+generatedAt: 2026-12-19T16:28:45.004Z
 
 > JuLC compiles a safe subset of Java to Plutus V3 UPLC for Cardano smart contracts. Java developers write validators as ordinary classes (records, sealed interfaces, switch expressions); the compiler produces efficient Plutus scripts.
 
