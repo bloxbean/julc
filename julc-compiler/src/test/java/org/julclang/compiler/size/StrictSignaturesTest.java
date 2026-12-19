@@ -59,10 +59,10 @@ class StrictSignaturesTest {
     }
 
     @Test
-    void defaultIsSafeAndOrdinaryCompactDoesNotOptIn() {
+    void defaultIsCompactAndDoesNotEnableExperiments() {
         var defaults = new CompilerOptions();
-        assertEquals(OptimizationLevel.SAFE, defaults.getOptimizationLevel());
-        assertArrayEquals(flat(compile(new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE))),
+        assertEquals(OptimizationLevel.COMPACT, defaults.getOptimizationLevel());
+        assertArrayEquals(flat(compile(options())),
                 flat(compile(defaults)));
         var ordinary = compile(options());
         assertTrue(ordinary.compactReport().steps().stream().noneMatch(step -> step.rule().equals(RULE)));

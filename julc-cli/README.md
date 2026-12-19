@@ -102,15 +102,15 @@ as a new pinned profile after its ledger baseline, compiler lowerings,
 optimizations, and conformance tests are reviewed. Adding it will not change
 the no-option default automatically.
 
-Use `julc build --optimization compact` to try smaller scripts. The default
-is `safe`. Compact starts with the safe rules and keeps the safe program when
+`julc build .` defaults to `compact`. Use `julc build . --optimization safe`
+to select the previous default. Compact keeps the safe program when
 there is no eligible size improvement or source maps are requested. Changing
 the level may change the script hash, address and budget. The build reports
 the resolved profile ID and compiler version alongside the target.
 
 To convert eligible repeatedly indexed lists to arrays, add
 `--list-to-array-promotion` to either level. For example, run
-`julc build --optimization compact --list-to-array-promotion`.
+`julc build . --list-to-array-promotion`.
 The option defaults to off. The old `--optimization costed` becomes
 `--optimization safe --list-to-array-promotion`. Check the resulting budgets,
 especially on paths with no indexed reads. The advanced levels `baseline`

@@ -41,16 +41,16 @@ class O2CaseBoolLoweringTest {
     }
 
     @Test
-    void defaultAndExplicitSafeRemainByteIdentical() {
+    void defaultAndExplicitCompactRemainByteIdentical() {
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "choose");
-        var safe = compile(OptimizationLevel.SAFE, false);
+        var compact = compile(OptimizationLevel.COMPACT, false);
 
         assertArrayEquals(
                 UplcFlatEncoder.encodeProgram(defaults.program()),
-                UplcFlatEncoder.encodeProgram(safe.program()));
+                UplcFlatEncoder.encodeProgram(compact.program()));
         assertTrue(caseCount(defaults.program().term()) > 0);
-        assertEquals(OptimizationLevel.SAFE,
+        assertEquals(OptimizationLevel.COMPACT,
                 defaults.optimizationReport().level());
     }
 

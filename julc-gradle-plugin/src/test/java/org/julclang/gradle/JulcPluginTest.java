@@ -64,7 +64,7 @@ class JulcPluginTest {
 
         BuildResult result = createRunner("compileJulc").build();
         assertEquals(TaskOutcome.SUCCESS, result.task(":compileJulc").getOutcome());
-        assertTrue(result.getOutput().contains("optimization: pv11-safe"));
+        assertTrue(result.getOutput().contains("optimization: pv11-compact-preview1"));
 
         // Verify output JSON exists
         Path outputJson = testProjectDir.resolve("build/plutus/AlwaysTrue.json");
@@ -141,6 +141,7 @@ class JulcPluginTest {
                     id 'org.julclang.julc'
                 }
                 julc {
+                    optimization = 'safe'
                     listToArrayPromotion = true
                     %s
                 }
@@ -149,14 +150,21 @@ class JulcPluginTest {
             assertTrue(result.getOutput().contains("optimization: pv11-safe, listToArrayPromotion: true"));
         }
 
-        Files.writeString(buildFile, """
-                plugins { id 'org.julclang.julc' }
-                julc { optimization = 'compact' }
-                """);
-        assertTrue(createRunner("compileJulc").build().getOutput()
-                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: false"));
         var artifact = testProjectDir.resolve("build/plutus/Indexed.json");
+        String plugins = "plugins { id 'org.julclang.julc' }\n";
+        Files.writeString(buildFile, plugins + "julc { optimization = 'safe' }");
+        createRunner("compileJulc").build();
+        var safe = Files.readString(artifact);
+        Files.writeString(buildFile, plugins);
+        createRunner("compileJulc").build();
+        var defaults = Files.readString(artifact);
+        assertNotEquals(safe, defaults);
+
+        Files.writeString(buildFile, plugins + "julc { optimization = 'compact' }\n");
+        assertTrue(createRunner("clean", "compileJulc").build().getOutput()
+                .contains("optimization: pv11-compact-preview1, listToArrayPromotion: false"));
         var compact = Files.readString(artifact);
+        assertEquals(defaults, compact);
         Files.writeString(buildFile, "julc { listToArrayPromotion = true }\n", java.nio.file.StandardOpenOption.APPEND);
         assertTrue(createRunner("compileJulc").build().getOutput()
                 .contains("optimization: pv11-compact-preview1, listToArrayPromotion: true"));

@@ -161,7 +161,8 @@ class JavacLibrariesTest {
                 "import org.julclang.stdlib.lib.MathLib;\n").replace(
                 "RulesLib.allowed(redeemer, RulesLib.twice(redeemer)) && TokenLib.small(redeemer)",
                 "MathLib.pow(redeemer, BigInteger.TWO).signum() >= 0");
-        FrozenReference.assertSameBytes("the stdlib from the class path|validator", new JulcCompiler(STDLIB).compile(validator).program());
+        FrozenReference.assertSameBytes("the stdlib from the class path|validator",
+                new JulcCompiler(STDLIB, TestOptimization.SAFE.options()).compile(validator).program());
     }
 
     @Test

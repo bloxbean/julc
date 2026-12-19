@@ -74,9 +74,9 @@ class CompactLevelTest {
     // --- D1: the level ---
 
     @Test
-    void theLevelIsOptInAndHasAnExactPreviewIdentifier() {
+    void theDefaultLevelHasAnExactPreviewIdentifier() {
         assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.forProfileId("pv11-compact-preview1"));
-        assertEquals(OptimizationLevel.SAFE, OptimizationLevel.DEFAULT);
+        assertEquals(OptimizationLevel.COMPACT, OptimizationLevel.DEFAULT);
         assertEquals(List.of("none", "baseline", "pv11-safe", "pv11-compact-preview1"),
                 OptimizationLevel.supportedProfileIds());
         for (var near : List.of("pv11-compact", "pv11-compact-preview", "PV11_COMPACT", "pv11-compact-preview2")) {

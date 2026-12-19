@@ -17,11 +17,11 @@ class BuildCommandTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void defaultsToSafeOptimization() {
+    void defaultsToCompactOptimization() {
         var commandLine = new CommandLine(new BuildCommand());
         commandLine.parseArgs(".");
 
-        assertEquals("safe", commandLine.getCommandSpec()
+        assertEquals("compact", commandLine.getCommandSpec()
                 .findOption("--optimization").getValue());
     }
 
@@ -61,12 +61,15 @@ class BuildCommandTest {
                 project.toString(), "--optimization", "safe"));
         var artifact = ProjectLayout.plutusDir(project).resolve("AlwaysSucceeds.compiledCode.hex");
         var safe = Files.readString(artifact);
+        assertEquals(0, new CommandLine(new BuildCommand()).execute(project.toString()));
+        var defaults = Files.readString(artifact);
+        assertTrue(defaults.length() < safe.length());
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "PV11_SAFE"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--list-to-array-promotion"));
         var expected = Files.readString(artifact);
-        assertNotEquals(safe, expected);
+        assertNotEquals(defaults, expected);
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--list-to-array-promotion",
                 "--cost-profile", "plutus-v3-pv11-costs-v1"));
@@ -81,9 +84,10 @@ class BuildCommandTest {
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "compact"));
         var compact = Files.readString(artifact);
+        assertEquals(defaults, compact);
         assertEquals(0, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "compact", "--list-to-array-promotion"));
-        assertNotEquals(compact, Files.readString(artifact));
+        assertEquals(expected, Files.readString(artifact));
         assertEquals(1, new CommandLine(new BuildCommand()).execute(
                 project.toString(), "--optimization", "none", "--list-to-array-promotion"));
         assertEquals(0, new CommandLine(new BuildCommand()).execute(

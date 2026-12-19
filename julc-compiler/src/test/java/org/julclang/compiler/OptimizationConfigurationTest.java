@@ -40,14 +40,16 @@ class OptimizationConfigurationTest {
             """;
 
     @Test
-    void defaultAndExplicitPv11SafeRemainByteIdentical() {
+    void defaultAndExplicitCompactRemainByteIdentical() {
         var defaultResult = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "validate");
-        var explicitResult = compile(OptimizationLevel.SAFE, null);
+        var explicitResult = compile(OptimizationLevel.COMPACT, null);
 
         assertArrayEquals(UplcFlatEncoder.encodeProgram(defaultResult.program()),
                 UplcFlatEncoder.encodeProgram(explicitResult.program()));
-        assertEquals(OptimizationLevel.SAFE,
+        assertEquals(explicitResult.compactReport(), defaultResult.compactReport());
+        assertFalse(defaultResult.optimizationReport().listToArrayPromotion());
+        assertEquals(OptimizationLevel.COMPACT,
                 defaultResult.optimizationReport().level());
         assertEquals(defaultResult.optimizationReport(),
                 explicitResult.optimizationReport());
@@ -55,7 +57,7 @@ class OptimizationConfigurationTest {
 
     @Test
     void selectorsAndPinsPreserveBytesAndProvenanceWithoutEnablingExperiments() {
-        assertEquals("safe", OptimizationLevel.DEFAULT_SELECTOR);
+        assertEquals("compact", OptimizationLevel.DEFAULT_SELECTOR);
         assertEquals(OptimizationLevel.DEFAULT, OptimizationLevel.forSelection(OptimizationLevel.DEFAULT_SELECTOR));
         var pins = Map.of("none", "none", "baseline", "baseline", "safe", "pv11-safe",
                 "compact", "pv11-compact-preview1");
@@ -165,8 +167,8 @@ class OptimizationConfigurationTest {
     void canonicalAndLegacyOptionsPreserveO9ArtifactsAndSourceMaps() {
         var fixture = O9ListIndexFixtures.FIXTURES.getFirst();
         for (boolean maps : List.of(false, true)) {
-            var options = new CompilerOptions().setListToArrayPromotion(true)
-                    .setSourceMapEnabled(maps);
+            var options = new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)
+                    .setListToArrayPromotion(true).setSourceMapEnabled(maps);
             var absent = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                     .compileMethod(fixture.source(), fixture.method());
             assertFalse(absent.hasErrors(), absent.diagnostics().toString());

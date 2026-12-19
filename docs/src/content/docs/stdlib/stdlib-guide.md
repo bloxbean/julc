@@ -426,7 +426,7 @@ ListsLib provides list construction, traversal, searching, and higher-order func
 > element representation every `JulcArray<T>` has; `get` decodes by the element
 > type, declared (`JulcArray<BigInteger> fees = JulcArray.of(...)`) or inferred
 > from the elements under `var` (elements of different types are rejected). At
-> the default `safe` level an array whose elements are all literals
+> both `safe` and `compact` an array whose elements are all literals
 > (integers, byte strings, strings, booleans, nested list literals) becomes one
 > UPLC array constant, `length()` on it becomes a constant, and `get(i)` with a
 > literal index becomes the element; `get(i)` with a runtime index keeps the
@@ -1745,7 +1745,7 @@ larger sums.
 Data once with `fromData`, keep intermediate operations in `JulcValue`, and
 convert back with `toData` only at a Data boundary.
 
-> **Automatic sharing (ADR-042).** At the default `safe` level the compiler
+> **Automatic sharing (ADR-042).** At both `safe` and `compact` the compiler
 > binds a repeated `fromData(x)` / `Builtins.unValueData(x)` of the same variable
 > once per scope when that conversion is already the first thing the scope
 > evaluates, including a conversion repeated inside a loop body. The output is
@@ -1803,7 +1803,7 @@ JulcValue required = NativeValueLib.union(
 return NativeValueLib.contains(NativeValueLib.fromData(minted), required);
 ```
 
-> **Literal folding (ADR-045).** At the default `safe` level a call of any
+> **Literal folding (ADR-045).** At both `safe` and `compact` a call of any
 > `NativeValueLib` operation whose arguments are all literals (constants, or locals
 > bound once to a literal) is replaced at compile time by the Value, integer, boolean
 > or Data it evaluates to, computed by the same code the VM runs. The `required` Value

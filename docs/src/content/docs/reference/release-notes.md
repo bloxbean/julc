@@ -7,11 +7,24 @@ Each section below is a release, newest first.
 
 ## Unreleased
 
+### Compact scripts by default
+
+Gradle, `julc build`, Java, annotation processing and MCP now select
+`compact` (`pv11-compact-preview1`) when the optimization level is omitted.
+Explicit levels keep their behavior. Source maps still use the safe output.
+List-to-array promotion and direct recursion remain off by default.
+
+**Recompiling can change validator hashes, addresses and execution budgets.**
+Check the deployment artifacts and re-evaluate transactions. To keep the
+previous selection, use `julc { optimization = 'safe' }`,
+`julc build . --optimization safe`, `-Ajulc.optimization=safe` or
+`new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)`.
+Retain the original compiler and script bytes for exact reproduction.
+
 ### Optimization level names
 
 Recompile Java clients after renaming the preview enum constants. Use
-`OptimizationLevel.SAFE` (default) or `OptimizationLevel.COMPACT` for smaller
-scripts. `CompactReport.Emitted.PV11_SAFE` becomes `CompactReport.Emitted.SAFE`.
+`OptimizationLevel.COMPACT` (default) or `OptimizationLevel.SAFE`. `CompactReport.Emitted.PV11_SAFE` becomes `CompactReport.Emitted.SAFE`.
 MCP reports the short name in `optimization.selector` and the exact ID in
 `optimization.level`. The compact fallback label is now `safe`.
 

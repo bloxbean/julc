@@ -76,7 +76,9 @@ class JavacM5aTest {
     }
 
     private static byte[] bytes(String members) {
-        return UplcFlatEncoder.encodeProgram(compiler().compileMethod(source(members), "m", List.of()).program());
+        var historical = new JulcCompiler(StdlibRegistry.defaultRegistry(),
+                new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
+        return UplcFlatEncoder.encodeProgram(historical.compileMethod(source(members), "m", List.of()).program());
     }
 
     // --- Arms of a conditional or a switch javac types Object, Record or an intersection ---

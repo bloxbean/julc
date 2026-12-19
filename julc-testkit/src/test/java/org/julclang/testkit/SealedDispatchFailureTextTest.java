@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * ADR-041: {@link JulcEval} compiles methods through {@code compileMethod}, which decodes
  * sealed parameters without the strict boundary. A constructor tag outside {@code 0..n-1}
- * therefore reaches the dispatch and, under the default safe profile, fails at the PV11
+ * therefore reaches the dispatch and, under the default compact profile, fails at the PV11
  * integer Case selection. This pins the failure text testkit users observe.
  */
 class SealedDispatchFailureTextTest {

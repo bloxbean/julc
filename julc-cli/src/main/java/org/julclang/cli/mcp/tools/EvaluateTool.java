@@ -94,7 +94,7 @@ public final class EvaluateTool {
                     "source": { "type": "string", "description": "JuLC Java source." },
                     "method": { "type": "string", "description": "Name of the static method to compile and evaluate." },
                     "target": { "type": "string", "description": "Exact compiler target profile ID. Defaults to plutus-v3-pv11-uplc-1.1.0." },
-                    "optimization": { "type": "string", "description": "Optimization level: safe (default), compact, baseline or none." },
+                    "optimization": { "type": "string", "description": "Optimization level: compact (default), safe, baseline or none." },
                     "listToArrayPromotion": { "type": "boolean", "description": "Promote repeated list indexing on safe or compact. Defaults to false." },
                     "costProfile": { "type": "string", "description": "Optional compatibility profile ID, e.g. plutus-v3-pv11-costs-v1. Validated but unused by compilation; does not configure evaluation." },
                     "args": {

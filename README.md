@@ -152,25 +152,24 @@ julc {
 
 ### Choosing an optimization level
 
-Use **`safe`** (default) for the reviewed optimizations or **`compact`** to try
-additional script-size rewrites. Both use the compiler target selected above.
-Compact starts with the safe result and keeps it on a tie, when the candidate
-is ineligible or when source maps are requested.
+The [default is `compact`](adr/085-compact-default.md) across the compiler,
+Gradle, CLI and annotation processor. It starts with the `safe` result and
+selects a smaller eligible script when available. Ties, ineligible candidates
+and source-map builds keep the safe output.
 
-| Interface | Default | Smaller scripts |
+| Interface | Default | Select the previous default |
 | --- | --- | --- |
-| Java | `OptimizationLevel.SAFE` | `OptimizationLevel.COMPACT` |
-| Gradle | `julc { optimization = 'safe' }` | `julc { optimization = 'compact' }` |
-| CLI | `julc build --optimization safe` | `julc build --optimization compact` |
-| javac | `-Ajulc.optimization=safe` | `-Ajulc.optimization=compact` |
+| Java | `new CompilerOptions()` | `new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE)` |
+| Gradle | `./gradlew compileJulc` | `julc { optimization = 'safe' }` |
+| CLI | `julc build .` | `julc build . --optimization safe` |
+| javac | Omit `-Ajulc.optimization` | `-Ajulc.optimization=safe` |
 
 For repeated list indexing, either level accepts **list-to-array promotion**
 (O9). It defaults to off. To try it with compact scripts, run
-`julc build --optimization compact --list-to-array-promotion` or use
+`julc build . --list-to-array-promotion` or use
 
 ```groovy
 julc {
-    optimization = 'compact'
     listToArrayPromotion = true
 }
 ```
@@ -178,9 +177,7 @@ julc {
 The equivalent Java configuration is
 
 ```java
-var options = new CompilerOptions()
-        .setOptimizationLevel(OptimizationLevel.COMPACT)
-        .setListToArrayPromotion(true);
+var options = new CompilerOptions().setListToArrayPromotion(true);
 ```
 
 Conversion reads the entire list, even on some paths that skip all indexed
@@ -189,8 +186,8 @@ for the failure behavior and migration from `costed`.
 
 The [compact preview](adr/079-whole-program-script-size.md) includes shared
 boundary checks. [Direct recursion](adr/082-compact-loop-experiments.md) still
-requires an explicit Java experiment. Switching levels can change the script
-hash, address and execution budget. Retain the script, promotion setting and resolved profile
+requires an explicit Java experiment. **Rebuilding with the new default can
+change script hashes, addresses and execution budgets.** Retain the script, promotion setting and resolved profile
 ID when [reproducing a build](docs/src/content/docs/reference/hash-stability.md).
 The [release notes](docs/src/content/docs/reference/release-notes.md) cover
 migration and advanced settings.

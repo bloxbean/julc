@@ -76,7 +76,7 @@ public final class CompileTool {
                     },
                     "optimization": {
                       "type": "string",
-                      "description": "Optimization level: safe (default), compact, baseline or none."
+                      "description": "Optimization level: compact (default), safe, baseline or none."
                     },
                     "listToArrayPromotion": { "type": "boolean", "description": "Promote repeated list indexing on safe or compact. Defaults to false." },
                     "costProfile": {

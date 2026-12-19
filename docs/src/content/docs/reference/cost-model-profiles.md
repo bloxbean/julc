@@ -9,7 +9,7 @@ measure a script.
 
 ## List-to-array promotion (O9)
 
-On `safe` or `compact`, opt into converting an eligible list variable to an array
+On `compact` (default) or `safe`, opt into converting an eligible list variable to an array
 when it is indexed at multiple sites or inside a loop. The option defaults to
 off. To reproduce the former `costed` setting, choose `safe` and enable promotion.
 
@@ -23,7 +23,7 @@ julc {
 | Interface | Enable promotion |
 | --- | --- |
 | Java | `new CompilerOptions().setListToArrayPromotion(true)` |
-| CLI | `julc build --list-to-array-promotion` |
+| CLI | `julc build . --list-to-array-promotion` |
 | javac | `-Ajulc.listToArrayPromotion=true` |
 | MCP compile and evaluate | `"listToArrayPromotion": true` |
 

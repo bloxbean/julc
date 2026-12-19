@@ -317,6 +317,7 @@ class CompactLevelDecompileTest {
     private static void check(String source, BiFunction<JulcCompiler, String, Program> compile) {
         // The program without sharing shows its parameters as they are.
         var plain = compile.apply(new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()
+                .setOptimizationLevel(OptimizationLevel.SAFE)
                 .disableOptimizationRule(SharedBindings.RULE)
                 .disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE)), source);
         var compact = compile.apply(new JulcCompiler(StdlibRegistry.defaultRegistry(),

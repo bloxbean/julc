@@ -117,7 +117,7 @@ class CompactCostGateTest {
                 }
                 """;
         var vm = CompilerTestVm.pv11();
-        var safe = CounterBenchmarkTest.julc("safe", source, new CompilerOptions());
+        var safe = CounterBenchmarkTest.julc("safe", source, new CompilerOptions().setOptimizationLevel(OptimizationLevel.SAFE));
         var before = milestone(source, List.of(INLINE, SIMPLIFY), List.of());
         var after = milestone(source, List.of(INLINE, SIMPLIFY, LEADING), List.of());
         assertTrue(after.flatSize() < before.flatSize(), "D7 must fire " + before.flatSize() + " -> " + after.flatSize());

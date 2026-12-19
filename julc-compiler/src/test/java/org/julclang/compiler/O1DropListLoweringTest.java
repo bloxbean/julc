@@ -42,16 +42,16 @@ class O1DropListLoweringTest {
     }
 
     @Test
-    void defaultAndExplicitSafeUseNativeLoweringBytes() {
+    void defaultAndExplicitCompactUseNativeLoweringBytes() {
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry())
                 .compileMethod(SOURCE, "drop");
-        var safe = compile(OptimizationLevel.SAFE);
+        var compact = compile(OptimizationLevel.COMPACT);
 
         assertArrayEquals(
                 UplcFlatEncoder.encodeProgram(defaults.program()),
-                UplcFlatEncoder.encodeProgram(safe.program()));
+                UplcFlatEncoder.encodeProgram(compact.program()));
         assertEquals(1, builtinCount(defaults.program().term(), DefaultFun.DropList));
-        assertEquals(OptimizationLevel.SAFE,
+        assertEquals(OptimizationLevel.COMPACT,
                 defaults.optimizationReport().level());
     }
 

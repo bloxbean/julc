@@ -74,7 +74,7 @@ class O3ListCaseLoweringTest {
             }
         }
         var defaults = new JulcCompiler(StdlibRegistry.defaultRegistry(), new CompilerOptions()).compileMethod(SOURCE, "sum");
-        assertArrayEquals(bytes(defaults), bytes(compile("sum", OptimizationLevel.SAFE, false)));
+        assertArrayEquals(bytes(defaults), bytes(compile("sum", OptimizationLevel.COMPACT, false)));
         assertTrue(countBuiltin(defaults.program().term(), DefaultFun.NullList) > 0);
         assertEquals(0, countBuiltin(defaults.program().term(), DefaultFun.HeadList));
         assertEquals(0, countBuiltin(defaults.program().term(), DefaultFun.TailList));

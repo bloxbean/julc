@@ -5,6 +5,7 @@ import org.julclang.compiler.CompileResult;
 import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.CompilerTestVm;
 import org.julclang.compiler.JulcCompiler;
+import org.julclang.compiler.TestOptimization;
 import org.julclang.compiler.codegen.SharedBindings;
 import org.julclang.compiler.uplc.UplcOptimizer;
 import org.julclang.core.PlutusData;
@@ -173,11 +174,11 @@ class CounterBenchmarkTest {
     static void compileAndRunEverything() throws IOException {
         vm = CompilerTestVm.pv11();
         String source = resource("/size/PlainCounter.java.txt");
-        julcOn = julc("JuLC on", source, new CompilerOptions());
-        julcO16Off = julc("JuLC o16 off", source, new CompilerOptions().disableOptimizationRule(SharedBindings.RULE));
+        julcOn = julc("JuLC on", source, TestOptimization.SAFE.options());
+        julcO16Off = julc("JuLC o16 off", source, TestOptimization.SAFE.options().disableOptimizationRule(SharedBindings.RULE));
         julcO17Off = julc("JuLC o17 off", source,
-                new CompilerOptions().disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
-        julcOff = julc("JuLC off", source, new CompilerOptions()
+                TestOptimization.SAFE.options().disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
+        julcOff = julc("JuLC off", source, TestOptimization.SAFE.options()
                 .disableOptimizationRule(SharedBindings.RULE)
                 .disableOptimizationRule(UplcOptimizer.SHARED_CLOSED_VALUES_RULE));
         julcVariants = List.of(julcOn, julcO16Off, julcO17Off, julcOff);

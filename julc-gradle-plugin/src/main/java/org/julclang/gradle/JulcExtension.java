@@ -81,7 +81,7 @@ public class JulcExtension {
         return target;
     }
 
-    /** Optimization level, defaulting to {@code safe}. Use {@code compact} for smaller scripts. */
+    /** Optimization level, defaulting to {@code compact}. Set {@code safe} for the previous default. */
     public Property<String> getOptimization() {
         return optimization;
     }

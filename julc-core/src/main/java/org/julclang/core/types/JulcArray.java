@@ -34,7 +34,7 @@ public interface JulcArray<T> {
      * <p>
      * On-chain this is {@code JulcList.of(elements).toArray()}: each element is Data-encoded
      * as the declared element type requires and the list is converted with
-     * {@code ListToArray}. At the default {@code pv11-safe} level an array whose elements are
+     * {@code ListToArray}. At SAFE and COMPACT an array whose elements are
      * all literals becomes one UPLC array constant, and a {@code get} or {@code length} on it
      * with a literal index folds to its result. Declare the element type
      * ({@code JulcArray<BigInteger> t = JulcArray.of(...)}) so that {@code get} decodes it.
