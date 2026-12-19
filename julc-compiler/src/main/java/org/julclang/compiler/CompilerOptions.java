@@ -100,8 +100,8 @@ public class CompilerOptions {
      * off individually; any other identifier fails when compilation begins rather than being
      * ignored. {@link OptimizationLevel#COMPACT} has rules of its own, which can be switched
      * off at that level only (ADR-079). The switch exists so that each rule can be reviewed, measured
-     * and, if necessary, excluded on its own (ADR-044); the level remains the supported way to choose
-     * a rollout.
+     * and, if necessary, excluded on its own (ADR-044). Disabling a rule takes precedence
+     * over enabling it through a level or {@link #setListToArrayPromotion(boolean)}.
      */
     public CompilerOptions disableOptimizationRule(String ruleId) {
         Objects.requireNonNull(ruleId, "ruleId");

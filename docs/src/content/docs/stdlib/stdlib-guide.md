@@ -413,13 +413,13 @@ ListsLib provides list construction, traversal, searching, and higher-order func
 > CPU per index step at PV11 costs. When one list variable is indexed at two or
 > more sites, or inside a loop, either convert it yourself once with
 > `list.toArray()` and index the `JulcArray` (PV11 only, O(1) per access), or
-> compile at the opt-in `costed` level, where the compiler performs exactly
+> enable `listToArrayPromotion` on `safe` or `compact` to request
 > that rewrite automatically (`pv11.o9.list-to-array`), placing the conversion at
 > the innermost expression that contains every index site (for two sites in one
-> expression the output is byte-identical to the manual form written there). At `costed` an out-of-range index fails
+> expression the output is byte-identical to the manual form written there). A promoted out-of-range index fails
 > at `IndexArray` with `IndexArray: index I out of bounds for array of size N`
 > instead of `HeadList`/`TailList: empty list`; the failure point is the same.
-> The default `safe` level leaves `get` as written.
+> Both levels leave promotion off by default.
 
 > **Array literals (ADR-046).** `JulcArray.of(a, b, c)` writes an array down:
 > on-chain it is `JulcList.of(a, b, c).toArray()`, with the same Data-encoded
@@ -1980,7 +1980,7 @@ The following features require protocol version 11 or later and will not work on
 
 - **Builtins.expModInteger()** — Modular exponentiation (tag 87, CIP-109)
 - **Builtins.dropList()** — Drop the first n elements from a list (tag 88, CIP-132)
-- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `safe` (ADR-046); at the opt-in `costed` level the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
+- **JulcArray\<T\>** — Immutable arrays with O(1) random access (tags 89-91, CIP-138); `JulcArray.of(...)` writes one down and folds to an array constant at `safe` (ADR-046); with `listToArrayPromotion` enabled the compiler also promotes a repeatedly indexed `JulcList` variable to an array automatically (ADR-043)
 - **BLS multi-scalar multiplication** — `BlsLib.g1MultiScalarMul`/`g2MultiScalarMul` over the typed `JulcScalars` and `JulcG1Points`/`JulcG2Points` lists (tags 92-93, CIP-133; ADR-047)
 - **NativeValueLib** — Native MaryEra Value operations (CIP-153)
 

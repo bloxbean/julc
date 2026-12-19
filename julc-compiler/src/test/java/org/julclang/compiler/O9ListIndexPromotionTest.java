@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link O9ListIndexFixtures} is compiled at every level with source maps off and on and
  * compared with the golden bytes captured at the base commit
  * ({@code optimization/o9-pre-change-bytes.txt}): NONE, BASELINE and SAFE stay
- * byte-identical for every fixture, COSTED stays byte-identical for fixtures without a
+ * byte-identical for every fixture, SAFE with promotion stays byte-identical for fixtures without a
  * promotable binding, and promoted programs are observationally equivalent on Java, Truffle and
  * Scalus for every input up to the documented out-of-range failure text. Direct-PIR cases pin
  * the eligibility and placement rules shape by shape, and the break-even is derived from the
@@ -99,7 +99,7 @@ class O9ListIndexPromotionTest {
     }
 
     @Test
-    void costedProfilePromotesRepeatedIndexingAndEveryOtherLevelKeepsItsBytes() throws IOException {
+    void optInPromotesRepeatedIndexingAndFrozenLevelsKeepTheirBytes() throws IOException {
         var model = CostModel.get();
         for (int i = 0; i < FIXTURES.size(); i++) {
             var fixture = FIXTURES.get(i);
@@ -213,7 +213,7 @@ class O9ListIndexPromotionTest {
     }
 
     @Test
-    void costedOutputIsByteIdenticalToTheManualArraySource() {
+    void promotedOutputIsByteIdenticalToTheManualArraySource() {
         var two = FIXTURES.get(0);
         var manual = FIXTURES.get(1);
         assertEquals("TWO", two.name());

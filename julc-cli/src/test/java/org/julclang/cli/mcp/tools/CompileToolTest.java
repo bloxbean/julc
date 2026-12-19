@@ -5,6 +5,7 @@ import io.modelcontextprotocol.json.McpJsonMapperSupplier;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.julclang.compiler.CompilerTarget;
 
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompileToolTest {
 
     private static McpJsonMapper jsonMapper;
+
+    @Test
+    void rejectsNonBooleanPromotion() {
+        var error = assertThrows(IllegalArgumentException.class, () -> CompileTool.optimizationOptions(
+                Map.of("listToArrayPromotion", "true"), CompilerTarget.PLUTUS_V3_PV11));
+        assertTrue(error.getMessage().contains("listToArrayPromotion"));
+    }
 
     @BeforeAll
     static void loadMapper() {

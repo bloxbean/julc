@@ -6,7 +6,6 @@ import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
 
-
 /**
  * Configuration extension for the julc Gradle plugin.
  * <p>

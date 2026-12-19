@@ -19,16 +19,20 @@ MCP reports the short name in `optimization.selector` and the exact ID in
 | --- | --- | --- | --- |
 | `PV11_SAFE` | `SAFE` | `safe` | `pv11-safe` |
 | `PV11_COMPACT` | `COMPACT` | `compact` | `pv11-compact-preview1` |
-| `PV11_COSTED` | `COSTED` | `costed` | `pv11-costed` |
 
-Gradle, CLI, MCP and javac accept the short settings and currently supported
-exact IDs. Migrate persisted enum names separately. The advanced `costed`
-setting opts into structural list-to-array promotion. Use `baseline` for
-pre-ADR-032 lowering or `none` to disable optimizer rewrites.
+### List-to-array promotion is a separate option
 
-This rename keeps the existing generated programs and default rules.
-Direct recursion still requires an explicit experiment. For reproducibility,
-keep the [original script and build settings](./hash-stability.md).
+The compiler no longer accepts the preview level `COSTED` or its build
+settings `costed` and `pv11-costed`. Use `SAFE` plus `.setListToArrayPromotion(true)` to reproduce the old
+behavior. The same option now works with `COMPACT`. For Gradle use
+`listToArrayPromotion = true`, for the CLI use `--list-to-array-promotion`,
+and for javac use `-Ajulc.listToArrayPromotion=true`. Both levels default
+to promotion off. The advanced levels `baseline` and `none` reject promotion.
+
+This flag changes the cost of repeated list reads and can change script hashes.
+Invalid promoted indexes still fail, with different off-chain error text.
+See [list-to-array promotion](./cost-model-profiles.md) for details.
+Direct recursion still requires an explicit experiment.
 
 ## 0.1.0-pre21
 
