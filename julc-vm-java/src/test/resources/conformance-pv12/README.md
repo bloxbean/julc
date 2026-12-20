@@ -24,7 +24,7 @@ ledger target for these tests. Text and FLAT cover overlapping programs.
 | FLAT | 999 | 752 | 240 | 7 |
 
 The separate batch 7 check runs 91 of these text cases for each of V1–V4,
-including 73 numeric budgets per language. See ADR-079 for the pre-fork suite.
+including 73 numeric budgets per language. See ADR-087 for the pre-fork suite.
 
 ### Historical PV12 prices
 

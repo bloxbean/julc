@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** Ledger profiles through PV11 (ADR-030) and the experimental PV12 target (ADR-079). */
+/** Ledger profiles through PV11 (ADR-030) and the experimental PV12 target (ADR-087). */
 public final class ProtocolFeatureRegistry {
 
     public static final int MAX_SUPPORTED_PROTOCOL_MAJOR = 12;

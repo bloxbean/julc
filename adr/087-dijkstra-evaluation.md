@@ -1,4 +1,4 @@
-# ADR-079 — Explicit PV12 evaluation in the Java VM
+# ADR-087 — Explicit PV12 evaluation in the Java VM
 
 Proposed for #386, #387, #388 and #389. Extends ADR-030 with a separate experimental target.
 

@@ -20,7 +20,7 @@ import static org.julclang.vm.java.cost.CostFunction.*;
  * <p>
  * Each flat array follows the canonical ordering of its ledger language's
  * {@code PlutusLedgerApi.V<n>.ParamName} enumeration. Supported schemas extend
- * through PV11. PV12 appends the batch 7 names in ADR-079. The historical ordering was verified against Plutus 1.63.0.0 at commit
+ * through PV11. PV12 appends the batch 7 names in ADR-087. The historical ordering was verified against Plutus 1.63.0.0 at commit
  * {@code f92b7d7d82622a26caf456a6be33859f697e2cfc}, as shipped by
  * cardano-node 11.0.1.
  *
