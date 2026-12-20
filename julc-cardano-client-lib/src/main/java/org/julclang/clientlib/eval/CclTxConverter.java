@@ -11,6 +11,8 @@ import com.bloxbean.cardano.client.api.UtxoSupplier;
 import com.bloxbean.cardano.client.api.model.Utxo;
 import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.client.plutus.spec.Redeemer;
+import com.bloxbean.cardano.client.plutus.spec.RedeemerTag;
+import com.bloxbean.cardano.client.transaction.raw.RawCredential;
 import com.bloxbean.cardano.client.transaction.raw.RawScript;
 import com.bloxbean.cardano.client.transaction.spec.MultiAsset;
 import com.bloxbean.cardano.client.transaction.spec.Transaction;
@@ -122,11 +124,14 @@ final class CclTxConverter {
                 original.bodyUnsigned(BODY_VALIDITY_START), original.bodyUnsigned(BODY_TTL));
 
         // 9. Signatories
-        JulcList<PubKeyHash> signatories = convertSignatories(body.getRequiredSigners());
+        JulcList<PubKeyHash> signatories = convertSignatories(protocolMajorVersion == 12
+                ? original.dijkstraBody().guards().orElse(List.of()).stream()
+                    .filter(g -> !g.isScript()).map(RawCredential::hash).toList()
+                : body.getRequiredSigners());
 
         // 10. Redeemers
         JulcMap<ScriptPurpose, PlutusData> redeemers =
-                convertRedeemers(tx.getWitnessSet().getRedeemers());
+                convertRedeemers(tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers());
 
         // 11. Datums: the witness set's, keyed by the hash of their original bytes
         JulcMap<DatumHash, PlutusData> datums = convertWitnessDatums();
@@ -289,7 +294,8 @@ final class CclTxConverter {
         if (script == null) {
             return Optional.empty();
         }
-        int maxType = protocolMajorVersion >= CONWAY_PROTOCOL_MAJOR ? CONWAY_MAX_SCRIPT_TYPE : BABBAGE_MAX_SCRIPT_TYPE;
+        int maxType = protocolMajorVersion >= 12 ? 4
+                : protocolMajorVersion >= CONWAY_PROTOCOL_MAJOR ? CONWAY_MAX_SCRIPT_TYPE : BABBAGE_MAX_SCRIPT_TYPE;
         if (script.type() > maxType) {
             throw new IllegalStateException("Failed to deserialize the reference script of output " + index
                     + ": script type " + script.type() + " is not a language of protocol version "
@@ -305,7 +311,7 @@ final class CclTxConverter {
 
         // Inline datums and reference scripts from the original bytes, like every datum and hash the context holds
         List<byte[]> inlineDatums = original.outputInlineDatums();
-        List<RawScript> referenceScripts = original.outputReferenceScripts();
+        List<RawScript> referenceScripts = original.outputReferenceScripts(protocolMajorVersion);
         if (referenceScripts.size() != outputs.size()) {
             throw new IllegalStateException("The transaction encodes " + referenceScripts.size()
                     + " outputs, its model has " + outputs.size());
@@ -364,7 +370,7 @@ final class CclTxConverter {
     }
 
     /** The credential of a reward account (header byte, then the 28-byte hash). */
-    private static Credential accountCredential(byte[] account) {
+    static Credential accountCredential(byte[] account) {
         byte[] hash = Arrays.copyOfRange(account, 1, 29);
         return (account[0] & 0x10) != 0
                 ? new Credential.ScriptCredential(ScriptHash.of(hash))
@@ -400,7 +406,12 @@ final class CclTxConverter {
     }
 
     private BigInteger toTime(BigInteger slot) {
-        return slotConfig != null ? BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact())) : slot;
+        if (slotConfig == null) return slot;
+        if (protocolMajorVersion < 12) return BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact()));
+        // SlotNo spans Word64 and POSIXTime is an unbounded integer.
+        return slot.subtract(BigInteger.valueOf(slotConfig.zeroSlot()))
+                .multiply(BigInteger.valueOf(slotConfig.slotLengthMs()))
+                .add(BigInteger.valueOf(slotConfig.zeroSlotPosixMs()));
     }
 
     private JulcList<PubKeyHash> convertSignatories(List<byte[]> requiredSigners) {
@@ -427,6 +438,9 @@ final class CclTxConverter {
         // The ledger's Redeemers map, in (tag, index) order; a later duplicate replaces an earlier one
         var byPointer = new TreeMap<Long, Redeemer>();
         for (Redeemer redeemer : redeemers) {
+            if (protocolMajorVersion == 12 && redeemer.getTag() == RedeemerTag.Guarding) {
+                continue; // V4 builds its own map with executing hashes and guarding purposes.
+            }
             byPointer.put(OriginalTxBytes.pointer(redeemer.getTag().value, redeemer.getIndex().longValueExact()),
                     redeemer);
         }
@@ -451,7 +465,7 @@ final class CclTxConverter {
     }
 
     ScriptPurpose redeemerToScriptPurpose(Redeemer redeemer) {
-        int index = redeemer.getIndex().intValue();
+        int index = redeemer.getIndex().intValueExact();
         return switch (redeemer.getTag()) {
             case Spend -> {
                 var sorted = getSortedInputs();
@@ -510,7 +524,7 @@ final class CclTxConverter {
             // A Dijkstra-era guard script's redeemer: a Plutus V3 ScriptContext has no purpose for it.
             case Guarding -> throw new IllegalArgumentException(
                     "Guarding redeemer " + index + " has no Plutus V3 script purpose: guard scripts belong to the"
-                    + " Dijkstra era, and JuLC evaluates Plutus V3 scripts");
+                    + " Dijkstra era and require a Plutus V4 context");
         };
     }
 

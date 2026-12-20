@@ -48,14 +48,21 @@ class ProtocolFeatureRegistryTest {
     }
 
     @Test
-    void batch6IsPv11OnlyAndMultiIndexArrayIsFutureOnly() {
+    void batch6StartsAtPv11AndBatch7AtPv12() {
         assertFalse(profile(PlutusLanguage.PLUTUS_V3, 10)
                 .isBuiltinAvailable(DefaultFun.ExpModInteger));
         assertTrue(profile(PlutusLanguage.PLUTUS_V3, 11)
                 .isBuiltinAvailable(DefaultFun.ExpModInteger));
 
         for (var language : PlutusLanguage.values()) {
-            assertFalse(profile(language, 11).isBuiltinAvailable(DefaultFun.MultiIndexArray));
+            if (language != PlutusLanguage.PLUTUS_V4)
+                assertFalse(profile(language, 11).isBuiltinAvailable(DefaultFun.MultiIndexArray));
+            var pv12 = profile(language, 12);
+            assertBuiltinCount(language, 12, 106);
+            assertTrue(pv12.isUplcVersionAvailable(UplcVersion.V1_2_0));
+            boolean legacy = language == PlutusLanguage.PLUTUS_V1 || language == PlutusLanguage.PLUTUS_V2;
+            assertEquals(legacy ? 351 : 369, pv12.costModelSchema().parameterCount());
+            assertVariant(language, 12, legacy ? BuiltinSemanticsVariant.F : BuiltinSemanticsVariant.G);
         }
     }
 
@@ -158,7 +165,9 @@ class ProtocolFeatureRegistryTest {
         assertThrows(UnsupportedLedgerTargetException.class,
                 () -> profile(PlutusLanguage.PLUTUS_V3, 8));
         assertThrows(UnsupportedLedgerTargetException.class,
-                () -> profile(PlutusLanguage.PLUTUS_V1, 12));
+                () -> profile(PlutusLanguage.PLUTUS_V1, 13));
+        assertThrows(UnsupportedLedgerTargetException.class,
+                () -> profile(PlutusLanguage.PLUTUS_V4, 11));
     }
 
     @Test

@@ -1,9 +1,13 @@
 package org.julclang.vm.java.builtins;
 
+import org.julclang.core.Constant;
 import org.julclang.core.Constant.ValueConst;
+import org.julclang.core.DefaultUni;
 import org.julclang.core.NativeValueSemantics;
 import org.julclang.vm.java.CekValue;
 
+import java.math.BigInteger;
+import java.util.HashSet;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -83,6 +87,28 @@ public final class ValueBuiltins {
         var scalar = asInteger(args.get(0), "ScaleValue");
         var value = asValueConst(args.get(1), "ScaleValue");
         return value(() -> NativeValueSemantics.scaleValue(scalar, value));
+    }
+
+    static CekValue policies(List<CekValue> args) {
+        var value = asValueConst(args.getFirst(), "Policies");
+        return BuiltinHelper.mkList(DefaultUni.BYTESTRING,
+                value.entries().stream().map(entry -> Constant.byteString(entry.policyId())).toList());
+    }
+
+    static CekValue assetCount(List<CekValue> args) {
+        var value = asValueConst(args.getFirst(), "AssetCount");
+        return mkInteger(BigInteger.valueOf(value.entries().stream().mapToLong(e -> e.tokens().size()).sum()));
+    }
+
+    static CekValue filterPolicies(List<CekValue> args, boolean keep) {
+        String name = keep ? "KeepPolicies" : "DropPolicies";
+        var policies = BuiltinHelper.asListConst(args.getFirst(), name);
+        var value = asValueConst(args.get(1), name);
+        if (!policies.elemType().equals(DefaultUni.BYTESTRING) || policies.values().size() > 256)
+            throw new BuiltinException(name + ": expected at most 256 policy IDs");
+        var ids = new HashSet<>(policies.values());
+        return new CekValue.VCon(new ValueConst(value.entries().stream()
+                .filter(entry -> ids.contains(Constant.byteString(entry.policyId())) == keep).toList()));
     }
 
     private static CekValue value(Supplier<ValueConst> semantics) {

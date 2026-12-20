@@ -46,7 +46,8 @@ final class BuiltinTyping {
     private static final Map<DefaultFun, Signature> MONOMORPHIC = new EnumMap<>(DefaultFun.class);
     private static final Map<DefaultFun, Integer> POLYMORPHIC_ARITY = new EnumMap<>(DefaultFun.class);
     /** Unreleased builtins that producer PIR must not use. */
-    static final Set<DefaultFun> UNSUPPORTED = EnumSet.of(DefaultFun.MultiIndexArray);
+    static final Set<DefaultFun> UNSUPPORTED = EnumSet.of(DefaultFun.MultiIndexArray,
+            DefaultFun.Policies, DefaultFun.AssetCount, DefaultFun.KeepPolicies, DefaultFun.DropPolicies);
 
     private static void sig(DefaultFun fun, PirType result, PirType... parameters) {
         if (MONOMORPHIC.put(fun, new Signature(List.of(parameters), result)) != null)
@@ -145,6 +146,11 @@ final class BuiltinTyping {
         sig(DefaultFun.ValueData, DATA, VALUE);
         sig(DefaultFun.UnValueData, VALUE, DATA);
         sig(DefaultFun.ScaleValue, VALUE, INT, VALUE);
+        var policies = new PirType.NativeListType(BYTES);
+        sig(DefaultFun.Policies, policies, VALUE);
+        sig(DefaultFun.AssetCount, INT, VALUE);
+        sig(DefaultFun.KeepPolicies, VALUE, policies, VALUE);
+        sig(DefaultFun.DropPolicies, VALUE, policies, VALUE);
 
         polymorphic(DefaultFun.IfThenElse, 3);
         polymorphic(DefaultFun.ChooseUnit, 2);

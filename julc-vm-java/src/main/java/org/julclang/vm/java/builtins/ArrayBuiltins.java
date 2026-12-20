@@ -2,6 +2,7 @@ package org.julclang.vm.java.builtins;
 
 import org.julclang.core.ArraySemantics;
 import org.julclang.core.Constant;
+import org.julclang.core.DefaultUni;
 import org.julclang.vm.java.CekValue;
 
 import java.math.BigInteger;
@@ -12,7 +13,7 @@ import static org.julclang.vm.java.builtins.BuiltinHelper.*;
 
 /**
  * Base Array operation builtins (PV11 Batch 6, CIP-138), plus the
- * future/experimental CIP-156 multi-index operation.
+ * PV12 multi-index operation.
  * <p>
  * The three ledger-valid operations delegate to {@link ArraySemantics}, which the compiler's
  * literal fold (ADR-046) shares with this runtime, so results and failure texts agree.
@@ -56,15 +57,12 @@ public final class ArrayBuiltins {
     /**
      * MultiIndexArray: force=1, arity=2 → (array, indices_list)
      * Returns a list of elements at the given indices.
-     * <p>
-     * Experimental runtime support only: tag 101 is not ledger-valid in
-     * Plutus V3/PV11.
-     * This legacy placeholder uses {@code (array, indices)} rather than the
-     * indices-first order proposed by CIP-156 and is not a conformant preview.
      */
     public static CekValue multiIndexArray(List<CekValue> args) {
         var ac = asArrayConst(args.get(0), "MultiIndexArray");
         var indicesList = asListConst(args.get(1), "MultiIndexArray");
+        if (!indicesList.elemType().equals(DefaultUni.INTEGER) || indicesList.values().size() > 1024)
+            throw new BuiltinException("MultiIndexArray: expected at most 1024 integer indices");
         var result = new ArrayList<Constant>();
         for (var idxConst : indicesList.values()) {
             if (!(idxConst instanceof Constant.IntegerConst ic)) {

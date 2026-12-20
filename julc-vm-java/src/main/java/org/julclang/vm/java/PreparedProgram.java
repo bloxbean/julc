@@ -1,6 +1,7 @@
 package org.julclang.vm.java;
 
-import org.julclang.core.Term;
+import org.julclang.core.Program;
+import org.julclang.vm.UplcVersion;
 import org.julclang.vm.EvalOptions;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.ExBudget;
@@ -20,24 +21,24 @@ import org.julclang.vm.java.cost.MachineCosts;
  */
 public final class PreparedProgram {
 
-    private final Term term;
+    private final Program program;
     private final ProtocolFeatureProfile profile;
     private final MachineCosts machineCosts;
     private final BuiltinCostModel builtinCostModel;
     private final EvalResult failure;
 
-    private PreparedProgram(Term term, ProtocolFeatureProfile profile, MachineCosts machineCosts,
+    private PreparedProgram(Program program, ProtocolFeatureProfile profile, MachineCosts machineCosts,
                             BuiltinCostModel builtinCostModel, EvalResult failure) {
-        this.term = term;
+        this.program = program;
         this.profile = profile;
         this.machineCosts = machineCosts;
         this.builtinCostModel = builtinCostModel;
         this.failure = failure;
     }
 
-    static PreparedProgram ready(Term term, ProtocolFeatureProfile profile, MachineCosts machineCosts,
+    static PreparedProgram ready(Program program, ProtocolFeatureProfile profile, MachineCosts machineCosts,
                                  BuiltinCostModel builtinCostModel) {
-        return new PreparedProgram(term, profile, machineCosts, builtinCostModel, null);
+        return new PreparedProgram(program, profile, machineCosts, builtinCostModel, null);
     }
 
     static PreparedProgram failed(EvalResult failure) {
@@ -58,7 +59,7 @@ public final class PreparedProgram {
         var costTracker = new CostTracker(machineCosts, builtinCostModel, profile, budget);
         var machine = machine(costTracker, options);
         try {
-            CekValue result = machine.evaluate(term);
+            CekValue result = machine.evaluate(program.term());
             return JavaVmProvider.successOf(result, costTracker, machine);
         } catch (Exception e) {
             return JavaVmProvider.failureOf(e, costTracker, machine);
@@ -70,11 +71,11 @@ public final class PreparedProgram {
             return SteppingEvaluation.finished(failure);
         }
         var costTracker = new CostTracker(machineCosts, builtinCostModel, profile, budget);
-        return SteppingEvaluation.start(machine(costTracker, options), costTracker, term);
+        return SteppingEvaluation.start(machine(costTracker, options), costTracker, program.term());
     }
 
     private CekMachine machine(CostTracker costTracker, EvalOptions options) {
-        return new CekMachine(costTracker, profile,
+        return new CekMachine(costTracker, profile, UplcVersion.from(program),
                 options.sourceMap(), options.tracingEnabled(), options.builtinTraceEnabled());
     }
 }

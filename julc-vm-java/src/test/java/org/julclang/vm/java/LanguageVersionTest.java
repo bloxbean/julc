@@ -549,6 +549,7 @@ class LanguageVersionTest {
             case PLUTUS_V1 -> Program.plutusV1(term);
             case PLUTUS_V2 -> Program.plutusV2(term);
             case PLUTUS_V3 -> Program.plutusV3(term);
+            case PLUTUS_V4 -> new Program(1, 2, 0, term);
         };
         return provider.evaluate(program, language, null);
     }

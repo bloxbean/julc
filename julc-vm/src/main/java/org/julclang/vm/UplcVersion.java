@@ -9,6 +9,7 @@ public record UplcVersion(int major, int minor, int patch) {
 
     public static final UplcVersion V1_0_0 = new UplcVersion(1, 0, 0);
     public static final UplcVersion V1_1_0 = new UplcVersion(1, 1, 0);
+    public static final UplcVersion V1_2_0 = new UplcVersion(1, 2, 0);
 
     public UplcVersion {
         if (major < 0 || minor < 0 || patch < 0) {

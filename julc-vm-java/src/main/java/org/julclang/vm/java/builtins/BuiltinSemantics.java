@@ -34,7 +34,7 @@ public final class BuiltinSemantics {
                                    BuiltinRuntime runtime, List<CekValue> args) {
         var variant = profile.semanticsVariant();
         if (variant.usesCardanoBounds()) {
-            validateCardanoInputs(fun, args);
+            validateCardanoInputs(variant, fun, args);
         }
 
         if (fun == DefaultFun.ConsByteString && usesModuloCons(variant)) {
@@ -43,13 +43,15 @@ public final class BuiltinSemantics {
         return runtime.execute(args);
     }
 
-    private static void validateCardanoInputs(DefaultFun fun, List<CekValue> args) {
+    private static void validateCardanoInputs(BuiltinSemanticsVariant variant, DefaultFun fun, List<CekValue> args) {
         switch (fun) {
             case AddInteger, SubtractInteger, MultiplyInteger,
                     DivideInteger, QuotientInteger, RemainderInteger, ModInteger,
                     LessThanInteger, LessThanEqualsInteger -> {
-                requireCardanoInteger(fun, args, 0);
-                requireCardanoInteger(fun, args, 1);
+                if (variant.usesBoundedIntegers()) {
+                    requireCardanoInteger(fun, args, 0);
+                    requireCardanoInteger(fun, args, 1);
+                }
             }
             case AppendByteString, EqualsByteString,
                     LessThanByteString, LessThanEqualsByteString -> {
@@ -57,7 +59,7 @@ public final class BuiltinSemantics {
                 requireCardanoByteString(fun, args, 1);
             }
             case ConsByteString -> {
-                requireCardanoInteger(fun, args, 0);
+                if (variant.usesBoundedIntegers()) requireCardanoInteger(fun, args, 0);
                 requireCardanoByteString(fun, args, 1);
             }
             case SliceByteString -> requireCardanoByteString(fun, args, 2);
@@ -91,7 +93,7 @@ public final class BuiltinSemantics {
     private static boolean usesModuloCons(BuiltinSemanticsVariant variant) {
         return variant == BuiltinSemanticsVariant.A
                 || variant == BuiltinSemanticsVariant.B
-                || variant == BuiltinSemanticsVariant.D;
+                || variant == BuiltinSemanticsVariant.D || variant == BuiltinSemanticsVariant.F;
     }
 
     private static CekValue consByteStringModulo(List<CekValue> args) {

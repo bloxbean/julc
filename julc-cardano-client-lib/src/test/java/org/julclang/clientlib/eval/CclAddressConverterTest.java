@@ -2,12 +2,55 @@ package org.julclang.clientlib.eval;
 
 import org.julclang.ledger.Address;
 import org.julclang.ledger.Credential;
+import org.julclang.ledger.OutputDatum;
 import org.julclang.ledger.StakingCredential;
+import org.julclang.ledger.TxOut;
+import org.julclang.ledger.Value;
 import org.junit.jupiter.api.Test;
+
+import java.math.BigInteger;
+import java.util.HexFormat;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CclAddressConverterTest {
+
+    private static Address pointer(String header, String fields) {
+        var bytes = HexFormat.of().parseHex(header + "01".repeat(28) + fields);
+        return CclAddressConverter.fromCclAddress(new com.bloxbean.cardano.client.address.Address(bytes));
+    }
+
+    @Test
+    void pointerIsNotAStakingHash() {
+        var key = pointer("40", "010101");
+        var script = pointer("50", "81000102");
+        assertInstanceOf(Credential.PubKeyCredential.class, key.credential());
+        assertInstanceOf(Credential.ScriptCredential.class, script.credential());
+        assertEquals(new StakingCredential.StakingPtr(BigInteger.ONE, BigInteger.ONE, BigInteger.ONE),
+                key.stakingCredential().orElseThrow());
+        assertEquals(new StakingCredential.StakingPtr(BigInteger.valueOf(128), BigInteger.ONE, BigInteger.TWO),
+                script.stakingCredential().orElseThrow());
+    }
+
+    @Test
+    void pointerBoundsAreAppliedBeforeNarrowing() {
+        var max = pointer("40", "8fffffff7f83ff7f83ff7f");
+        assertEquals(new StakingCredential.StakingPtr(BigInteger.valueOf(0xffffffffL),
+                BigInteger.valueOf(65535), BigInteger.valueOf(65535)), max.stakingCredential().orElseThrow());
+        for (var fields : new String[]{"90808080000102", "0184800002", "01029080808001"}) {
+            assertEquals(new StakingCredential.StakingPtr(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO),
+                    pointer("40", fields).stakingCredential().orElseThrow());
+        }
+        assertThrows(IllegalArgumentException.class, () -> pointer("40", "010280"));
+    }
+
+    @Test
+    void v4RejectsPointerAddressesDuringCollection() {
+        var out = new TxOut(pointer("40", "010101"), Value.zero(), new OutputDatum.NoOutputDatum(), Optional.empty());
+        var error = assertThrows(BadTranslationException.class, () -> DijkstraContext.output(out));
+        assertEquals("PointerPresentInOutput", error.contextError().name());
+    }
 
     @Test
     void fromBech32_enterprisePubKey() {
