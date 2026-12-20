@@ -24,6 +24,17 @@ public final class DslWorkerRunner {
             ContractSchema schema,
             Path workingDirectory,
             Duration timeout) throws IOException, InterruptedException {
+        return run(classPath, specificationClass, schema, workingDirectory, timeout, List.of());
+    }
+
+    public DslPropertySet run(
+            String classPath,
+            String specificationClass,
+            ContractSchema schema,
+            Path workingDirectory,
+            Duration timeout,
+            List<String> records) throws IOException, InterruptedException {
+        records = List.copyOf(records);
         Files.createDirectories(workingDirectory);
         Path output = workingDirectory.resolve("candidate-property-ir.json");
         Files.deleteIfExists(output);
@@ -55,7 +66,7 @@ public final class DslWorkerRunner {
         }
         DslPropertySet propertySet = PropertyIrCodec.read(output, MAX_OUTPUT_BYTES);
         DslPropertySet canonicalPropertySet = DslPropertyValidator.validateAndNormalize(
-                propertySet, schema, MAX_AST_NODES);
+                propertySet, schema, MAX_AST_NODES, records);
         Path canonical = workingDirectory.resolve("verification-property-dsl.json");
         PropertyIrCodec.write(canonical, canonicalPropertySet);
         return canonicalPropertySet;

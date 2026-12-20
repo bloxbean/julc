@@ -1109,6 +1109,9 @@ class VerificationProjectGeneratorTest {
                         compiled.contractSchema())));
         var document = JSON.readTree(blueprint.toJson());
 
+        VerificationProjectGenerator.validateProjectedTypesAgainstBlueprint(
+                ContractTypeProjection.project(compiled.contractSchema()),
+                document.path("definitions"), document.path("validators").get(0));
         var result = VerificationProjectGenerator.generateSchemas(
                 document.path("definitions"), document.path("validators").get(0));
 

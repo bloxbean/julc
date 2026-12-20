@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Generates deterministic Java accessors from compiler-owned contract types. */
@@ -16,13 +17,20 @@ public final class ContractMetamodelGenerator {
 
     public static String generate(
             ContractSchema schema, String packageName, String className) {
+        return generate(schema, packageName, className, List.of());
+    }
+
+    /** Additional inline decoders are generated only for explicitly selected compiler records. */
+    public static String generate(
+            ContractSchema schema, String packageName, String className, List<String> records) {
+        records = List.copyOf(records);
         if (!packageName.matches("[a-z][A-Za-z0-9_.]*")
                 || !className.matches("[A-Z][A-Za-z0-9_]*")) {
             throw new IllegalArgumentException("Invalid generated metamodel name");
         }
-        ProjectedContractTypes projection = ContractTypeProjection.project(schema);
+        ProjectedContractTypes projection = ContractTypeProjection.project(schema, records);
         return new TypedModelGenerator(projection, packageName, className,
-                ContractTypeProjection.sha256(projection)).generate();
+                ContractTypeProjection.sha256(projection)).generate(records);
     }
 
     private static final class TypedModelGenerator {
@@ -48,7 +56,7 @@ public final class ContractMetamodelGenerator {
             }
         }
 
-        private String generate() {
+        private String generate(List<String> records) {
             var body = new StringBuilder();
             body.append("package ").append(packageName).append(";\n\n")
                     .append("import org.julclang.verification.dsl.*;\n")
@@ -92,11 +100,34 @@ public final class ContractMetamodelGenerator {
                         .append("                LedgerTypeRef.LedgerKind.TX_OUT))));\n")
                         .append("    }\n");
             }
+            var roots = projection.definitions().stream()
+                    .filter(definition -> records.contains(definition.stableId())).toList();
+            requireDistinctGeneratedNames("inline records", roots.stream()
+                    .map(ProjectedContractTypes.NominalDefinition::sourceName).toList(), false);
+            for (var root : roots) appendInlineDecoder(body, root);
             appendPurposeRoots(body);
             for (var definition : projection.definitions()) appendDefinition(body, definition);
             appendOptionalWrappers(body);
             appendCollectionWrappers(body);
             return body.append("}\n").toString();
+        }
+
+        private void appendInlineDecoder(
+                StringBuilder body, ProjectedContractTypes.NominalDefinition definition) {
+            String suffix = javaName(definition.sourceName());
+            var type = new NominalTypeRef(definition.stableId(), definition.nominalKind());
+            String predicate = "Function<" + wrapperType(type) + ", BoolExpr> predicate";
+            body.append("    public BoolExpr whenInline").append(suffix)
+                    .append("(LedgerOutputDatumExpr datum, ").append(predicate).append(") {\n")
+                    .append("        return datum.whenInlineDecoded(").append(typeExpression(type))
+                    .append(", decoded -> predicate.apply(").append(wrap(type, "decoded"))
+                    .append("));\n    }\n");
+            if (projection.purpose() == ContractSchema.Purpose.SPEND) {
+                body.append("    public BoolExpr whenOwnInput").append(suffix)
+                        .append("(").append(predicate).append(") {\n")
+                        .append("        return ownInput().exists(input -> whenInline").append(suffix)
+                        .append("(input.resolved().datum(), predicate));\n    }\n");
+            }
         }
 
         private void appendRoots(StringBuilder body) {

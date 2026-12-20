@@ -30,7 +30,21 @@ public final class ContractTypeProjection {
     private ContractTypeProjection() { }
 
     public static ProjectedContractTypes project(ContractSchema schema) {
+        return project(schema, List.of());
+    }
+
+    /** Select additional record roots by exact compiler ID, without changing the script interface. */
+    public static ProjectedContractTypes project(ContractSchema schema, List<String> records) {
         var projector = new Projector(schema.namedDefinitions());
+        if (records.size() != records.stream().distinct().count()) {
+            throw new IllegalArgumentException("Duplicate verification record selection");
+        }
+        for (String id : records) {
+            if (!(schema.namedDefinitions().get(id) instanceof PirType.RecordType)) {
+                throw new IllegalArgumentException("Expected compiler-owned record ID: " + id);
+            }
+            projector.named(id, PirType.NamedKind.RECORD);
+        }
         var selected = schema.singleInterface();
         VerificationTypeRef datum = selected.datum() == null
                 ? null : projector.type(selected.datum().type());

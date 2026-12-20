@@ -134,6 +134,31 @@ public final class SchemaGenerator {
         return new ValidatorSchema(datum, redeemer, parameters, converter.definitions);
     }
 
+    /** A separate, in-memory graph for clients decoding records outside an entrypoint. */
+    public record RecordSchemas(Map<String, Schema> roots, Map<String, Schema> definitions) {
+        public RecordSchemas {
+            roots = Collections.unmodifiableMap(new LinkedHashMap<>(roots));
+            definitions = Collections.unmodifiableMap(new LinkedHashMap<>(definitions));
+        }
+    }
+
+    /** Use the same converter and naming rules as the selected validator, without publishing new arguments. */
+    public static RecordSchemas recordsFor(
+            ContractSchema contract, List<String> stableIds, String namespace) {
+        var converter = new Converter(namespace, contract.namedDefinitions(), contract.purposeIndexed());
+        var roots = new LinkedHashMap<String, Schema>();
+        for (String id : stableIds.stream().sorted().toList()) {
+            if (!(contract.namedDefinitions().get(id) instanceof PirType.RecordType record)) {
+                throw new SchemaGenerationException("Unknown compiler record " + id);
+            }
+            var ref = converter.namedReference(record);
+            if (roots.putIfAbsent(id, ref) != null) {
+                throw new SchemaGenerationException("Duplicate record " + id);
+            }
+        }
+        return new RecordSchemas(roots, converter.definitions);
+    }
+
     private static final class Converter {
         private final String namespace;
         private final Map<String, PirType> namedDefinitions;
