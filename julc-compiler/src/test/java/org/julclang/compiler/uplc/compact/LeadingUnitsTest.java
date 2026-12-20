@@ -1,9 +1,11 @@
 package org.julclang.compiler.uplc.compact;
 
+import org.julclang.compiler.CompilationContext;
 import org.julclang.compiler.uplc.UplcOptimizer;
 import org.julclang.core.Constant;
 import org.julclang.core.DefaultFun;
 import org.julclang.core.DefaultUni;
+import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.junit.jupiter.api.Test;
 
@@ -256,7 +258,13 @@ class LeadingUnitsTest {
     @Test
     void everyBuiltinIsLoggingOrNot() {
         assertEquals(EnumSet.of(DefaultFun.Trace), LeadingUnits.LOGGING);
-        assertEquals(102, DefaultFun.values().length, "a builtin was added or removed: does it write to the log when it succeeds?");
+        // The VM also knows PV12. D7 may only run on scripts accepted by the PV11 compiler target.
+        var context = CompilationContext.pv11Defaults();
+        var eligible = EnumSet.allOf(DefaultFun.class);
+        eligible.removeIf(fun -> !CompactPhase.eligible(Program.plutusV3(Term.builtin(fun)), context));
+        assertEquals(101, eligible.size(), "review successful logging before changing the PV11 builtin set");
+        assertEquals(EnumSet.of(DefaultFun.MultiIndexArray, DefaultFun.Policies, DefaultFun.AssetCount,
+                DefaultFun.KeepPolicies, DefaultFun.DropPolicies), EnumSet.complementOf(eligible));
     }
 
     // --- The definitions, on random programs (V1) ---

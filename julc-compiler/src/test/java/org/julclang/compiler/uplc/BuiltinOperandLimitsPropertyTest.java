@@ -64,7 +64,9 @@ class BuiltinOperandLimitsPropertyTest {
             Bls12_381_G1_add, Bls12_381_G1_neg, Bls12_381_G1_equal, Bls12_381_G1_compress, Bls12_381_G2_add,
             Bls12_381_G2_neg, Bls12_381_G2_equal, Bls12_381_G2_compress, Bls12_381_millerLoop, Bls12_381_mulMlResult,
             Bls12_381_finalVerify, LengthOfArray, ListToArray, Bls12_381_G1_multiScalarMul, Bls12_381_G2_multiScalarMul,
-            UnionValue, ValueContains, ValueData, UnValueData, MultiIndexArray);
+            UnionValue, ValueContains, ValueData, UnValueData, MultiIndexArray,
+            // PV12 value operations take a Value and, for filtering, a list of policy IDs.
+            Policies, AssetCount, KeepPolicies, DropPolicies);
 
     private static final List<Boundary> BOUNDARIES = boundaries();
     private static final List<Target> TARGETS = targets();
