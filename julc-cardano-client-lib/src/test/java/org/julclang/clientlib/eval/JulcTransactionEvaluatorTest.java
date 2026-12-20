@@ -1315,7 +1315,10 @@ class JulcTransactionEvaluatorTest {
     private static final PlutusV4Script V4_SCRIPT = JulcScriptAdapter.toPlutusV4Script(
             Program.plutusV4(Term.lam("ctx", Term.const_(Constant.unit()))));
     private static final String GUARD_REDEEMER = "05a18206008207820000";
-    private static final String GUARD_WITNESSES = "a2" + GUARD_REDEEMER + "08d901028146" + V4_UNIT;
+    private static final String V4_WITNESS = "08d901028146" + V4_UNIT;
+    private static final String GUARD_WITNESSES = "a2" + GUARD_REDEEMER + V4_WITNESS;
+    private static final String GUARD_ONLY = "a1" + GUARD_REDEEMER;
+    private static final String V4_OUTPUT = "a300581d60" + "12".repeat(28) + "011a0098968003d81849820446" + V4_UNIT;
 
     private static String guard() throws Exception {
         return "8201581c" + HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
@@ -1328,6 +1331,88 @@ class JulcTransactionEvaluatorTest {
         String second = body + "09" + GUARD_WITNESSES + "f6";
         return HexFormat.of().parseHex("84a50080018002000ed9010281" + guard() + "17d9010282"
                 + first + second + GUARD_WITNESSES + "f5f6");
+    }
+
+    @Test
+    void childUsesParentWitness() throws Exception {
+        checkSharedWitness(GUARD_ONLY, GUARD_WITNESSES);
+    }
+
+    @Test
+    void parentUsesChildWitness() throws Exception {
+        checkSharedWitness(GUARD_WITNESSES, GUARD_ONLY);
+    }
+
+    private void checkSharedWitness(String childWitnesses, String parentWitnesses) throws Exception {
+        String child = "83a4008001800ed9010281" + guard() + "1818a1" + guard() + "08" + childWitnesses + "f6";
+        byte[] bytes = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard()
+                + "17d9010281" + child + parentWitnesses + "f5f6");
+        String hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V4));
+        var result = createEvaluator(null, 12).evaluateDijkstra(bytes, Set.of());
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(2, result.getValue().size());
+        for (int i = 0; i < 2; i++) {
+            var estimate = result.getValue().get(i);
+            assertEquals(args.get(i).txId(), estimate.txId());
+            assertEquals(i == 0 ? OptionalInt.of(0) : OptionalInt.empty(), estimate.subTransactionIndex());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+        }
+    }
+
+    private static byte[] guardWithSibling(String sibling) throws Exception {
+        String first = "83a3008001800ed9010281" + guard() + GUARD_ONLY + "f6";
+        return HexFormat.of().parseHex("84a400800180020017d9010282" + first + sibling + "a0f5f6");
+    }
+
+    @Test
+    void laterSiblingWithoutRedeemersCanSupplyWitnessOrCreatedScript() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        for (String sibling : List.of("83a200800180a1" + V4_WITNESS + "f6", "83a200800181" + V4_OUTPUT + "a0f6")) {
+            var result = evaluator.evaluateDijkstra(guardWithSibling(sibling), Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+            assertEquals(OptionalInt.of(0), result.getValue().getFirst().subTransactionIndex());
+        }
+        var missing = evaluator.evaluateDijkstra(guardWithSibling("83a200800180a0f6"), Set.of());
+        assertFalse(missing.isSuccessful());
+        assertTrue(missing.getResponse().contains("child[0]") && missing.getResponse().contains("Script not found"),
+                missing.getResponse());
+    }
+
+    @Test
+    void standaloneGuardUsesCreatedOutputOrCollateralReturnWithoutSupplier() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        for (String body : List.of("a400800181" + V4_OUTPUT + "0200", "a500800180020010" + V4_OUTPUT)) {
+            var bytes = HexFormat.of().parseHex("84" + body + "0ed9010281" + guard() + GUARD_ONLY + "f5f6");
+            var result = evaluator.evaluateTx(bytes, Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+        }
+    }
+
+    @Test
+    void supplierMustMatchASpendingOrReferenceInputOfTheBatch() throws Exception {
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(HexFormat.of().formatHex(V4_SCRIPT.getScriptHash()));
+        var evaluator = createEvaluator(h -> Optional.of(V4_SCRIPT), 12);
+        String inputs = "81825820" + DUMMY_TX_HASH + "00";
+        for (String body : List.of("a200" + inputs + "0180", "a30080018012" + inputs)) {
+            var bytes = guardWithSibling("83" + body + "a0f6");
+            var result = evaluator.evaluateDijkstra(bytes, Set.of(input));
+            assertTrue(result.isSuccessful(), result.getResponse());
+            var wrong = createEvaluator(h -> Optional.of(alwaysTrueScript), 12)
+                    .evaluateDijkstra(bytes, Set.of(input));
+            assertFalse(wrong.isSuccessful());
+            assertTrue(wrong.getResponse().contains("mismatched reference"), wrong.getResponse());
+        }
+        // The caller's UTxO set may include unrelated scripts. Do not even query the supplier for them.
+        var unrelated = guardWithSibling("83a200800180a0f6");
+        var missing = createEvaluator(h -> fail("Unexpected lookup " + h), 12)
+                .evaluateDijkstra(unrelated, Set.of(input));
+        assertFalse(missing.isSuccessful());
+        assertTrue(missing.getResponse().contains("Script not found"), missing.getResponse());
     }
 
     @Test

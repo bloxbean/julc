@@ -47,8 +47,17 @@ vectors to the final hard fork remain open. This ADR makes no release parity cla
 
 For PV12 use the ordered protocol parameter vectors keyed by PlutusV1 through
 PlutusV4. The evaluator requires a vector for each language it runs. A change of
-protocol version discards the previous provider. Script suppliers must return
-the requested hash, advertised by a regular or reference input in the same body.
+protocol version discards the previous provider.
+
+Collect available scripts across each PV12 batch according to
+[`getDijkstraScriptsProvided`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/UTxO.hs#L212-L235).
+A parent or child can use a witness or an output reference script from any
+member, including a later sibling without redeemers. Include the parent's
+collateral return even when the output will never be created. Restrict supplier
+lookups to hashes advertised by spending or reference inputs of the batch and
+verify the returned script hash. A body-local search misses shared scripts.
+Using every UTxO passed by the caller would admit unrelated scripts.
+Keep contexts, datum and redeemer lookup, and budgets local to each member.
 
 Use `JulcScriptAdapter.toPlutusV4Script(program)` to choose a V4 witness explicitly.
 Use `JulcTransactionEvaluator.evaluateDijkstra(bytes, inputs)` for a complete batch.
