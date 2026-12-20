@@ -8,6 +8,8 @@ import com.bloxbean.cardano.client.api.exception.ApiException;
 import com.bloxbean.cardano.client.api.model.EvaluationResult;
 import com.bloxbean.cardano.client.api.model.Result;
 import com.bloxbean.cardano.client.api.model.ProtocolParams;
+import com.bloxbean.cardano.client.transaction.raw.RawOutput;
+import com.bloxbean.cardano.client.transaction.raw.RawScript;
 import com.bloxbean.cardano.client.transaction.raw.RawTx;
 import com.bloxbean.cardano.client.spec.Era;
 import org.julclang.vm.LedgerEvaluationTarget;
@@ -222,7 +224,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                         .map(BodyEstimate::result).toList());
             }
             var converter = new CclTxConverter(tx, cbor, inputUtxos, utxoSupplier, slotConfig, major);
-            return evaluateBody(tx, converter, converter.buildTxInfo(), params, major, null);
+            return evaluateBody(tx, converter, converter.buildTxInfo(), params, major, null, null);
         } catch (Exception e) {
             return Result.error("Transaction evaluation failed: " + e.getMessage());
         }
@@ -231,7 +233,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     /** The parent has an empty index. Child indices are zero-based in signed body order. */
     public record BodyEstimate(String txId, OptionalInt subTransactionIndex, EvaluationResult result) {}
 
-    /** Estimate each body independently. The declared redeemer budgets are placeholders. */
+    /** Estimate each body with the scripts available across the batch. Declared budgets are placeholders. */
     public Result<List<BodyEstimate>> evaluateDijkstra(byte[] cbor, Set<Utxo> inputUtxos) {
         lastTraces = Map.of();
         try {
@@ -262,7 +264,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     public static List<ScriptArguments> dijkstraArguments(byte[] cbor, Set<Utxo> inputs, SlotConfig slots,
                                                           Map<String, PlutusLanguage> languages) {
         var result = new ArrayList<ScriptArguments>();
-        walkBatch(cbor, inputs, null, slots, body -> {
+        walkBatch(cbor, inputs, null, slots, null, body -> {
             for (var redeemer : body.tx().getWitnessSet().getRedeemers()) {
                 var entry = body.context().entry(redeemer);
                 var language = languages.get(entry.hash());
@@ -281,15 +283,20 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         var estimates = new ArrayList<BodyEstimate>();
         var traces = new LinkedHashMap<String, List<ExecutionTraceEntry>>();
         try {
-            walkBatch(cbor, inputs, utxoSupplier, slotConfig, body -> {
-                var result = evaluateBody(body.tx(), body.converter(), body.context().info, params, 12, body.context());
+            // A later sibling or the parent can supply a script to the first child.
+            var scripts = new BatchScripts();
+            var bodies = new ArrayList<Body>();
+            walkBatch(cbor, inputs, utxoSupplier, slotConfig, scripts, bodies::add);
+            for (var body : bodies) {
+                var result = evaluateBody(body.tx(), body.converter(), body.context().info, params, 12,
+                        body.context(), scripts);
                 if (body.batch() && executionTraceEnabled) {
                     lastTraces.forEach((key, value) -> traces.put(body.label() + " " + key, value));
                     lastTraces = Map.copyOf(traces);
                 }
-                if (!result.isSuccessful()) throw new IllegalArgumentException(result.getResponse());
+                if (!result.isSuccessful()) return Result.error(body.label() + ": " + result.getResponse());
                 for (var estimate : result.getValue()) estimates.add(new BodyEstimate(body.id(), body.index(), estimate));
-            });
+            }
             return Result.<List<BodyEstimate>>success("OK").withValue(List.copyOf(estimates));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
@@ -300,7 +307,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                         CclTxConverter converter, DijkstraContext context) {}
 
     private static void walkBatch(byte[] cbor, Set<Utxo> inputs, UtxoSupplier supplier, SlotConfig slots,
-                                  Consumer<Body> visit) {
+                                  BatchScripts scripts, Consumer<Body> visit) {
         RawTx parent = RawTx.of(cbor);
         var children = parent.body(Era.Dijkstra).subTransactions();
         var contexts = new ArrayList<DijkstraContext>();
@@ -322,6 +329,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                 var converter = new CclTxConverter(tx, bytes, inputs, supplier, slots, 12);
                 var info = converter.buildTxInfo();
                 var context = new DijkstraContext(body, index, info, top ? contexts : List.of());
+                if (scripts != null) scripts.collect(raw, context, top);
                 var redeemers = tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers();
                 if (redeemers != null && !redeemers.isEmpty()) {
                     for (var redeemer : redeemers) {
@@ -342,7 +350,8 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     }
 
     private Result<List<EvaluationResult>> evaluateBody(Transaction tx, CclTxConverter converter, TxInfo txInfo,
-                                                         ProtocolParams params, int pvMajor, DijkstraContext context) {
+                                                         ProtocolParams params, int pvMajor, DijkstraContext context,
+                                                         BatchScripts scripts) {
         try {
             var redeemers = tx.getWitnessSet().getRedeemers();
             // 5. Budget: every script may use up to the transaction maximum. This evaluator estimates ExUnits, so
@@ -378,7 +387,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                     var entry = context == null ? null : context.entry(redeemer);
                     ScriptPurpose purpose = entry == null ? converter.redeemerToScriptPurpose(redeemer) : entry.purpose();
                     String scriptHash = entry == null ? resolveScriptHash(purpose, txInfo) : entry.hash();
-                    ResolvedScript resolved = resolveScript(tx, scriptHash, txInfo, pvMajor, pvMinor);
+                    ResolvedScript resolved = resolveScript(tx, scriptHash, scripts, pvMajor, pvMinor);
                     if (context != null) {
                         if (resolved.language() != PlutusLanguage.PLUTUS_V4) context.checkLegacy();
                         if (configured.add(resolved.language())) {
@@ -605,24 +614,51 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
         };
     }
 
-    private ResolvedScript resolveScript(Transaction tx, String hash, TxInfo info, int major, int minor)
-            throws Exception {
-        var ws = tx.getWitnessSet();
-        var witnesses = new ArrayList<PlutusScript>();
-        if (ws.getPlutusV4Scripts() != null) witnesses.addAll(ws.getPlutusV4Scripts());
-        if (ws.getPlutusV3Scripts() != null) witnesses.addAll(ws.getPlutusV3Scripts());
-        if (ws.getPlutusV2Scripts() != null) witnesses.addAll(ws.getPlutusV2Scripts());
-        if (ws.getPlutusV1Scripts() != null) witnesses.addAll(ws.getPlutusV1Scripts());
-        for (var script : witnesses) {
-            if (hash.equals(HexFormat.of().formatHex(script.getScriptHash()))) {
-                return decodeScript(script, major, minor);
+    /** PV12 getDijkstraScriptsProvided (Dijkstra/UTxO.hs). Only script availability is shared. */
+    private static final class BatchScripts {
+        private final Map<String, RawScript> provided = new HashMap<>();
+        private final Set<String> references = new HashSet<>();
+
+        void collect(RawTx raw, DijkstraContext context, boolean top) {
+            raw.witnessSet(Era.Dijkstra).scripts().forEach(this::add);
+            for (var output : context.body.outputs()) output.scriptRef().ifPresent(this::add);
+            if (top) context.body.collateralReturn().flatMap(RawOutput::scriptRef).ifPresent(this::add);
+            for (var inputs : List.of(context.info.inputs(), context.info.referenceInputs())) {
+                for (var input : inputs) {
+                    input.resolved().referenceScript().ifPresent(hash ->
+                            references.add(HexFormat.of().formatHex(hash.hash())));
+                }
             }
         }
-        if (scriptSupplier != null) {
+
+        private void add(RawScript script) {
+            // Type 0 is native. Index Plutus scripts by their ledger hash and decode only on use.
+            if (script.type() != 0) provided.put(HexFormat.of().formatHex(script.hash()), script);
+        }
+    }
+
+    private ResolvedScript resolveScript(Transaction tx, String hash, BatchScripts scripts, int major, int minor)
+            throws Exception {
+        if (scripts != null) {
+            var script = scripts.provided.get(hash);
+            if (script != null) return decodeScript(script, major, minor);
+        } else {
+            var ws = tx.getWitnessSet();
+            var witnesses = new ArrayList<PlutusScript>();
+            if (ws.getPlutusV4Scripts() != null) witnesses.addAll(ws.getPlutusV4Scripts());
+            if (ws.getPlutusV3Scripts() != null) witnesses.addAll(ws.getPlutusV3Scripts());
+            if (ws.getPlutusV2Scripts() != null) witnesses.addAll(ws.getPlutusV2Scripts());
+            if (ws.getPlutusV1Scripts() != null) witnesses.addAll(ws.getPlutusV1Scripts());
+            for (var script : witnesses) {
+                if (hash.equals(HexFormat.of().formatHex(script.getScriptHash()))) {
+                    return decodeScript(script, major, minor);
+                }
+            }
+        }
+        if (scriptSupplier != null && (scripts == null || scripts.references.contains(hash))) {
             var script = scriptSupplier.getScript(hash);
             if (script.isPresent()) {
-                if (major == 12 && (!declaresReference(info, hash)
-                        || !hash.equals(HexFormat.of().formatHex(script.get().getScriptHash())))) {
+                if (scripts != null && !hash.equals(HexFormat.of().formatHex(script.get().getScriptHash()))) {
                     throw new IllegalArgumentException("Missing or mismatched reference script " + hash);
                 }
                 return decodeScript(script.get(), major, minor);
@@ -632,14 +668,15 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                 + ". Provide it in the witness set, or via a ScriptSupplier (reference scripts too).");
     }
 
-    private static boolean declaresReference(TxInfo info, String hash) {
-        for (var inputs : List.of(info.inputs(), info.referenceInputs())) {
-            for (var input : inputs) {
-                if (input.resolved().referenceScript().map(h -> HexFormat.of().formatHex(h.hash()))
-                        .filter(hash::equals).isPresent()) return true;
-            }
-        }
-        return false;
+    private static ResolvedScript decodeScript(RawScript script, int major, int minor) {
+        var language = switch (script.type()) {
+            case 1 -> PlutusLanguage.PLUTUS_V1;
+            case 2 -> PlutusLanguage.PLUTUS_V2;
+            case 3 -> PlutusLanguage.PLUTUS_V3;
+            case 4 -> PlutusLanguage.PLUTUS_V4;
+            default -> throw new IllegalArgumentException("Unsupported script language");
+        };
+        return decodeScript(HexFormat.of().formatHex(script.span().bytes()), language, major, minor);
     }
 
     private static ResolvedScript decodeScript(PlutusScript script, int major, int minor) {
@@ -650,8 +687,12 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
             case PlutusV1Script ignored -> PlutusLanguage.PLUTUS_V1;
             default -> throw new IllegalArgumentException("Unsupported script language");
         };
+        return decodeScript(script.getCborHex(), language, major, minor);
+    }
+
+    private static ResolvedScript decodeScript(String cbor, PlutusLanguage language, int major, int minor) {
         var target = new LedgerEvaluationTarget(language, new ProtocolVersion(major, minor));
-        return new ResolvedScript(JulcScriptAdapter.toProgram(script.getCborHex(), target), language);
+        return new ResolvedScript(JulcScriptAdapter.toProgram(cbor, target), language);
     }
 
     private static ScriptInfo buildScriptInfo(ScriptPurpose purpose, TxInfo txInfo) {
