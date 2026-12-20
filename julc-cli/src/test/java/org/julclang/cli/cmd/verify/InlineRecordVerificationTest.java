@@ -1,5 +1,6 @@
 package org.julclang.cli.cmd.verify;
 
+import org.julclang.compiler.OptimizationLevel;
 import org.julclang.verification.dsl.ComposedDslPromotion;
 import org.julclang.verification.dsl.ContractMetamodelGenerator;
 import org.julclang.verification.dsl.type.ContractTypeProjection;
@@ -146,7 +147,8 @@ class InlineRecordVerificationTest {
         assertEquals("Protocol.spend", manifest.path("blueprintEntryTitle").asText());
         assertEquals(loaded.blueprintSha256(), manifest.path("blueprintSha256").asText());
         assertEquals(loaded.resolved().artifact().cardanoScriptHash(), manifest.path("cardanoScriptHash").asText());
-        assertEquals("pv11-safe", manifest.path("optimizationProfile").asText());
+        assertEquals(OptimizationLevel.DEFAULT.profileId(), loaded.optimizationProfile());
+        assertEquals(loaded.optimizationProfile(), manifest.path("optimizationProfile").asText());
         Files.writeString(loaded.blueprint(), blueprint + "\n");
         var drift = assertThrows(IllegalStateException.class, () ->
                 VerificationProjectGenerator.generateComposedDsl(loaded, property, records, 1500, 4, out, true));
