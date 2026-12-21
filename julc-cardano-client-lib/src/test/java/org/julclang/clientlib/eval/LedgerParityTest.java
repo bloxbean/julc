@@ -657,6 +657,64 @@ class LedgerParityTest {
         assertEquals(constr(6, integer(1), constr(0, top)), argument.items().get(2));
     }
 
+    // W51 transGuardingTopTxInfo folds children in body order, then the parent.
+    private static List<PlutusData> guardSummary(String parent) {
+        var bytes = b("84" + parent + "a105a18206008207820000f5f6");
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), new SlotConfig(0, 100, 10),
+                Map.of("33".repeat(28), PlutusLanguage.PLUTUS_V4));
+        assertEquals(1, args.size());
+        assertEquals(HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(b(parent))), args.getFirst().txId());
+        var ctx = (PlutusData.ListData) args.getFirst().arguments().getFirst();
+        var purpose = (PlutusData.ConstrData) ctx.items().get(2);
+        assertEquals(6, purpose.tag());
+        var present = (PlutusData.ConstrData) purpose.fields().get(1);
+        assertEquals(0, present.tag());
+        var top = (PlutusData.ListData) present.fields().getFirst();
+        return ((PlutusData.ListData) top.items().get(3)).items();
+    }
+
+    @Test
+    void topGuardSeesTheLastVoteForEachVoterAndAction() {
+        String drep = "13a18202" + h28("22");
+        String action = "825820" + "bb".repeat(32);
+        String yes = "8201f6", no = "8200f6", abstain = "8202f6";
+        String first = "83a300800180" + drep + "a2" + action + "00" + yes + action + "01" + no + "a0f6";
+        String second = "83a300800180" + drep + "a1" + action + "01" + abstain + "a0f6";
+        String parent = "a60080018002000ed9010281" + script("33") + drep + "a1" + action + "00" + no
+                + "17d9010282" + first + second;
+        var voter = constr(1, constr(0, bytes("22".repeat(28))));
+        var id = bytes("bb".repeat(32));
+        // Parent No replaces child Yes on action 0. Later sibling Abstain replaces No on action 1.
+        var votes = map(new PlutusData.Pair(list(id, integer(0)), constr(0)),
+                new PlutusData.Pair(list(id, integer(1)), constr(2)));
+        assertEquals(map(new PlutusData.Pair(voter, votes)), guardSummary(parent).get(14));
+    }
+
+    @Test
+    void topGuardAggregatesAmountsBoundsAndOriginalBodyIds() {
+        String account = account("e0", "22".repeat(28));
+        String mint = "09a1" + h28("44") + "a141aa";
+        String first = "a800800180031405a1" + account + "020803" + mint + "0716011819a1" + account + "04";
+        String second = "a900800180031205a1" + account + "030807" + mint + "2115186416021819a1" + account + "05";
+        String parent = "ab008001800200031005a1" + account + "060805" + mint + "050ed9010281" + script("33")
+                + "160317d901028283" + first + "a0f683" + second + "a0f61819a1" + account + "07";
+        var summary = guardSummary(parent);
+        assertEquals(list(PlutusData.bytes(Blake2bUtil.blake2bHash256(b(first))),
+                PlutusData.bytes(Blake2bUtil.blake2bHash256(b(second))),
+                PlutusData.bytes(Blake2bUtil.blake2bHash256(b(parent)))), summary.get(0));
+        var policy = bytes("44".repeat(28));
+        var token = bytes("aa");
+        var credential = constr(0, bytes("22".repeat(28)));
+        assertEquals(map(new PlutusData.Pair(policy, map(new PlutusData.Pair(token, integer(12))))), summary.get(4));
+        assertEquals(map(new PlutusData.Pair(policy, map(new PlutusData.Pair(token, integer(-2))))), summary.get(5));
+        assertEquals(map(new PlutusData.Pair(credential, integer(11))), summary.get(7));
+        assertEquals(map(new PlutusData.Pair(credential, integer(16))), summary.get(8));
+        // Intersection of [3,20), [7,18), [5,16) in slots, with slot zero at 100 ms and 10 ms per slot.
+        assertEquals(list(constr(0, integer(170)), constr(0, integer(260))), summary.get(9));
+        assertEquals(constr(0, integer(100)), summary.get(16));
+        assertEquals(integer(6), summary.get(17));
+    }
+
     /** Product encoding vectors from Plutus 59be1926, plutus-ledger-api/test/Spec/V4/Encoding.hs. */
     @Test
     void dijkstraEncodesUpstreamCommitteeAndHardForkProposals() {

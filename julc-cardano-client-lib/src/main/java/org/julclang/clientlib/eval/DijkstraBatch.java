@@ -79,7 +79,8 @@ final class DijkstraBatch {
         for (var voter : info.votes().keys()) {
             var ballot = info.votes().get(voter);
             var merged = votes.computeIfAbsent(voter, k -> new TreeMap<>(LedgerOrder.GOV_ACTION_ID));
-            for (var key : ballot.keys()) merged.putIfAbsent(key, ballot.get(key));
+            // W51 VotingProcedures replaces an earlier vote for the same voter and action.
+            for (var key : ballot.keys()) merged.put(key, ballot.get(key));
         }
         for (var proposal : info.proposalProcedures()) proposals.add(DijkstraContext.proposal(proposal));
         if (treasury.isEmpty()) treasury = info.currentTreasuryAmount();
