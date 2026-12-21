@@ -117,14 +117,12 @@ final class OriginalTxBytes {
      * null when the output has none; in output order. A reference script is read as cardano-ledger decodes one
      * (Babbage {@code TxOut}'s {@code decodeCIC}), so the script hashed is one the ledger can decode:
      * <ul>
-     *   <li>the payload is a definite byte string ({@code decodeNestedCborBytes}: cborg's {@code decodeBytes} refuses
-     *       an indefinite one);</li>
-     *   <li>it holds {@code [type, script]}, two items, of any length encoding ({@code decodeRecordSum});</li>
-     *   <li>a Plutus script is a definite, untagged byte string ({@code PlutusBinary}, cborg's {@code decodeByteArray});
-     *   </li>
-     *   <li>a native script is a well-formed {@code Timelock} (CCL's {@code NativeScriptCodec}), with no tag and no
-     *       indefinite byte string anywhere in it, which cborg's decoders refuse and that codec accepts, and no
-     *       constructor above 5 before Dijkstra. PV12 adds {@code RequireGuard} at 6.</li>
+     *   <li>the tag-24 payload holds exactly two items, {@code [type, script]} ({@code decodeRecordSum});</li>
+     *   <li>the payload, Plutus bytes and native key hashes must use definite byte strings through PV11.
+     *       PV12 allows chunks in {@code decodeBytes} and {@code decodeByteArray} (ADR-087);</li>
+     *   <li>a Plutus script is an untagged byte string. Its inner SerialisedScript is checked on use;</li>
+     *   <li>a native script is a well-formed, untagged {@code Timelock} (CCL's {@code NativeScriptCodec}).
+     *       PV12 adds {@code RequireGuard} at constructor 6.</li>
      * </ul>
      * The era's Plutus languages are checked by the caller, which knows the protocol version. Only this field of an
      * output is read.
@@ -159,17 +157,24 @@ final class OriginalTxBytes {
         if (output.isTagged()) {
             throw new IllegalArgumentException("a tagged output");
         }
-        for (var entry : output.entries()) {
-            CborSpan key = entry.getKey();
-            if (key.majorType() == MAJOR_UNSIGNED && !key.isTagged() && key.asLong() == OUTPUT_SCRIPT_REF
-                    && entry.getValue().untag().isIndefinite()) {
-                throw new IllegalArgumentException("the script reference is an indefinite byte string");
+        // CborSpan validates chunk structure. Only the protocol gate needs the original tag-24 wrapper.
+        boolean allowChunks = protocol == 12;
+        if (!allowChunks) {
+            for (var entry : output.entries()) {
+                CborSpan key = entry.getKey();
+                if (key.majorType() == MAJOR_UNSIGNED && !key.isTagged() && key.asLong() == OUTPUT_SCRIPT_REF
+                        && entry.getValue().untag().isIndefinite()) {
+                    throw new IllegalArgumentException("the script reference is an indefinite byte string");
+                }
             }
         }
         RawScript script = read.get();
         CborSpan body = script.span();
         if (script.type() != NATIVE_SCRIPT_TYPE) {
-            if (body.isTagged() || body.majorType() != MAJOR_BYTES || body.isIndefinite()) {
+            if (body.isTagged() || body.majorType() != MAJOR_BYTES) {
+                throw new IllegalArgumentException("expected an untagged Plutus byte string");
+            }
+            if (!allowChunks && body.isIndefinite()) {
                 throw new IllegalArgumentException("a Plutus script is a definite byte string");
             }
             return script;
@@ -182,7 +187,7 @@ final class OriginalTxBytes {
             if (item.isTagged()) {
                 throw new IllegalArgumentException("a native script has a tag");
             }
-            if (item.majorType() == MAJOR_BYTES && item.isIndefinite()) {
+            if (!allowChunks && item.majorType() == MAJOR_BYTES && item.isIndefinite()) {
                 throw new IllegalArgumentException("a native script has an indefinite byte string");
             }
             if (item.majorType() == MAJOR_ARRAY) {

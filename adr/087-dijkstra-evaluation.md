@@ -59,6 +59,15 @@ verify the returned script hash. A body-local search misses shared scripts.
 Using every UTxO passed by the caller would admit unrelated scripts.
 Keep contexts, datum and redeemer lookup, and budgets local to each member.
 
+At PV12 the ledger accepts chunked byte strings for the tag-24 reference
+payload, Plutus bytes and native key hashes. See the pinned
+[`decodeBytes`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L359-L364)
+and [`decodeByteArray`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L1388-L1394).
+Keep definite lengths through PV11. Hash the language byte followed by the
+joined Plutus payload or the original encoded native script. Preserve original
+body bytes for transaction IDs. The inner Plutus SerialisedScript decoder
+still requires a definite byte string.
+
 Use `JulcScriptAdapter.toPlutusV4Script(program)` to choose a V4 witness explicitly.
 Use `JulcTransactionEvaluator.evaluateDijkstra(bytes, inputs)` for a complete batch.
 Supply the UTxO view before the batch. The returned `BodyEstimate` carries the

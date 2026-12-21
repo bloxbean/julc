@@ -166,8 +166,8 @@ class ReferenceScriptHashTest {
     }
 
     @Test
-    void chunkedScriptReferencePayload_failsTheEvaluation() {
-        // decodeNestedCborBytes = decodeNestedCborTag >> decodeBytes, and cborg's decodeBytes refuses 0x5f
+    void chunkedScriptReferencePayload_requiresPv12() {
+        // The tag-24 payload uses the ledger's protocol-aware decodeBytes.
         byte[] cbor = txBytes(List.of("8200" + PUBKEY));
         CborSpan bytes = scriptRefPayload(cbor, 0);
         int start = bytes.offset();
@@ -180,8 +180,44 @@ class ReferenceScriptHashTest {
         System.arraycopy(cbor, end, chunked, end + 2, cbor.length - end);
         assertTrue(scriptRefPayload(chunked, 0).isIndefinite());
 
-        var error = assertThrows(IllegalStateException.class, () -> convert(chunked, 10));
-        assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        for (int pv : new int[]{10, 11}) {
+            var error = assertThrows(IllegalStateException.class, () -> convert(chunked, pv));
+            assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        }
+        assertEquals(Optional.of(scriptHash(PUBKEY_HASH)), convert(chunked, 12).outputs().get(0).referenceScript());
+    }
+
+    @Test
+    void chunkedPlutusBytes_preserveThePayloadHashFromPv12() {
+        var bytes = txBytes(List.of("82025f4201024103ff"));
+        assertThrows(IllegalStateException.class, () -> convert(bytes, 11));
+        assertEquals(justHash(PLUTUS_V2_HASH), encodedReferenceScript(convert(bytes, 12), 0));
+    }
+
+    @Test
+    void chunkedNativeKeyHash_preservesTheOriginalTimelockEncodingFromPv12() {
+        var bytes = txBytes(List.of("820082005f5818" + "11".repeat(24) + "44" + "11".repeat(4) + "ff"));
+        assertThrows(IllegalStateException.class, () -> convert(bytes, 11));
+        assertEquals(justHash("3d99494972486e30a68a84297360207f1b761c91fe841b99831c5a22"),
+                encodedReferenceScript(convert(bytes, 12), 0));
+    }
+
+    @Test
+    void pv12RejectsTaggedAndNonByteStringPlutusScripts() {
+        for (String envelope : List.of("8202c243010203", "820205")) {
+            var bytes = txBytes(List.of(envelope));
+            assertThrows(IllegalStateException.class, () -> convert(bytes, 12), envelope);
+        }
+    }
+
+    @Test
+    void pv12RejectsMalformedChunksInsideTheReferencePayload() {
+        // A chunk must itself be a definite byte string. The outer tag-24 payload is well formed.
+        for (String envelope : List.of("82025f6101ff", "82025f5f4101ffff", "82025f4101")) {
+            var original = new OriginalTxBytes(txBytes(List.of(envelope)));
+            var error = assertThrows(IllegalStateException.class, () -> original.outputReferenceScripts(12), envelope);
+            assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        }
     }
 
     @Test

@@ -1318,7 +1318,13 @@ class JulcTransactionEvaluatorTest {
     private static final String V4_WITNESS = "08d901028146" + V4_UNIT;
     private static final String GUARD_WITNESSES = "a2" + GUARD_REDEEMER + V4_WITNESS;
     private static final String GUARD_ONLY = "a1" + GUARD_REDEEMER;
-    private static final String V4_OUTPUT = "a300581d60" + "12".repeat(28) + "011a0098968003d81849820446" + V4_UNIT;
+    private static final String OUTPUT_WITH_SCRIPT = "a300581d60" + "12".repeat(28) + "011a0098968003d818";
+    private static final String V4_OUTPUT = OUTPUT_WITH_SCRIPT + "49820446" + V4_UNIT;
+    // Split the tag-24 payload, the Plutus byte string, or both. All carry the same V4_UNIT.
+    private static final List<String> CHUNKED_V4_OUTPUTS = List.of(
+            OUTPUT_WITH_SCRIPT + "5f4282044746" + V4_UNIT + "ff",
+            OUTPUT_WITH_SCRIPT + "4c82045f4245014402002499ff",
+            OUTPUT_WITH_SCRIPT + "5f4582045f424547014402002499ffff");
 
     private static String guard() throws Exception {
         return "8201581c" + HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
@@ -1389,6 +1395,45 @@ class JulcTransactionEvaluatorTest {
             var result = evaluator.evaluateTx(bytes, Set.of());
             assertTrue(result.isSuccessful(), result.getResponse());
             assertEquals(1, result.getValue().size());
+        }
+    }
+
+    @Test
+    void standaloneGuardUsesChunkedOutputReference() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        var bodyIds = new HashSet<String>();
+        for (String output : CHUNKED_V4_OUTPUTS) {
+            var bytes = HexFormat.of().parseHex("84a400800181" + output + "02000ed9010281"
+                    + guard() + GUARD_ONLY + "f5f6");
+            var result = evaluator.evaluateDijkstra(bytes, Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+            var estimate = result.getValue().getFirst();
+            assertTrue(estimate.subTransactionIndex().isEmpty());
+            assertTrue(bodyIds.add(estimate.txId()), "Distinct output encodings must retain their original body IDs");
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+        }
+    }
+
+    @Test
+    void firstChildUsesLaterSiblingsChunkedOutputReference() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        var hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var languages = Map.of(hash, PlutusLanguage.PLUTUS_V4);
+        var baseline = JulcTransactionEvaluator.dijkstraArguments(
+                guardWithSibling("83a200800181" + V4_OUTPUT + "a0f6"), Set.of(), null, languages);
+        for (String output : CHUNKED_V4_OUTPUTS) {
+            var bytes = guardWithSibling("83a200800181" + output + "a0f6");
+            var result = evaluator.evaluateDijkstra(bytes, Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+            var estimate = result.getValue().getFirst();
+            assertEquals(OptionalInt.of(0), estimate.subTransactionIndex());
+            assertEquals(baseline.getFirst().txId(), estimate.txId());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+            assertEquals(baseline, JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, languages));
         }
     }
 
