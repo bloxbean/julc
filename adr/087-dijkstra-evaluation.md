@@ -10,12 +10,31 @@ compiler target, optimizations, generated scripts and public-network defaults un
 
 ## Decision and invariants
 
-Use [Plutus 59be1926](https://github.com/IntersectMBO/plutus/tree/59be1926a1d216e2e95fb64a74029624ada9d97e)
-as the development reference. Keep ADR-030's pin and tests through PV11. An explicit PV12
+Target [Musashi W51](https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w51).
+Its [flake lock](https://github.com/input-output-hk/ouroboros-leios/blob/rc-2026w51/flake.lock#L596-L602)
+selects node `644be620`, whose [Cabal project](https://github.com/IntersectMBO/cardano-node/blob/644be6202a64dda12d2d622b90a712af0aeccc6d/cabal.project#L194-L204)
+pins ledger `8261c3ff482d0c081d332144a2f8d90ddda480d1`. PV12 alone cannot
+distinguish this decoder from earlier development networks.
+
+The published x86_64 Linux release archive has SHA-256
+`bb5831f5ba0356a8104417ee7984c8a630b96dc921eb48eb72ac86aa27b4eba4`.
+Its `bin/cardano-node` contains GHC package IDs for cardano-ledger-binary
+1.10.2.0, cardano-ledger-dijkstra 0.6.0.0 and plutus-core, plutus-ledger-api
+and plutus-tx 1.73.0.0. The [1.71.0.0 comment](https://github.com/IntersectMBO/cardano-node/blob/644be6202a64dda12d2d622b90a712af0aeccc6d/cabal.project#L83-L95)
+describes a GHC compatibility constraint. The release archive omits Cabal's
+`plan.json`. Recheck the linked versions without running the node with
+`tar -xOf cardano-node-leios-x86_64-linux.tar.gz bin/cardano-node | strings | grep -Eo '(plutus-core|plutus-ledger-api|plutus-tx|cardano-ledger-binary|cardano-ledger-dijkstra)-[0-9.]+' | sort -u`.
+
+The [official corpus](../julc-vm-java/src/test/resources/conformance-pv12/README.md)
+uses Plutus 1.73.0.0. All 369 V4 coefficients in the historical Musashi
+fixture match the [W51 genesis](https://github.com/input-output-hk/ouroboros-leios/blob/rc-2026w51/testnet/config/dijkstra-genesis.json#L24).
+Use network-supplied prices for estimates.
+
+Keep ADR-030's pin and tests through PV11. An explicit PV12
 profile selects F for V1/V2 and G for V3/V4. Each configured vector belongs to a language
 and protocol major. Preserve the original V1 and V2 parameter order, then append batch 7
 in ParamName order. V3 and V4 share a layout and retain separate configurations.
-Cost vector length cannot select a target. The w49 prototype and the development table
+Cost vector length cannot select a target. The W49 prototype and the development table
 can have different parameter counts. Preserve the existing padding and warning contract.
 Reject later protocol majors and V4 before PV12.
 
@@ -40,8 +59,8 @@ coefficient or claim parity from a successful parse.
 4. Compare independent pinned Haskell results and budgets (#389) before release.
 
 The compiler and tools only need exhaustive enum handling for an evaluation target.
-The release node pin, independent estimator coverage and applicability of the development
-vectors to the final hard fork remain open. This ADR makes no release parity claim.
+Independent node-generated argument and budget coverage and the final hard fork
+parameters remain open. This ADR makes no release parity claim.
 
 ## Estimation contract
 
@@ -50,7 +69,7 @@ PlutusV4. The evaluator requires a vector for each language it runs. A change of
 protocol version discards the previous provider.
 
 Collect available scripts across each PV12 batch according to
-[`getDijkstraScriptsProvided`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/UTxO.hs#L212-L235).
+[`getDijkstraScriptsProvided`](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/UTxO.hs#L212-L235).
 A parent or child can use a witness or an output reference script from any
 member, including a later sibling without redeemers. Include the parent's
 collateral return even when the output will never be created. Restrict supplier
@@ -63,14 +82,26 @@ batch uses one protocol version. A later call resolves its own scripts,
 including fresh supplier lookups. Keep contexts, datum and redeemer lookup,
 VM execution, results and budgets separate for each member and redeemer.
 
-At PV12 the ledger accepts chunked byte strings for the tag-24 reference
-payload, Plutus bytes and native key hashes. See the pinned
-[`decodeBytes`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L359-L364)
-and [`decodeByteArray`](https://github.com/IntersectMBO/cardano-ledger/blob/7e72138b4b4979d6b3159ea5c3adcd2c290f9e7f/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L1388-L1394).
-Keep definite lengths through PV11. Hash the language byte followed by the
-joined Plutus payload or the original encoded native script. Preserve original
-body bytes for transaction IDs. The inner Plutus SerialisedScript decoder
-still requires a definite byte string.
+W51 [`decodeBytes`](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L358-L362)
+and [`decodeByteArray`](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/libs/cardano-ledger-binary/src/Cardano/Ledger/Binary/Decoding/Decoder.hs#L1383-L1385)
+require definite byte strings for the tag-24 reference payload, Plutus
+bytes and native key hashes, including nested native scripts. Apply these
+checks to regular outputs and the parent's collateral return even when
+a member has no redeemers. Preserve legal indefinite containers, original
+body and native script bytes, and the separate inner SerialisedScript check.
+Do not use the older W49 chunk exception for W51.
+
+Build a Plutus view for each executing member. Only a
+[top-level guarding redeemer](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs#L790-L851)
+also requires every child's V4 view. A witness-only sibling with a Byron
+output can supply a child guard, but its translation error must propagate
+when a parent guard needs that view. In the
+[batch summary](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs#L863-L913),
+fold children in order, then the parent. The
+[last vote for each voter and action wins](https://github.com/IntersectMBO/cardano-ledger/blob/8261c3ff482d0c081d332144a2f8d90ddda480d1/eras/conway/impl/src/Cardano/Ledger/Conway/Governance/Procedures.hs#L440-L443).
+Sum withdrawals, direct deposits and donations. Separate positive mints
+from negative burns before summing, intersect validity intervals and keep
+the first available current treasury amount.
 
 Use `JulcScriptAdapter.toPlutusV4Script(program)` to choose a V4 witness explicitly.
 Use `JulcTransactionEvaluator.evaluateDijkstra(bytes, inputs)` for a complete batch.

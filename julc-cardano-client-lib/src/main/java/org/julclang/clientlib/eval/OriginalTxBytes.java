@@ -118,8 +118,8 @@ final class OriginalTxBytes {
      * (Babbage {@code TxOut}'s {@code decodeCIC}), so the script hashed is one the ledger can decode:
      * <ul>
      *   <li>the tag-24 payload holds exactly two items, {@code [type, script]} ({@code decodeRecordSum});</li>
-     *   <li>the payload, Plutus bytes and native key hashes must use definite byte strings through PV11.
-     *       PV12 allows chunks in {@code decodeBytes} and {@code decodeByteArray} (ADR-087);</li>
+     *   <li>the payload, Plutus bytes and native key hashes must use definite byte strings, including
+     *       at Musashi W51 (ADR-087). Lists and maps may still have indefinite length;</li>
      *   <li>a Plutus script is an untagged byte string. Its inner SerialisedScript is checked on use;</li>
      *   <li>a native script is a well-formed, untagged {@code Timelock} (CCL's {@code NativeScriptCodec}).
      *       PV12 adds {@code RequireGuard} at constructor 6.</li>
@@ -138,14 +138,18 @@ final class OriginalTxBytes {
         }
         var scripts = new ArrayList<RawScript>(outputs.size());
         for (int i = 0; i < outputs.size(); i++) {
-            try {
-                scripts.add(referenceScript(outputs.get(i), protocol));
-            } catch (RuntimeException | CborDeserializationException e) {
-                throw new IllegalStateException("Failed to deserialize the reference script of output " + i + ": "
-                        + e.getMessage(), e);
-            }
+            scripts.add(checkedReferenceScript(outputs.get(i), protocol, "output " + i));
         }
         return scripts;
+    }
+
+    static RawScript checkedReferenceScript(CborSpan output, int protocol, String location) {
+        try {
+            return referenceScript(output, protocol);
+        } catch (RuntimeException | CborDeserializationException e) {
+            throw new IllegalStateException("Failed to deserialize the reference script of " + location + ": "
+                    + e.getMessage(), e);
+        }
     }
 
     /** An output's reference script, checked as {@link #outputReferenceScripts(int)} describes, or null if it has none. */
@@ -157,26 +161,18 @@ final class OriginalTxBytes {
         if (output.isTagged()) {
             throw new IllegalArgumentException("a tagged output");
         }
-        // CborSpan validates chunk structure. Only the protocol gate needs the original tag-24 wrapper.
-        boolean allowChunks = protocol == 12;
-        if (!allowChunks) {
-            for (var entry : output.entries()) {
-                CborSpan key = entry.getKey();
-                if (key.majorType() == MAJOR_UNSIGNED && !key.isTagged() && key.asLong() == OUTPUT_SCRIPT_REF
-                        && entry.getValue().untag().isIndefinite()) {
-                    throw new IllegalArgumentException("the script reference is an indefinite byte string");
-                }
+        // Check the original wrapper before using the payload that CCL joins across chunks.
+        for (var entry : output.entries()) {
+            CborSpan key = entry.getKey();
+            if (key.majorType() == MAJOR_UNSIGNED && !key.isTagged() && key.asLong() == OUTPUT_SCRIPT_REF
+                    && entry.getValue().untag().isIndefinite()) {
+                throw new IllegalArgumentException("the script reference is an indefinite byte string");
             }
         }
         RawScript script = read.get();
         CborSpan body = script.span();
         if (script.type() != NATIVE_SCRIPT_TYPE) {
-            if (body.isTagged() || body.majorType() != MAJOR_BYTES) {
-                throw new IllegalArgumentException("expected an untagged Plutus byte string");
-            }
-            if (!allowChunks && body.isIndefinite()) {
-                throw new IllegalArgumentException("a Plutus script is a definite byte string");
-            }
+            checkPlutusBytes(body);
             return script;
         }
         // Iterative: a native script may nest as deep as the transaction allows
@@ -187,7 +183,7 @@ final class OriginalTxBytes {
             if (item.isTagged()) {
                 throw new IllegalArgumentException("a native script has a tag");
             }
-            if (!allowChunks && item.majorType() == MAJOR_BYTES && item.isIndefinite()) {
+            if (item.majorType() == MAJOR_BYTES && item.isIndefinite()) {
                 throw new IllegalArgumentException("a native script has an indefinite byte string");
             }
             if (item.majorType() == MAJOR_ARRAY) {
@@ -208,6 +204,12 @@ final class OriginalTxBytes {
         }
         NativeScript.deserialize(array);
         return script;
+    }
+
+    static void checkPlutusBytes(CborSpan body) {
+        if (body.isTagged() || body.majorType() != MAJOR_BYTES || body.isIndefinite()) {
+            throw new IllegalArgumentException("expected an untagged definite Plutus byte string");
+        }
     }
 
     /** The witness-set datums (key 4), each exactly as encoded, in witness order. */

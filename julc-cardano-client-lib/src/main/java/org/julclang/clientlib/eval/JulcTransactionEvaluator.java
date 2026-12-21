@@ -8,9 +8,9 @@ import com.bloxbean.cardano.client.api.exception.ApiException;
 import com.bloxbean.cardano.client.api.model.EvaluationResult;
 import com.bloxbean.cardano.client.api.model.Result;
 import com.bloxbean.cardano.client.api.model.ProtocolParams;
-import com.bloxbean.cardano.client.transaction.raw.RawOutput;
 import com.bloxbean.cardano.client.transaction.raw.RawScript;
 import com.bloxbean.cardano.client.transaction.raw.RawTx;
+import com.bloxbean.cardano.client.transaction.raw.RawTxBody;
 import com.bloxbean.cardano.client.spec.Era;
 import org.julclang.vm.LedgerEvaluationTarget;
 import org.julclang.vm.ProtocolVersion;
@@ -310,6 +310,9 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                                   BatchScripts scripts, Consumer<Body> visit) {
         RawTx parent = RawTx.of(cbor);
         var children = parent.body(Era.Dijkstra).subTransactions();
+        // Only a top-level guarding redeemer receives TopTxInfo with every child's V4 view.
+        boolean needsChildren = parent.witnessSet(Era.Dijkstra).redeemers().orElse(List.of()).stream()
+                .anyMatch(r -> r.tag() == RedeemerTag.Guarding.value);
         var contexts = new ArrayList<DijkstraContext>();
         var seen = new HashSet<String>();
         for (int i = 0; i <= children.size(); i++) {
@@ -327,11 +330,18 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                 byte[] bytes = raw.span().bytes();
                 Transaction tx = Transaction.deserialize(bytes, Era.Dijkstra);
                 var converter = new CclTxConverter(tx, bytes, inputs, supplier, slots, 12);
+                checkAndCollectScripts(raw, body, top, converter, scripts);
+                var redeemers = tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers();
+                boolean hasRedeemers = redeemers != null && !redeemers.isEmpty();
+                if (!hasRedeemers && (top || !needsChildren)) {
+                    if (scripts != null) scripts.untranslated.add(converter);
+                    continue;
+                }
+
                 var info = converter.buildTxInfo();
                 var context = new DijkstraContext(body, index, info, top ? contexts : List.of());
-                if (scripts != null) scripts.collect(raw, context, top);
-                var redeemers = tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers();
-                if (redeemers != null && !redeemers.isEmpty()) {
+                if (scripts != null) scripts.collectReferences(info);
+                if (hasRedeemers) {
                     for (var redeemer : redeemers) {
                         try {
                             context.add(redeemer, converter, JulcTransactionEvaluator::resolveScriptHash);
@@ -342,10 +352,29 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                     }
                     visit.accept(new Body(id, index, label, !children.isEmpty(), tx, converter, context));
                 }
-                if (!top) contexts.add(context);
+                if (!top && needsChildren) contexts.add(context);
             } catch (Exception e) {
                 throw new IllegalArgumentException(label + ": " + e.getMessage(), e);
             }
+        }
+    }
+
+    // Both public paths check the original encodings, including members that need no Plutus view.
+    // Only the estimator collects scripts. The ledger argument API uses its caller's language map.
+    private static void checkAndCollectScripts(RawTx raw, RawTxBody body, boolean top,
+                                               CclTxConverter converter, BatchScripts scripts) {
+        for (var witness : raw.witnessSet(Era.Dijkstra).scripts()) {
+            if (witness.type() != 0) OriginalTxBytes.checkPlutusBytes(witness.span());
+            if (scripts != null) scripts.add(witness);
+        }
+        for (var script : converter.outputReferenceScripts()) {
+            if (scripts != null && script != null) scripts.add(script);
+        }
+        if (top) {
+            body.collateralReturn().ifPresent(output -> {
+                var script = OriginalTxBytes.checkedReferenceScript(output.span(), 12, "collateral return");
+                if (scripts != null && script != null) scripts.add(script);
+            });
         }
     }
 
@@ -618,19 +647,26 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     private static final class BatchScripts {
         private final Map<String, RawScript> provided = new HashMap<>();
         private final Set<String> references = new HashSet<>();
+        private final List<CclTxConverter> untranslated = new ArrayList<>();
         // One batch has one protocol version. The ledger hash includes the script language.
         private final Map<String, ResolvedScript> decoded = new HashMap<>();
 
-        void collect(RawTx raw, DijkstraContext context, boolean top) {
-            raw.witnessSet(Era.Dijkstra).scripts().forEach(this::add);
-            for (var output : context.body.outputs()) output.scriptRef().ifPresent(this::add);
-            if (top) context.body.collateralReturn().flatMap(RawOutput::scriptRef).ifPresent(this::add);
-            for (var inputs : List.of(context.info.inputs(), context.info.referenceInputs())) {
+        void collectReferences(TxInfo info) {
+            for (var inputs : List.of(info.inputs(), info.referenceInputs())) {
                 for (var input : inputs) {
                     input.resolved().referenceScript().ifPresent(hash ->
                             references.add(HexFormat.of().formatHex(hash.hash())));
                 }
             }
+        }
+
+        boolean advertises(String hash) {
+            // Only a supplier lookup needs the remaining input hashes. Never scan unrelated caller UTxOs.
+            if (!references.contains(hash)) {
+                for (var converter : untranslated) converter.collectReferenceHashes(references);
+                untranslated.clear();
+            }
+            return references.contains(hash);
         }
 
         private void add(RawScript script) {
@@ -669,7 +705,7 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
                 }
             }
         }
-        if (scriptSupplier != null && (scripts == null || scripts.references.contains(hash))) {
+        if (scriptSupplier != null && (scripts == null || scripts.advertises(hash))) {
             var script = scriptSupplier.getScript(hash);
             if (script.isPresent()) {
                 if (scripts != null && !hash.equals(HexFormat.of().formatHex(script.get().getScriptHash()))) {

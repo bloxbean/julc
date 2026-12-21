@@ -62,6 +62,7 @@ final class CclTxConverter {
     private LinkedHashMap<Credential, BigInteger> withdrawals;
     private TreeMap<Voter, TreeMap<GovernanceActionId, Vote>> votes;
     private List<ProposalProcedure> proposals;
+    private List<RawScript> outputScripts;
     private java.util.Map<Long, byte[]> redeemerData;
 
     /**
@@ -304,6 +305,28 @@ final class CclTxConverter {
         return Optional.of(ScriptHash.of(script.hash()));
     }
 
+    // Batch script discovery and Plutus translation must see the same checked original bytes.
+    List<RawScript> outputReferenceScripts() {
+        if (outputScripts == null) outputScripts = original.outputReferenceScripts(protocolMajorVersion);
+        return outputScripts;
+    }
+
+    /** Read advertised hashes without translating a redeemer-free member's addresses, datums or values. */
+    void collectReferenceHashes(Set<String> hashes) {
+        var body = tx.getBody();
+        collectReferenceHashes(body.getInputs(), hashes);
+        collectReferenceHashes(body.getReferenceInputs(), hashes);
+    }
+
+    private void collectReferenceHashes(List<TransactionInput> inputs, Set<String> hashes) {
+        if (inputs == null) return;
+        for (var input : inputs) {
+            var utxo = resolveUtxo(input.getTransactionId(), input.getIndex());
+            var hash = utxo.getReferenceScriptHash();
+            if (hash != null && !hash.isEmpty()) hashes.add(hash.toLowerCase(Locale.ROOT));
+        }
+    }
+
     private JulcList<TxOut> convertOutputs(List<TransactionOutput> outputs) {
         if (outputs == null || outputs.isEmpty()) {
             return JulcList.empty();
@@ -311,7 +334,7 @@ final class CclTxConverter {
 
         // Inline datums and reference scripts from the original bytes, like every datum and hash the context holds
         List<byte[]> inlineDatums = original.outputInlineDatums();
-        List<RawScript> referenceScripts = original.outputReferenceScripts(protocolMajorVersion);
+        List<RawScript> referenceScripts = outputReferenceScripts();
         if (referenceScripts.size() != outputs.size()) {
             throw new IllegalStateException("The transaction encodes " + referenceScripts.size()
                     + " outputs, its model has " + outputs.size());

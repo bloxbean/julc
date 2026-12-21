@@ -49,8 +49,10 @@ select V1, V2 or V3 at the same protocol. Pass that target to script decoding
 and evaluation. Configure the matching language and version when supplying a
 cost vector. The raw VM returns the result term to the caller. Ledger callers
 must require unit for V3 and V4. The compiler still targets V3 at PV11.
-See [ADR-087](adr/087-dijkstra-evaluation.md) for the pinned development
-reference, conformance scope and limitations.
+When the supplied network parameters report protocol major 12,
+`JulcTransactionEvaluator.evaluateTx` automatically uses the experimental
+Musashi W51 rules for standalone transactions. Use `evaluateDijkstra` for batches.
+See [ADR-087](adr/087-dijkstra-evaluation.md) for the release pins and remaining checks.
 
 ## Features
 
