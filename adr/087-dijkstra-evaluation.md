@@ -57,7 +57,11 @@ collateral return even when the output will never be created. Restrict supplier
 lookups to hashes advertised by spending or reference inputs of the batch and
 verify the returned script hash. A body-local search misses shared scripts.
 Using every UTxO passed by the caller would admit unrelated scripts.
-Keep contexts, datum and redeemer lookup, and budgets local to each member.
+Within one PV12 evaluation call, reuse the first successfully verified and
+decoded script for each ledger hash. The hash covers the language and the
+batch uses one protocol version. A later call resolves its own scripts,
+including fresh supplier lookups. Keep contexts, datum and redeemer lookup,
+VM execution, results and budgets separate for each member and redeemer.
 
 At PV12 the ledger accepts chunked byte strings for the tag-24 reference
 payload, Plutus bytes and native key hashes. See the pinned

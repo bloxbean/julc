@@ -618,6 +618,8 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     private static final class BatchScripts {
         private final Map<String, RawScript> provided = new HashMap<>();
         private final Set<String> references = new HashSet<>();
+        // One batch has one protocol version. The ledger hash includes the script language.
+        private final Map<String, ResolvedScript> decoded = new HashMap<>();
 
         void collect(RawTx raw, DijkstraContext context, boolean top) {
             raw.witnessSet(Era.Dijkstra).scripts().forEach(this::add);
@@ -638,6 +640,18 @@ public class JulcTransactionEvaluator implements TransactionEvaluator {
     }
 
     private ResolvedScript resolveScript(Transaction tx, String hash, BatchScripts scripts, int major, int minor)
+            throws Exception {
+        if (scripts == null) return loadScript(tx, hash, null, major, minor);
+        var cached = scripts.decoded.get(hash);
+        if (cached != null) return cached;
+
+        // Only a successful, hash-checked decode is reusable. Each redeemer still gets its own VM run.
+        var resolved = loadScript(tx, hash, scripts, major, minor);
+        scripts.decoded.put(hash, resolved);
+        return resolved;
+    }
+
+    private ResolvedScript loadScript(Transaction tx, String hash, BatchScripts scripts, int major, int minor)
             throws Exception {
         if (scripts != null) {
             var script = scripts.provided.get(hash);

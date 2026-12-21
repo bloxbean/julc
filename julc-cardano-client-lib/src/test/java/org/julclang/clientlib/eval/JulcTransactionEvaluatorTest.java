@@ -1314,7 +1314,7 @@ class JulcTransactionEvaluatorTest {
     private static final String V4_UNIT = "450102002499";
     private static final PlutusV4Script V4_SCRIPT = JulcScriptAdapter.toPlutusV4Script(
             Program.plutusV4(Term.lam("ctx", Term.const_(Constant.unit()))));
-    private static final String GUARD_REDEEMER = "05a18206008207820000";
+    private static final String GUARD_REDEEMER = guardRedeemer("07");
     private static final String V4_WITNESS = "08d901028146" + V4_UNIT;
     private static final String GUARD_WITNESSES = "a2" + GUARD_REDEEMER + V4_WITNESS;
     private static final String GUARD_ONLY = "a1" + GUARD_REDEEMER;
@@ -1325,6 +1325,10 @@ class JulcTransactionEvaluatorTest {
             OUTPUT_WITH_SCRIPT + "5f4282044746" + V4_UNIT + "ff",
             OUTPUT_WITH_SCRIPT + "4c82045f4245014402002499ff",
             OUTPUT_WITH_SCRIPT + "5f4582045f424547014402002499ffff");
+
+    private static String guardRedeemer(String data) {
+        return "05a182060082" + data + "820000";
+    }
 
     private static String guard() throws Exception {
         return "8201581c" + HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
@@ -1435,6 +1439,89 @@ class JulcTransactionEvaluatorTest {
             assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
             assertEquals(baseline, JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, languages));
         }
+    }
+
+    private static byte[] batchWithSharedReference(String hash, String parentData) {
+        // Two children and their parent use one script advertised only by the parent's reference input.
+        String guard = "8201581c" + hash;
+        String child = "83a4008001800ed9010281" + guard + "1818a1" + guard;
+        return HexFormat.of().parseHex("84a60080018002000ed9010281" + guard
+                + "12d9010281825820" + DUMMY_TX_HASH + "0017d9010282"
+                + child + "08" + GUARD_ONLY + "f6" + child + "09" + GUARD_ONLY + "f6"
+                + "a1" + guardRedeemer(parentData) + "f5f6");
+    }
+
+    @Test
+    void suppliedScriptIsFetchedOnceAndExpiresAtTheBatchBoundary() throws Exception {
+        var hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var bytes = batchWithSharedReference(hash, "07");
+        var lookups = new ArrayList<String>();
+        var evaluator = createEvaluator(requested -> {
+            lookups.add(requested);
+            return lookups.size() == 1 ? Optional.of(V4_SCRIPT) : Optional.empty();
+        }, 12);
+
+        var result = evaluator.evaluateDijkstra(bytes, Set.of(input));
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(List.of(hash), lookups);
+        var estimates = result.getValue();
+        assertEquals(3, estimates.stream().map(JulcTransactionEvaluator.BodyEstimate::txId).distinct().count());
+        assertEquals(List.of(OptionalInt.of(0), OptionalInt.of(1), OptionalInt.empty()),
+                estimates.stream().map(JulcTransactionEvaluator.BodyEstimate::subTransactionIndex).toList());
+        for (var estimate : estimates) {
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+        }
+
+        var next = evaluator.evaluateDijkstra(bytes, Set.of(input));
+        assertFalse(next.isSuccessful());
+        assertTrue(next.getResponse().contains("Script not found"), next.getResponse());
+        assertEquals(List.of(hash, hash), lookups);
+    }
+
+    @Test
+    void cachedScriptStillEvaluatesEachRedeemer() throws Exception {
+        // V4 context field 1 is the redeemer. UnIData succeeds for the children and fails on the parent's bytes.
+        var fields = Term.apply(Term.builtin(DefaultFun.UnListData), Term.var(1));
+        var tail = Term.apply(Term.force(Term.builtin(DefaultFun.TailList)), fields);
+        var data = Term.apply(Term.force(Term.builtin(DefaultFun.HeadList)), tail);
+        var check = Term.apply(Term.builtin(DefaultFun.UnIData), data);
+        var body = Term.apply(Term.lam("ignored", Term.const_(Constant.unit())), check);
+        var script = JulcScriptAdapter.toPlutusV4Script(Program.plutusV4(Term.lam("ctx", body)));
+        var hash = HexFormat.of().formatHex(script.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var lookups = new ArrayList<String>();
+        var evaluator = createEvaluator(requested -> {
+            lookups.add(requested);
+            return Optional.of(script);
+        }, 12);
+
+        var result = evaluator.evaluateDijkstra(batchWithSharedReference(hash, "4107"), Set.of(input));
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().startsWith("parent ")
+                && result.getResponse().contains("Script evaluation failed for Guarding[0]"), result.getResponse());
+        assertEquals(List.of(hash), lookups);
+    }
+
+    @Test
+    void cachedWitnessCannotSatisfyAnotherScriptHash() throws Exception {
+        // The sibling supplies the first child's witness, then needs a different script at the same pointer.
+        var failing = JulcScriptAdapter.toPlutusV4Script(Program.plutusV4(Term.lam("ctx", Term.error())));
+        var hash = HexFormat.of().formatHex(failing.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var bytes = guardWithSibling("83a4008001800ed90102818201581c" + hash
+                + "12d9010281825820" + DUMMY_TX_HASH + "00" + GUARD_WITNESSES + "f6");
+        var result = createEvaluator(requested -> {
+            assertEquals(hash, requested);
+            return Optional.of(failing);
+        }, 12).evaluateDijkstra(bytes, Set.of(input));
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().startsWith("child[1] ")
+                && result.getResponse().contains("Script evaluation failed for Guarding[0]"), result.getResponse());
     }
 
     @Test
