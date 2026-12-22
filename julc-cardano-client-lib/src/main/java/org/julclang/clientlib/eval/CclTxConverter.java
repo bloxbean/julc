@@ -40,6 +40,8 @@ final class CclTxConverter {
     private static final int BODY_TTL = 3;
     private static final int BODY_VALIDITY_START = 8;
     private static final int BODY_PROPOSAL_PROCEDURES = 20;
+    private static final BigInteger MAX_PLEDGE_LEVERAGE = BigInteger.valueOf(38);
+    private static final BigInteger PERAS_BOOTSTRAP_ROUND = BigInteger.valueOf(53);
     private static final int BABBAGE_PROTOCOL_MAJOR = 7;
     private static final int CONWAY_PROTOCOL_MAJOR = 9;
     /** The {@code script_ref} type of the newest Plutus language of Babbage (PlutusV2) and of Conway (PlutusV3). */
@@ -766,7 +768,7 @@ final class CclTxConverter {
         int tag = unsigned(a.get(0)).intValueExact();
         return switch (tag) {
             case 0 -> new GovernanceAction.ParameterChange(prevActionId(a.get(1)),
-                    changedParameter(a.get(2)), scriptHash(a.get(3)));
+                    changedParameter(a.get(2), true), scriptHash(a.get(3)));
             case 1 -> {
                 List<DataItem> version = items(a.get(2));
                 yield new GovernanceAction.HardForkInitiation(prevActionId(a.get(1)),
@@ -808,9 +810,10 @@ final class CclTxConverter {
      * {@code ChangedParameters}: the ledger's {@code ToPlutusData PParamsUpdate} (Conway/PParams.hs), a map from each
      * present parameter's key to its value in ascending key order. Integers stay integers, rationals become
      * {@code [n, d]} in lowest terms, arrays (ExUnits, prices, voting thresholds) become lists, and cost models a map
-     * in key order.
+     * in key order. Only the outer update map uses protocol parameter tags. Dijkstra's
+     * maxPledgeLeverage and perasBootstrapRound retain their inner StrictMaybe even when cleared.
      */
-    private static PlutusData changedParameter(DataItem item) {
+    private static PlutusData changedParameter(DataItem item, boolean updateMap) {
         if (isRational(item)) {
             BigInteger[] r = rational(item);
             return new PlutusData.ListData(List.of(
@@ -822,14 +825,21 @@ final class CclTxConverter {
             case Array array -> {
                 var list = new ArrayList<PlutusData>();
                 for (DataItem element : items(array)) {
-                    list.add(changedParameter(element));
+                    list.add(changedParameter(element, false));
                 }
                 yield new PlutusData.ListData(list);
             }
             case co.nstant.in.cbor.model.Map map -> {
                 var byKey = new TreeMap<BigInteger, PlutusData>();
                 for (DataItem key : map.getKeys()) {
-                    byKey.put(integer(key), changedParameter(map.get(key)));
+                    BigInteger tag = integer(key);
+                    DataItem value = map.get(key);
+                    if (updateMap && (MAX_PLEDGE_LEVERAGE.equals(tag) || PERAS_BOOTSTRAP_ROUND.equals(tag))) {
+                        Optional<DataItem> update = SimpleValue.NULL.equals(value) ? Optional.empty() : Optional.of(value);
+                        byKey.put(tag, PlutusDataHelper.encodeOptional(update, v -> changedParameter(v, false)));
+                    } else {
+                        byKey.put(tag, changedParameter(value, false));
+                    }
                 }
                 var entries = new ArrayList<PlutusData.Pair>();
                 byKey.forEach((key, value) -> entries.add(new PlutusData.Pair(

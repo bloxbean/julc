@@ -152,6 +152,16 @@ Test all four minting argument shapes, repeated guard pointers in siblings,
 missing languages and guard datum failures. Independent differential vectors
 remain a release requirement.
 
+### Optional governance parameters
+
+[Both V3 and V4](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs#L578-L582)
+use the ledger's `ToPlutusData` for parameter changes. Omit absent keys.
+For `maxPledgeLeverage` (38) and `perasBootstrapRound` (53), preserve the
+[inner StrictMaybe](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/libs/cardano-ledger-core/src/Cardano/Ledger/Plutus/ToPlutusData.hs#L60-L62).
+A supplied value becomes `Constr 0 [value]` and an explicit clear becomes
+`Constr 1 []`. Apply this only at the top level of the update. Nested cost
+model keys identify languages.
+
 ## Pointer addresses
 
 The W49 Imp replay in bloxbean/yano#239 exposed 19 V1–V3 argument differences.
