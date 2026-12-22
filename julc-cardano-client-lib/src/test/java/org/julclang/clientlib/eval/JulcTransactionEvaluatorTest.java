@@ -1638,6 +1638,39 @@ class JulcTransactionEvaluatorTest {
     }
 
     @Test
+    void startingBalanceIntervalsRejectOnlyLegacyContextsAtPv12() throws Exception {
+        // Node 11.3.0, ledger 3fba3781, Dijkstra/Imp/UtxosSpec.hs.
+        // Key 27 alone must trigger this error, independently of ordinary intervals (26).
+        String interval = "181ba1581de0" + "22".repeat(28) + "820309";
+        String mint = "00800180020009a1581c" + alwaysTrueHash + "a14001";
+        String witnesses = "a205a1820100820782000007d9010281" + alwaysTrueScript.getCborHex() + "f5f6";
+        var bytes = HexFormat.of().parseHex("84a5" + mint + interval + witnesses);
+        var expected = BadTranslationException.ContextError.StartingAccountBalanceIntervalsNotSupported;
+        for (var language : List.of(PlutusLanguage.PLUTUS_V1, PlutusLanguage.PLUTUS_V2, PlutusLanguage.PLUTUS_V3)) {
+            var failure = assertThrows(IllegalArgumentException.class, () ->
+                    JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of(alwaysTrueHash, language)));
+            assertEquals(expected, assertInstanceOf(BadTranslationException.class, failure.getCause()).contextError());
+        }
+
+        var params = new ProtocolParams();
+        params.setProtocolMajorVer(12);
+        params.setMaxTxExMem("14000000");
+        params.setMaxTxExSteps("10000000000");
+        params.setCostModelsRaw(new LinkedHashMap<>(Map.of("PlutusV3", Collections.nCopies(369, 1L))));
+        var evaluator = new JulcTransactionEvaluator(emptyUtxos(), () -> params, null);
+        var control = HexFormat.of().parseHex("84a4" + mint + witnesses);
+        assertTrue(evaluator.evaluateTx(control, Set.of()).isSuccessful());
+        for (var result : List.of(evaluator.evaluateTx(bytes, Set.of()), evaluator.evaluateDijkstra(bytes, Set.of()))) {
+            assertFalse(result.isSuccessful());
+            assertTrue(result.getResponse().contains(expected.name()), result.getResponse());
+        }
+
+        var v4 = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard() + interval + GUARD_WITNESSES + "f5f6");
+        assertEquals(1, JulcTransactionEvaluator.dijkstraArguments(v4, Set.of(), null, v4Languages()).size());
+        assertTrue(createEvaluator(null, 12).evaluateDijkstra(v4, Set.of()).isSuccessful());
+    }
+
+    @Test
     void pv12MintArgumentsFollowTheResolvedLanguage() {
         String hash = "ab".repeat(28);
         var bytes = HexFormat.of().parseHex("84a400800180020009a1581c" + hash + "a14001a105a18201008207820000f5f6");

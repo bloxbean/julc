@@ -26,6 +26,7 @@ import org.julclang.ledger.*;
 import org.julclang.vm.PlutusLanguage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigInteger;
@@ -306,6 +307,46 @@ class LedgerParityTest {
         assertEquals(List.of(expected), got);
         assertEquals(new Credential.PubKeyCredential(PubKeyHash.of(b("00".repeat(28)))),
                 toList(info.proposalProcedures()).get(0).returnAddress());
+    }
+
+    // Ledger 3fba3781, Dijkstra/PParams.hs and Plutus/ToPlutusData.hs.
+    private static Stream<Arguments> dijkstraParameterUpdates() {
+        return Stream.of(
+                Arguments.of("a11826d81e820302", map(new PlutusData.Pair(integer(38),
+                        constr(0, list(integer(3), integer(2)))))),
+                Arguments.of("a1183505", map(new PlutusData.Pair(integer(53), constr(0, integer(5))))),
+                Arguments.of("a11826f6", map(new PlutusData.Pair(integer(38), constr(1)))),
+                Arguments.of("a11835f6", map(new PlutusData.Pair(integer(53), constr(1)))),
+                Arguments.of("a100182c", map(new PlutusData.Pair(integer(0), integer(44)))),
+                // Cost model language IDs are not parameter tags, even when the numbers coincide.
+                Arguments.of("a112a21826810118358102", map(new PlutusData.Pair(integer(18), map(
+                        new PlutusData.Pair(integer(38), list(integer(1))),
+                        new PlutusData.Pair(integer(53), list(integer(2))))))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("dijkstraParameterUpdates")
+    void dijkstraParameterChangesReachBothGuardrailsContexts(String update, PlutusData expected) {
+        String hash = "33".repeat(28);
+        String proposal = "14d9010281841a000f4240" + account("e0", "00".repeat(28))
+                + "8400f6" + update + "581c" + hash + ANCHOR;
+        byte[] cbor = tx(4, INPUTS + NO_OUTPUTS + FEE + proposal, "a105a18205008200820000");
+        var action = constr(0, constr(1), expected, constr(0, bytes(hash)));
+        var credential = constr(0, bytes("00".repeat(28)));
+        for (var language : List.of(PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var scripts = JulcTransactionEvaluator.dijkstraArguments(cbor, Set.of(inputUtxo(null)), null,
+                    Map.of(hash, language));
+            var context = scripts.getFirst().arguments().getFirst();
+            boolean v4 = language == PlutusLanguage.PLUTUS_V4;
+            var fields = v4 ? assertInstanceOf(PlutusData.ListData.class, context).items()
+                    : assertInstanceOf(PlutusData.ConstrData.class, context).fields();
+            var info = v4 ? assertInstanceOf(PlutusData.ListData.class, fields.getFirst()).items()
+                    : assertInstanceOf(PlutusData.ConstrData.class, fields.getFirst()).fields();
+            var procedure = v4 ? list(integer(1_000_000), credential, action)
+                    : constr(0, integer(1_000_000), credential, action);
+            assertEquals(list(procedure), info.get(v4 ? 16 : 13), language.name());
+            assertEquals(constr(5, integer(0), procedure), fields.get(2), language.name());
+        }
     }
 
     // --- 7. PV9 omits the reg/unreg certificate deposits in V3 ---

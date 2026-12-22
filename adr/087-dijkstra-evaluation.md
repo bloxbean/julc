@@ -10,7 +10,16 @@ compiler target, optimizations, generated scripts and public-network defaults un
 
 ## Decision and invariants
 
-Target [Musashi W51](https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w51).
+[Node 11.3.0](https://github.com/IntersectMBO/cardano-node/releases/tag/11.3.0) uses
+[ledger 3fba3781](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs#L497-L515)
+and Plutus 1.73.0.0. Its PV12 context translation rejects nonempty starting
+account balance intervals (parent key 27) for Plutus V1–V3 with
+`StartingAccountBalanceIntervalsNotSupported`. Preserve V4 support for that field.
+[The ledger test](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/dijkstra/impl/testlib/Test/Cardano/Ledger/Dijkstra/Imp/UtxosSpec.hs#L247-L275)
+uses a registered account whose balance satisfies the interval. The error is
+about the requested Plutus language, independent of the actual balance.
+
+The previous reference was [Musashi W51](https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w51).
 Its [flake lock](https://github.com/input-output-hk/ouroboros-leios/blob/rc-2026w51/flake.lock#L596-L602)
 selects node `644be620`, whose [Cabal project](https://github.com/IntersectMBO/cardano-node/blob/644be6202a64dda12d2d622b90a712af0aeccc6d/cabal.project#L194-L204)
 pins ledger `8261c3ff482d0c081d332144a2f8d90ddda480d1`. PV12 alone cannot
@@ -142,6 +151,16 @@ that a declared budget suffices. No compiler stages or VM defaults change.
 Test all four minting argument shapes, repeated guard pointers in siblings,
 missing languages and guard datum failures. Independent differential vectors
 remain a release requirement.
+
+### Optional governance parameters
+
+[Both V3 and V4](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs#L578-L582)
+use the ledger's `ToPlutusData` for parameter changes. Omit absent keys.
+For `maxPledgeLeverage` (38) and `perasBootstrapRound` (53), preserve the
+[inner StrictMaybe](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/libs/cardano-ledger-core/src/Cardano/Ledger/Plutus/ToPlutusData.hs#L60-L62).
+A supplied value becomes `Constr 0 [value]` and an explicit clear becomes
+`Constr 1 []`. Apply this only at the top level of the update. Nested cost
+model keys identify languages.
 
 ## Pointer addresses
 
