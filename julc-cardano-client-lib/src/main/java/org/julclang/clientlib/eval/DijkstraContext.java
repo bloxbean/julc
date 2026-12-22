@@ -79,10 +79,16 @@ final class DijkstraContext {
     }
 
     void checkLegacy() {
-        if (index.isPresent() || !required.isEmpty() || !deposits.isEmpty()
-                || !body.accountBalanceIntervals().isEmpty()
-                || guards.stream().anyMatch(Credential.ScriptCredential.class::isInstance)) {
-            throw new IllegalArgumentException("Dijkstra body cannot be translated to a legacy script context");
+        String unsupported = "Dijkstra body cannot be translated to a legacy script context";
+        if (index.isPresent() || !deposits.isEmpty() || !body.accountBalanceIntervals().isEmpty()) {
+            throw new IllegalArgumentException(unsupported);
+        }
+        if (!body.startingAccountBalanceIntervals().isEmpty()) {
+            throw new BadTranslationException(
+                    BadTranslationException.ContextError.StartingAccountBalanceIntervalsNotSupported, unsupported);
+        }
+        if (!required.isEmpty() || guards.stream().anyMatch(Credential.ScriptCredential.class::isInstance)) {
+            throw new IllegalArgumentException(unsupported);
         }
     }
 
