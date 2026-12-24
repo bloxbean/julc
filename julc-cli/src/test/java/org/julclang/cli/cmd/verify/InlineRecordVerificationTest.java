@@ -8,6 +8,7 @@ import org.julclang.verification.dsl.worker.DslWorkerRunner;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
 
 import javax.tools.ToolProvider;
 import java.io.File;
@@ -55,6 +56,25 @@ class InlineRecordVerificationTest {
                 }
                 """);
         return DslContractLoader.load(project, "Protocol", VerificationPurpose.SPENDING);
+    }
+
+    @Test
+    void dslInitChecksTheSelectedDeploymentBeforeProjectingInlineState() throws Exception {
+        var loaded = compile();
+        Path expected = project.resolve("deployment.hex");
+        Path model = project.resolve("Model.java");
+        Files.writeString(expected, loaded.resolved().artifact().compiledCode());
+        String[] args = {project.toString(), "--validator", "Protocol", "--purpose", "spending",
+                "--include-type", "Protocol.State", "--expected-cbor", expected.toString(),
+                "--optimization", "compact", "--package", "demo", "--class", "Model", "--out", model.toString()};
+        assertEquals(0, new CommandLine(new VerifyDslInitCommand())
+                .setCaseInsensitiveEnumValuesAllowed(true).execute(args));
+        assertTrue(Files.readString(model).contains("whenInlineState"));
+        Files.delete(model);
+        Files.writeString(expected, "00");
+        assertEquals(1, new CommandLine(new VerifyDslInitCommand())
+                .setCaseInsensitiveEnumValuesAllowed(true).execute(args));
+        assertFalse(Files.exists(model));
     }
 
     @Test

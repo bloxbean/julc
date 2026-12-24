@@ -2,16 +2,13 @@ package org.julclang.cli.cmd.verify;
 
 import org.julclang.clientlib.JulcScriptAdapter;
 import org.julclang.compiler.CompilerException;
-import org.julclang.compiler.CompilerOptions;
 import org.julclang.compiler.JulcCompiler;
 import org.julclang.compiler.schema.ContractSchema;
 import org.julclang.stdlib.StdlibRegistry;
-import org.julclang.cli.cmd.BuildCommand;
 import org.julclang.cli.cmd.blueprint.ArtifactCommand;
 import org.julclang.cli.project.ProjectLayout;
 import org.julclang.cli.project.ProjectScanner;
 import org.julclang.cli.project.ProjectSourceResolver;
-import picocli.CommandLine;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +30,13 @@ final class DslContractLoader {
 
     static Loaded load(Path projectDirectory, String validatorTitle,
                        VerificationPurpose requestedPurpose, Path expectedCbor) throws Exception {
+        return load(projectDirectory, validatorTitle, requestedPurpose, expectedCbor,
+                VerificationBuild.forSelection(null));
+    }
+
+    static Loaded load(Path projectDirectory, String validatorTitle,
+                       VerificationPurpose requestedPurpose, Path expectedCbor,
+                       VerificationBuild build) throws Exception {
         // The build may replace build/plutus/*.compiledCode.hex, including an alias
         // of the supplied path. Freeze the caller's candidate before any writes.
         String expectedHex = expectedCbor == null ? null : Files.readString(expectedCbor).strip();
@@ -40,7 +44,7 @@ final class DslContractLoader {
         if (!Files.isRegularFile(ProjectLayout.tomlFile(project))) {
             throw new IllegalArgumentException("Not a JuLC project: " + project);
         }
-        if (new CommandLine(new BuildCommand()).execute(project.toString()) != 0) {
+        if (build.runOrdinaryBuild(project) != 0) {
             throw new IllegalStateException("Ordinary JuLC build failed; DSL preparation stopped");
         }
         var scan = ProjectScanner.scan(ProjectLayout.srcDir(project));
@@ -51,7 +55,7 @@ final class DslContractLoader {
         }
         var pool = ProjectSourceResolver.buildPool(scan.libraries());
         var libraries = ProjectSourceResolver.resolve(source, pool);
-        var options = ProjectSourceResolver.options(new CompilerOptions(), pool);
+        var options = ProjectSourceResolver.options(build.compilerOptions(), pool);
         var compiled = new JulcCompiler(StdlibRegistry.defaultRegistry(), options)
                 .compileContract(source, libraries);
         if (compiled.compileResult().hasErrors()) {

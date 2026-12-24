@@ -1,5 +1,6 @@
 package org.julclang.cli.cmd.verify;
 
+import org.julclang.compiler.OptimizationLevel;
 import org.julclang.verification.dsl.ContractMetamodelGenerator;
 import org.julclang.verification.dsl.VerificationDslApi;
 import picocli.CommandLine.Command;
@@ -32,6 +33,9 @@ public final class VerifyDslInitCommand implements Callable<Integer> {
     @Option(names = "--out", required = true,
             description = "Generated .java file (refuses to overwrite)")
     private Path output;
+    @Option(names = "--optimization", defaultValue = OptimizationLevel.DEFAULT_SELECTOR,
+            description = VerificationBuild.OPTION_DESCRIPTION)
+    private String optimizationSelection;
 
     @Override
     public Integer call() {
@@ -41,7 +45,8 @@ public final class VerifyDslInitCommand implements Callable<Integer> {
                 throw new IllegalArgumentException(
                         "Refusing to overwrite generated metamodel: " + target);
             }
-            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor);
+            var loaded = DslContractLoader.load(projectDir, validator, purpose, expectedCbor,
+                    VerificationBuild.forSelection(optimizationSelection));
             String source = ContractMetamodelGenerator.generate(
                     loaded.schema(), packageName, className, records);
             if (target.getParent() != null) Files.createDirectories(target.getParent());

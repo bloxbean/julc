@@ -134,7 +134,7 @@ For an explicit `@MultiValidator`, `--validator` is the base Java class name
 and `--purpose` selects its exact interface. For example:
 
 ```bash
-julc verify . --validator Protocol --purpose spending --backend docker
+julc verify . --optimization baseline --validator Protocol --purpose spending --backend docker
 ```
 
 Its CIP-57 entry is named `Protocol.spend`; a minting interface is
@@ -145,13 +145,41 @@ hash. See the
 ## 5. Build and test normally
 
 ```bash
-julc build
+julc build --optimization baseline
 julc check
 ```
 
 This is a useful development check, but neither command is a formal proof.
 `julc verify` performs its own exact build before generating the proof
 workspace, so a separate `julc build` is not required for verification.
+
+### Choose the optimizer level you deploy
+
+The verification commands that build a project (`julc verify`, `julc verify dsl`
+and `julc verify dsl-init`) accept the same `--optimization` selections as
+`julc build`. The default is `compact` (currently `pv11-compact-preview2`).
+You can select `safe`, `baseline`, `none` or an exact current profile ID.
+Retired pins fail explicitly. These verification commands leave the separate
+list-to-array promotion option off.
+
+SAFE and COMPACT can emit UPLC `case` on builtin values. The pinned Blaster
+stack can spend the entire timeout preprocessing that shape. A timeout
+returns `COULD-NOT-EVALUATE` and establishes no property.
+
+The evidence examples below use `baseline` explicitly. To reproduce one,
+build and verify the same artifact.
+
+```bash
+julc build --optimization baseline
+julc verify . --validator AuthorizedStateValidator --optimization baseline
+```
+
+Changing the level can change the script hash and address. A baseline result
+covers only its exact script bytes. Keep your intended deployment artifact
+outside the build output directory. For a parameter-free validator, both DSL
+commands accept `--expected-cbor <file>` to check the deployment CBOR hex
+before generating a model or workspace. An unapplied template cannot be
+checked against an applied deployment.
 
 ## 6. Verify with Docker
 
@@ -160,6 +188,7 @@ From the project root:
 ```bash
 julc verify . \
   --validator AuthorizedStateValidator \
+  --optimization baseline \
   --backend docker
 ```
 
@@ -203,6 +232,7 @@ and the classified properties.
 ```bash
 julc verify . \
   --validator AuthorizedStateValidator \
+  --optimization baseline \
   --backend local
 ```
 
@@ -211,7 +241,7 @@ one of these operations:
 
 ```bash
 # Rebuild the contract and regenerate all generator-owned files.
-julc verify . --validator AuthorizedStateValidator --backend local --force
+julc verify . --optimization baseline --validator AuthorizedStateValidator --backend local --force
 
 # Rerun the already generated, hash-bound workspace without rebuilding it.
 julc verify run verification/authorized-state-validator --backend local
@@ -220,7 +250,7 @@ julc verify run verification/authorized-state-validator --backend local
 You can also generate into a backend-specific directory:
 
 ```bash
-julc verify . --validator AuthorizedStateValidator \
+julc verify . --optimization baseline --validator AuthorizedStateValidator \
   --backend local --out-dir verification/authorized-local
 ```
 
@@ -280,7 +310,7 @@ class StateMachine { /* validator implementation */ }
 Run it with a fuel value appropriate for the artifact:
 
 ```bash
-julc verify . --validator StateMachine --backend docker --fuel 3000
+julc verify . --optimization baseline --validator StateMachine --backend docker --fuel 3000
 ```
 
 The v1 property includes signer membership, strict boundary decoding, exactly
@@ -309,7 +339,7 @@ Use `MintAction.BURN` with the same positive magnitude to require the negative
 on-chain quantity:
 
 ```bash
-julc verify . --validator ControlledTokenPolicy --backend local --fuel 5000
+julc verify . --optimization baseline --validator ControlledTokenPolicy --backend local --fuel 5000
 ```
 
 The fixed authority and token are property literals, not values selected by an
@@ -335,7 +365,7 @@ Start from an already buildable JuLC spending project whose datum has a
 `byte[] seller` and `BigInteger price`:
 
 ```bash
-julc verify dsl-init . --validator Sale \
+julc verify dsl-init . --optimization baseline --validator Sale \
   --package evidence --class SaleModel \
   --out build/verification-dsl/src/evidence/SaleModel.java
 
@@ -343,7 +373,7 @@ javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/SaleModel.java \
   SellerPaymentSpec.java
 
-julc verify dsl . --validator Sale \
+julc verify dsl . --optimization baseline --validator Sale \
   --spec-class evidence.SellerPaymentSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source SellerPaymentSpec.java --backend local --force
@@ -387,7 +417,7 @@ model, compose the reviewed minting expressions in a specification, and select
 the minting interface explicitly:
 
 ```bash
-julc verify dsl-init . --validator TokenPolicy --purpose minting \
+julc verify dsl-init . --optimization baseline --validator TokenPolicy --purpose minting \
   --package evidence --class TokenPolicyModel \
   --out build/verification-dsl/src/evidence/TokenPolicyModel.java
 
@@ -395,7 +425,7 @@ javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/TokenPolicyModel.java \
   OneShotMintSpec.java
 
-julc verify dsl . --validator TokenPolicy --purpose minting \
+julc verify dsl . --optimization baseline --validator TokenPolicy --purpose minting \
   --spec-class evidence.OneShotMintSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source OneShotMintSpec.java --backend docker --fuel 5000 --force
@@ -441,14 +471,14 @@ return contract.properties(
 Generate and verify it with an explicit purpose:
 
 ```bash
-julc verify dsl-init . --validator Rewards --purpose rewarding \
+julc verify dsl-init . --optimization baseline --validator Rewards --purpose rewarding \
   --package evidence --class RewardingModel \
   --out build/verification-dsl/src/evidence/RewardingModel.java
 
 javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/RewardingModel.java RewardingSpec.java
 
-julc verify dsl . --validator Rewards --purpose rewarding \
+julc verify dsl . --optimization baseline --validator Rewards --purpose rewarding \
   --spec-class evidence.RewardingSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source RewardingSpec.java --backend local --fuel 5000 --force
@@ -484,14 +514,14 @@ return contract.properties(
 Generate the purpose-specific metamodel and verify it with:
 
 ```bash
-julc verify dsl-init . --validator Certificates --purpose certifying \
+julc verify dsl-init . --optimization baseline --validator Certificates --purpose certifying \
   --package evidence --class CertifyingModel \
   --out build/verification-dsl/src/evidence/CertifyingModel.java
 
 javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/CertifyingModel.java CertifyingSpec.java
 
-julc verify dsl . --validator Certificates --purpose certifying \
+julc verify dsl . --optimization baseline --validator Certificates --purpose certifying \
   --spec-class evidence.CertifyingSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source CertifyingSpec.java --backend local --fuel 5000 --force
@@ -510,7 +540,7 @@ ADR-022 introduced the datum and redeemer API generated from the selected
 compiler-owned contract schema. It is now part of the single public schema 1:
 
 ```bash
-julc verify dsl-init . --validator CollectionGate --purpose spending \
+julc verify dsl-init . --optimization baseline --validator CollectionGate --purpose spending \
   --out build/verification-dsl/src/evidence/CollectionGateModel.java
 ```
 
@@ -541,7 +571,7 @@ javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/CollectionGateModel.java \
   CollectionGateSpec.java
 
-julc verify dsl . --validator CollectionGate --purpose spending \
+julc verify dsl . --optimization baseline --validator CollectionGate --purpose spending \
   --spec-class evidence.CollectionGateSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source CollectionGateSpec.java --backend local --fuel 2000 --force
@@ -566,7 +596,7 @@ The schema-1 model includes the closed ledger-context surface together with the
 compiler-projected contract model. Generate it with:
 
 ```bash
-julc verify dsl-init . --validator LedgerGate --purpose spending \
+julc verify dsl-init . --optimization baseline --validator LedgerGate --purpose spending \
   --out build/verification-dsl/src/evidence/LedgerGateModel.java
 ```
 
@@ -601,7 +631,7 @@ javac -cp julc.jar -d build/verification-dsl/classes \
   build/verification-dsl/src/evidence/LedgerGateModel.java \
   LedgerGateSpec.java
 
-julc verify dsl . --validator LedgerGate --purpose spending \
+julc verify dsl . --optimization baseline --validator LedgerGate --purpose spending \
   --spec-class evidence.LedgerGateSpec \
   --spec-classpath "build/verification-dsl/classes:/path/to/julc.jar" \
   --source LedgerGateSpec.java --backend local --fuel 5000 --force
@@ -625,7 +655,7 @@ The schema-1 typed contract and ledger surface includes distinct authorization
 relations. Generate the model with:
 
 ```bash
-julc verify dsl-init . --validator Treasury --purpose spending \
+julc verify dsl-init . --optimization baseline --validator Treasury --purpose spending \
   --out build/verification-dsl/src/evidence/TreasuryModel.java
 ```
 
@@ -682,7 +712,7 @@ certificate constructors and the nested `Delegatee` and `DRep` sums. Generate
 a certifying model with:
 
 ```bash
-julc verify dsl-init . --validator Certificates --purpose certifying \
+julc verify dsl-init . --optimization baseline --validator Certificates --purpose certifying \
   --out build/verification-dsl/src/evidence/CertificatesModel.java
 ```
 
@@ -721,7 +751,7 @@ Schema 1 keeps output `Value`, transaction `MintValue`, and checked `ValueDelta`
 roles distinct. Generate the model with:
 
 ```bash
-julc verify dsl-init . --validator Sale --purpose spending \
+julc verify dsl-init . --optimization baseline --validator Sale --purpose spending \
   --out build/verification-dsl/src/evidence/SaleModel.java
 ```
 
@@ -785,7 +815,7 @@ inspect `TxInfo` voters, votes, proposals, action identifiers, protocol
 versions, and reviewed governance-action payloads. Generate the model with:
 
 ```bash
-julc verify dsl-init . --validator MyValidator --purpose spending \
+julc verify dsl-init . --optimization baseline --validator MyValidator --purpose spending \
   --out verification/GovernanceModel.java
 ```
 
@@ -803,7 +833,7 @@ strict treasury optionals, changed-parameter integer keys, and governance
 quorum. Generate the schema-1 model explicitly:
 
 ```bash
-julc verify dsl-init . --validator MyValidator --purpose spending \
+julc verify dsl-init . --optimization baseline --validator MyValidator --purpose spending \
   --out verification/MyContractModel.java
 ```
 
@@ -839,7 +869,7 @@ and `--force`, then archive `verification-result.json` and its referenced logs:
 
 ```bash
 julc verify . --validator AuthorizedStateValidator \
-  --backend docker --fuel 1000 \
+  --backend docker --fuel 1000 --optimization baseline \
   --out-dir verification/ci-authorized --force
 ```
 
@@ -863,7 +893,7 @@ three annotation profiles, `julc verify init` can generate an artifact-bound
 workspace, but specializing that property still requires reviewed Lean:
 
 ```bash
-julc build
+julc build --optimization baseline
 julc verify init . --validator MyValidator --purpose spending
 julc verify run verification/my-validator --backend docker
 ```
