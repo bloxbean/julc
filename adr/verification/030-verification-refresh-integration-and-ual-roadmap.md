@@ -10,6 +10,23 @@
   [ADR-028 — E.5 State-Machine Experiment (rejected)](028-milestone-e5-exact-artifact-state-machine-experiment.md),
   [ADR-029 — E.6 Stable Verification DSL](029-milestone-e6-stable-verification-dsl-public-api.md)
 
+## Integration with the current compiler
+
+The R.1 and R.1b measurements below describe the November compiler. After
+#408, all three building verification commands follow the compiler default
+`compact` and accept the same selectors and current pins as `julc build`.
+The exact profile ID goes to the ordinary build and the observational
+compile. Both SAFE and COMPACT retain the preprocessing warning. The
+independent list-to-array option remains off. References to COSTED below
+are historical. R.3 should use SAFE with list-to-array promotion when that
+option is supported by the verification workflow.
+
+For the two DSL commands, ADR-031 still governs inline record roots and
+expected deployment bytes. The loader reads the candidate before rebuilding,
+checks the script bytes and hash, and records the resolved profile. A baseline
+run cannot establish a claim for different bytes produced by COMPACT.
+The upstream refresh and optimized proof performance remain R.2 and R.2a.
+
 ## Context
 
 Verification work paused after E.6 (August 2026). Since then the compiler
