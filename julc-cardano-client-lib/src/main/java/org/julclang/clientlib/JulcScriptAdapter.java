@@ -1,8 +1,12 @@
 package org.julclang.clientlib;
 
 import com.bloxbean.cardano.client.plutus.spec.PlutusV3Script;
+import com.bloxbean.cardano.client.plutus.spec.PlutusV4Script;
 import org.julclang.core.Program;
+import org.julclang.core.flat.FlatDecodingException;
+import org.julclang.core.flat.FlatReader;
 import org.julclang.core.flat.UplcFlatDecoder;
+import org.julclang.vm.ProgramValidator;
 import org.julclang.core.flat.UplcFlatEncoder;
 import org.julclang.vm.LedgerEvaluationTarget;
 import org.julclang.vm.PlutusLanguage;
@@ -44,6 +48,18 @@ public final class JulcScriptAdapter {
      * bytestring containing the raw FLAT bytes.
      */
     public static PlutusV3Script fromProgram(Program program) {
+        return PlutusV3Script.builder().cborHex(doubleCbor(program)).build();
+    }
+
+    /** Wrap an explicitly selected V4 script. A UPLC version alone does not determine the ledger language. */
+    public static PlutusV4Script toPlutusV4Script(Program program) {
+        // The no-argument constructor initializes the CCL text-envelope type.
+        var script = new PlutusV4Script();
+        script.setCborHex(doubleCbor(program));
+        return script;
+    }
+
+    private static String doubleCbor(Program program) {
         // 1. FLAT-encode the program
         byte[] flatBytes = UplcFlatEncoder.encodeProgram(program);
 
@@ -55,10 +71,7 @@ public final class JulcScriptAdapter {
         //    a ByteString whose payload is the inner CBOR bytes
         byte[] outerCbor = cborWrapBytes(innerCbor);
 
-        // 4. Create PlutusV3Script from the double-CBOR-wrapped bytes
-        return PlutusV3Script.builder()
-                .cborHex(bytesToHex(outerCbor))
-                .build();
+        return bytesToHex(outerCbor);
     }
 
     /**
@@ -86,11 +99,12 @@ public final class JulcScriptAdapter {
         // SerialisedScript. Its wrapper shape is checked for every path because
         // cborg's decodeBytes accepts only an untagged, definite-length byte
         // string. Independently, the no-target tooling path and Plutus V1/V2
-        // preserve their historical tolerance for trailing bytes, while V3
-        // rejects any remainder at phase 1.
+        // preserve their historical tolerance for trailing bytes, while V3 and V4
+        // reject any remainder at phase 1.
         byte[] innerBytes = cborUnwrapBytes(outerBytes, false);
         boolean allowScriptRemainder = target == null
-                || target.ledgerLanguage() != PlutusLanguage.PLUTUS_V3;
+                || target.ledgerLanguage() == PlutusLanguage.PLUTUS_V1
+                || target.ledgerLanguage() == PlutusLanguage.PLUTUS_V2;
         byte[] flatBytes = cborUnwrapSerialisedScript(
                 innerBytes, allowScriptRemainder);
         if (target == null) {
@@ -98,8 +112,12 @@ public final class JulcScriptAdapter {
             // the historical unrestricted decoder.
             return UplcFlatDecoder.decodeProgram(flatBytes);
         }
-        var limits = ProtocolFeatureRegistry.resolve(target).decodeLimits();
-        return UplcFlatDecoder.decodeProgram(flatBytes, limits.toFlatDecodeLimits());
+        var profile = ProtocolFeatureRegistry.resolve(target);
+        var reader = new FlatReader(flatBytes);
+        var program = new UplcFlatDecoder(reader, profile.decodeLimits().toFlatDecodeLimits()).readProgram();
+        if (reader.hasMore()) throw new FlatDecodingException("Trailing bits in FLAT program");
+        ProgramValidator.validateDecoded(program, profile);
+        return program;
     }
 
     /**

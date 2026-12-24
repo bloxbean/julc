@@ -11,6 +11,8 @@ import com.bloxbean.cardano.client.api.UtxoSupplier;
 import com.bloxbean.cardano.client.api.model.Utxo;
 import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.client.plutus.spec.Redeemer;
+import com.bloxbean.cardano.client.plutus.spec.RedeemerTag;
+import com.bloxbean.cardano.client.transaction.raw.RawCredential;
 import com.bloxbean.cardano.client.transaction.raw.RawScript;
 import com.bloxbean.cardano.client.transaction.spec.MultiAsset;
 import com.bloxbean.cardano.client.transaction.spec.Transaction;
@@ -38,6 +40,8 @@ final class CclTxConverter {
     private static final int BODY_TTL = 3;
     private static final int BODY_VALIDITY_START = 8;
     private static final int BODY_PROPOSAL_PROCEDURES = 20;
+    private static final BigInteger MAX_PLEDGE_LEVERAGE = BigInteger.valueOf(38);
+    private static final BigInteger PERAS_BOOTSTRAP_ROUND = BigInteger.valueOf(53);
     private static final int BABBAGE_PROTOCOL_MAJOR = 7;
     private static final int CONWAY_PROTOCOL_MAJOR = 9;
     /** The {@code script_ref} type of the newest Plutus language of Babbage (PlutusV2) and of Conway (PlutusV3). */
@@ -60,6 +64,7 @@ final class CclTxConverter {
     private LinkedHashMap<Credential, BigInteger> withdrawals;
     private TreeMap<Voter, TreeMap<GovernanceActionId, Vote>> votes;
     private List<ProposalProcedure> proposals;
+    private List<RawScript> outputScripts;
     private java.util.Map<Long, byte[]> redeemerData;
 
     /**
@@ -122,11 +127,14 @@ final class CclTxConverter {
                 original.bodyUnsigned(BODY_VALIDITY_START), original.bodyUnsigned(BODY_TTL));
 
         // 9. Signatories
-        JulcList<PubKeyHash> signatories = convertSignatories(body.getRequiredSigners());
+        JulcList<PubKeyHash> signatories = convertSignatories(protocolMajorVersion == 12
+                ? original.dijkstraBody().guards().orElse(List.of()).stream()
+                    .filter(g -> !g.isScript()).map(RawCredential::hash).toList()
+                : body.getRequiredSigners());
 
         // 10. Redeemers
         JulcMap<ScriptPurpose, PlutusData> redeemers =
-                convertRedeemers(tx.getWitnessSet().getRedeemers());
+                convertRedeemers(tx.getWitnessSet() == null ? null : tx.getWitnessSet().getRedeemers());
 
         // 11. Datums: the witness set's, keyed by the hash of their original bytes
         JulcMap<DatumHash, PlutusData> datums = convertWitnessDatums();
@@ -289,13 +297,36 @@ final class CclTxConverter {
         if (script == null) {
             return Optional.empty();
         }
-        int maxType = protocolMajorVersion >= CONWAY_PROTOCOL_MAJOR ? CONWAY_MAX_SCRIPT_TYPE : BABBAGE_MAX_SCRIPT_TYPE;
+        int maxType = protocolMajorVersion >= 12 ? 4
+                : protocolMajorVersion >= CONWAY_PROTOCOL_MAJOR ? CONWAY_MAX_SCRIPT_TYPE : BABBAGE_MAX_SCRIPT_TYPE;
         if (script.type() > maxType) {
             throw new IllegalStateException("Failed to deserialize the reference script of output " + index
                     + ": script type " + script.type() + " is not a language of protocol version "
                     + protocolMajorVersion);
         }
         return Optional.of(ScriptHash.of(script.hash()));
+    }
+
+    // Batch script discovery and Plutus translation must see the same checked original bytes.
+    List<RawScript> outputReferenceScripts() {
+        if (outputScripts == null) outputScripts = original.outputReferenceScripts(protocolMajorVersion);
+        return outputScripts;
+    }
+
+    /** Read advertised hashes without translating a redeemer-free member's addresses, datums or values. */
+    void collectReferenceHashes(Set<String> hashes) {
+        var body = tx.getBody();
+        collectReferenceHashes(body.getInputs(), hashes);
+        collectReferenceHashes(body.getReferenceInputs(), hashes);
+    }
+
+    private void collectReferenceHashes(List<TransactionInput> inputs, Set<String> hashes) {
+        if (inputs == null) return;
+        for (var input : inputs) {
+            var utxo = resolveUtxo(input.getTransactionId(), input.getIndex());
+            var hash = utxo.getReferenceScriptHash();
+            if (hash != null && !hash.isEmpty()) hashes.add(hash.toLowerCase(Locale.ROOT));
+        }
     }
 
     private JulcList<TxOut> convertOutputs(List<TransactionOutput> outputs) {
@@ -305,7 +336,7 @@ final class CclTxConverter {
 
         // Inline datums and reference scripts from the original bytes, like every datum and hash the context holds
         List<byte[]> inlineDatums = original.outputInlineDatums();
-        List<RawScript> referenceScripts = original.outputReferenceScripts();
+        List<RawScript> referenceScripts = outputReferenceScripts();
         if (referenceScripts.size() != outputs.size()) {
             throw new IllegalStateException("The transaction encodes " + referenceScripts.size()
                     + " outputs, its model has " + outputs.size());
@@ -364,7 +395,7 @@ final class CclTxConverter {
     }
 
     /** The credential of a reward account (header byte, then the 28-byte hash). */
-    private static Credential accountCredential(byte[] account) {
+    static Credential accountCredential(byte[] account) {
         byte[] hash = Arrays.copyOfRange(account, 1, 29);
         return (account[0] & 0x10) != 0
                 ? new Credential.ScriptCredential(ScriptHash.of(hash))
@@ -400,7 +431,12 @@ final class CclTxConverter {
     }
 
     private BigInteger toTime(BigInteger slot) {
-        return slotConfig != null ? BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact())) : slot;
+        if (slotConfig == null) return slot;
+        if (protocolMajorVersion < 12) return BigInteger.valueOf(slotConfig.slotToPosixMs(slot.longValueExact()));
+        // SlotNo spans Word64 and POSIXTime is an unbounded integer.
+        return slot.subtract(BigInteger.valueOf(slotConfig.zeroSlot()))
+                .multiply(BigInteger.valueOf(slotConfig.slotLengthMs()))
+                .add(BigInteger.valueOf(slotConfig.zeroSlotPosixMs()));
     }
 
     private JulcList<PubKeyHash> convertSignatories(List<byte[]> requiredSigners) {
@@ -427,6 +463,9 @@ final class CclTxConverter {
         // The ledger's Redeemers map, in (tag, index) order; a later duplicate replaces an earlier one
         var byPointer = new TreeMap<Long, Redeemer>();
         for (Redeemer redeemer : redeemers) {
+            if (protocolMajorVersion == 12 && redeemer.getTag() == RedeemerTag.Guarding) {
+                continue; // V4 builds its own map with executing hashes and guarding purposes.
+            }
             byPointer.put(OriginalTxBytes.pointer(redeemer.getTag().value, redeemer.getIndex().longValueExact()),
                     redeemer);
         }
@@ -451,7 +490,7 @@ final class CclTxConverter {
     }
 
     ScriptPurpose redeemerToScriptPurpose(Redeemer redeemer) {
-        int index = redeemer.getIndex().intValue();
+        int index = redeemer.getIndex().intValueExact();
         return switch (redeemer.getTag()) {
             case Spend -> {
                 var sorted = getSortedInputs();
@@ -510,7 +549,7 @@ final class CclTxConverter {
             // A Dijkstra-era guard script's redeemer: a Plutus V3 ScriptContext has no purpose for it.
             case Guarding -> throw new IllegalArgumentException(
                     "Guarding redeemer " + index + " has no Plutus V3 script purpose: guard scripts belong to the"
-                    + " Dijkstra era, and JuLC evaluates Plutus V3 scripts");
+                    + " Dijkstra era and require a Plutus V4 context");
         };
     }
 
@@ -729,7 +768,7 @@ final class CclTxConverter {
         int tag = unsigned(a.get(0)).intValueExact();
         return switch (tag) {
             case 0 -> new GovernanceAction.ParameterChange(prevActionId(a.get(1)),
-                    changedParameter(a.get(2)), scriptHash(a.get(3)));
+                    changedParameter(a.get(2), true), scriptHash(a.get(3)));
             case 1 -> {
                 List<DataItem> version = items(a.get(2));
                 yield new GovernanceAction.HardForkInitiation(prevActionId(a.get(1)),
@@ -771,9 +810,10 @@ final class CclTxConverter {
      * {@code ChangedParameters}: the ledger's {@code ToPlutusData PParamsUpdate} (Conway/PParams.hs), a map from each
      * present parameter's key to its value in ascending key order. Integers stay integers, rationals become
      * {@code [n, d]} in lowest terms, arrays (ExUnits, prices, voting thresholds) become lists, and cost models a map
-     * in key order.
+     * in key order. Only the outer update map uses protocol parameter tags. Dijkstra's
+     * maxPledgeLeverage and perasBootstrapRound retain their inner StrictMaybe even when cleared.
      */
-    private static PlutusData changedParameter(DataItem item) {
+    private static PlutusData changedParameter(DataItem item, boolean updateMap) {
         if (isRational(item)) {
             BigInteger[] r = rational(item);
             return new PlutusData.ListData(List.of(
@@ -785,14 +825,21 @@ final class CclTxConverter {
             case Array array -> {
                 var list = new ArrayList<PlutusData>();
                 for (DataItem element : items(array)) {
-                    list.add(changedParameter(element));
+                    list.add(changedParameter(element, false));
                 }
                 yield new PlutusData.ListData(list);
             }
             case co.nstant.in.cbor.model.Map map -> {
                 var byKey = new TreeMap<BigInteger, PlutusData>();
                 for (DataItem key : map.getKeys()) {
-                    byKey.put(integer(key), changedParameter(map.get(key)));
+                    BigInteger tag = integer(key);
+                    DataItem value = map.get(key);
+                    if (updateMap && (MAX_PLEDGE_LEVERAGE.equals(tag) || PERAS_BOOTSTRAP_ROUND.equals(tag))) {
+                        Optional<DataItem> update = SimpleValue.NULL.equals(value) ? Optional.empty() : Optional.of(value);
+                        byKey.put(tag, PlutusDataHelper.encodeOptional(update, v -> changedParameter(v, false)));
+                    } else {
+                        byKey.put(tag, changedParameter(value, false));
+                    }
                 }
                 var entries = new ArrayList<PlutusData.Pair>();
                 byKey.forEach((key, value) -> entries.add(new PlutusData.Pair(

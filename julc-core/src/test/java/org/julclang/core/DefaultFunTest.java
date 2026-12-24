@@ -10,7 +10,7 @@ class DefaultFunTest {
 
     @Test
     void totalEnumCount() {
-        assertEquals(102, DefaultFun.values().length);
+        assertEquals(106, DefaultFun.values().length);
     }
 
     // --- FLAT code spot checks (V1) ---
@@ -210,6 +210,11 @@ class DefaultFunTest {
     @Test
     void fromFlatCodeLast() {
         assertEquals(DefaultFun.MultiIndexArray, DefaultFun.fromFlatCode(101));
+        assertEquals(DefaultFun.Policies, DefaultFun.fromFlatCode(102));
+        assertEquals(DefaultFun.AssetCount, DefaultFun.fromFlatCode(103));
+        assertEquals(DefaultFun.KeepPolicies, DefaultFun.fromFlatCode(104));
+        assertEquals(DefaultFun.DropPolicies, DefaultFun.fromFlatCode(105));
+        assertThrows(IllegalArgumentException.class, () -> DefaultFun.fromFlatCode(106));
     }
 
     @Test
@@ -233,12 +238,12 @@ class DefaultFunTest {
         }
     }
 
-    // --- Contiguous from 0 to 101 ---
+    // --- Contiguous from 0 to 105 ---
 
     @Test
     void flatCodesAreContiguous() {
-        // All codes from 0..101 should be assigned
-        for (int i = 0; i <= 101; i++) {
+        // All codes from 0..105 should be assigned
+        for (int i = 0; i <= 105; i++) {
             assertNotNull(DefaultFun.fromFlatCode(i), "Missing FLAT code: " + i);
         }
     }

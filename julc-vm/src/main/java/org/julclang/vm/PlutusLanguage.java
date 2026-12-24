@@ -19,7 +19,14 @@ public enum PlutusLanguage {
     PLUTUS_V2(1, 0, 0),
 
     /** Plutus V3 — Conway era. UPLC version 1.1.0 (adds Constr/Case). */
-    PLUTUS_V3(1, 1, 0);
+    PLUTUS_V3(1, 1, 0),
+
+    /** Plutus V4 — Dijkstra, available from PV12. */
+    PLUTUS_V4(1, 2, 0);
+
+    public boolean requiresUnitResult() {
+        return this == PLUTUS_V3 || this == PLUTUS_V4;
+    }
 
     private final int uplcMajor;
     private final int uplcMinor;

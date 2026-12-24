@@ -58,7 +58,7 @@ class ScalusVmProviderTest {
         assertEquals(ExBudget.ZERO, failure.consumed());
         assertTrue(failure.error().startsWith(
                 ScalusVmProvider.UNSUPPORTED_TARGET_PREFIX + target));
-        assertTrue(failure.error().contains("newer than the supported PV11 profile"));
+        assertTrue(failure.error().contains("Scalus does not support PV12"));
     }
 
     private static Stream<Arguments> uncertifiedLedgerTargets() {

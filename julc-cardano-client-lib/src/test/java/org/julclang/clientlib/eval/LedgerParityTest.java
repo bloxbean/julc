@@ -11,6 +11,8 @@ import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.client.plutus.spec.PlutusScript;
 import com.bloxbean.cardano.client.plutus.spec.PlutusV2Script;
 import com.bloxbean.cardano.client.transaction.spec.Transaction;
+import com.bloxbean.cardano.client.spec.Era;
+import com.bloxbean.cardano.client.transaction.raw.RawTx;
 import com.bloxbean.cardano.client.transaction.util.TransactionUtil;
 import org.julclang.clientlib.JulcScriptAdapter;
 import org.julclang.core.Constant;
@@ -18,20 +20,30 @@ import org.julclang.core.PlutusData;
 import org.julclang.core.cbor.PlutusDataCborEncoder;
 import org.julclang.core.Program;
 import org.julclang.core.Term;
+import org.julclang.core.types.JulcList;
+import org.julclang.core.types.JulcMap;
 import org.julclang.ledger.*;
 import org.julclang.vm.PlutusLanguage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.julclang.core.PlutusData.constr;
+import static org.julclang.core.PlutusData.integer;
+import static org.julclang.core.PlutusData.list;
+import static org.julclang.core.PlutusData.map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -297,6 +309,46 @@ class LedgerParityTest {
                 toList(info.proposalProcedures()).get(0).returnAddress());
     }
 
+    // Ledger 3fba3781, Dijkstra/PParams.hs and Plutus/ToPlutusData.hs.
+    private static Stream<Arguments> dijkstraParameterUpdates() {
+        return Stream.of(
+                Arguments.of("a11826d81e820302", map(new PlutusData.Pair(integer(38),
+                        constr(0, list(integer(3), integer(2)))))),
+                Arguments.of("a1183505", map(new PlutusData.Pair(integer(53), constr(0, integer(5))))),
+                Arguments.of("a11826f6", map(new PlutusData.Pair(integer(38), constr(1)))),
+                Arguments.of("a11835f6", map(new PlutusData.Pair(integer(53), constr(1)))),
+                Arguments.of("a100182c", map(new PlutusData.Pair(integer(0), integer(44)))),
+                // Cost model language IDs are not parameter tags, even when the numbers coincide.
+                Arguments.of("a112a21826810118358102", map(new PlutusData.Pair(integer(18), map(
+                        new PlutusData.Pair(integer(38), list(integer(1))),
+                        new PlutusData.Pair(integer(53), list(integer(2))))))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("dijkstraParameterUpdates")
+    void dijkstraParameterChangesReachBothGuardrailsContexts(String update, PlutusData expected) {
+        String hash = "33".repeat(28);
+        String proposal = "14d9010281841a000f4240" + account("e0", "00".repeat(28))
+                + "8400f6" + update + "581c" + hash + ANCHOR;
+        byte[] cbor = tx(4, INPUTS + NO_OUTPUTS + FEE + proposal, "a105a18205008200820000");
+        var action = constr(0, constr(1), expected, constr(0, bytes(hash)));
+        var credential = constr(0, bytes("00".repeat(28)));
+        for (var language : List.of(PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var scripts = JulcTransactionEvaluator.dijkstraArguments(cbor, Set.of(inputUtxo(null)), null,
+                    Map.of(hash, language));
+            var context = scripts.getFirst().arguments().getFirst();
+            boolean v4 = language == PlutusLanguage.PLUTUS_V4;
+            var fields = v4 ? assertInstanceOf(PlutusData.ListData.class, context).items()
+                    : assertInstanceOf(PlutusData.ConstrData.class, context).fields();
+            var info = v4 ? assertInstanceOf(PlutusData.ListData.class, fields.getFirst()).items()
+                    : assertInstanceOf(PlutusData.ConstrData.class, fields.getFirst()).fields();
+            var procedure = v4 ? list(integer(1_000_000), credential, action)
+                    : constr(0, integer(1_000_000), credential, action);
+            assertEquals(list(procedure), info.get(v4 ? 16 : 13), language.name());
+            assertEquals(constr(5, integer(0), procedure), fields.get(2), language.name());
+        }
+    }
+
     // --- 7. PV9 omits the reg/unreg certificate deposits in V3 ---
 
     @Test
@@ -323,6 +375,34 @@ class LedgerParityTest {
 
         TxInfo absent = converter(tx(3, INPUTS + NO_OUTPUTS + FEE, NO_WITNESSES), 10).buildTxInfo();
         assertInstanceOf(IntervalBoundType.NegInf.class, absent.validRange().from().boundType());
+    }
+
+    @Test
+    void pv12ConvertsUnsignedMaxSlotWithoutTruncatingMilliseconds() throws Exception {
+        var bytes = tx(4, INPUTS + NO_OUTPUTS + FEE + "031bffffffffffffffff", NO_WITNESSES);
+        var slots = new SlotConfig(5, 77, 1000);
+        var info = new CclTxConverter(Transaction.deserialize(bytes, Era.Dijkstra), bytes,
+                Set.of(inputUtxo(null)), null, slots, 12).buildTxInfo();
+        assertEquals(new IntervalBoundType.Finite(new BigInteger("18446744073709551610077")),
+                info.validRange().to().boundType());
+        assertFalse(info.validRange().to().isInclusive(), "PV12 TTL-only upper bound is open");
+    }
+
+    @Test
+    void pv12ChecksOverlapOnlyWhenTranslatingV3OrV4() {
+        String hash = "ab".repeat(28);
+        var bytes = tx(5, INPUTS + NO_OUTPUTS + FEE + "09a1581c" + hash + "a14001" + "12" + INPUTS.substring(2),
+                "a105a18201008207820000");
+        var inputs = Set.of(inputUtxo(null));
+        assertEquals(1, JulcTransactionEvaluator.dijkstraArguments(bytes, inputs, null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V2)).size());
+        for (var language : List.of(PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> JulcTransactionEvaluator.dijkstraArguments(bytes, inputs, null, Map.of(hash, language)));
+            var translation = assertInstanceOf(BadTranslationException.class, error.getCause());
+            assertEquals(BadTranslationException.ContextError.ReferenceInputsNotDisjointFromInputs,
+                    translation.contextError());
+        }
     }
 
     // --- 10. V3 must return (); a V1/V2 spend needs a datum ---
@@ -572,5 +652,130 @@ class LedgerParityTest {
         };
         return new JulcTransactionEvaluator(noUtxos, params,
                 h -> h.equals(hash) ? Optional.of(script) : Optional.empty());
+    }
+
+    @Test
+    void dijkstraGuardArgumentMatchesV4FieldOrderAndAccountEncoding() throws Exception {
+        // Deliberately encode a key before a script guard. The ledger pointer includes the key.
+        String account = account("e0", "22".repeat(28));
+        String fields = "0080018002000ed9010282" + h28("11") + script("33")
+                + "1818a1" + script("33") + "07"
+                + "1819a1" + account + "04"
+                + "181aa1" + account + "820309";
+        var tx = tx(7, fields, "a105a18206018205820000");
+        var converter = converter(tx, 12);
+        var info = converter.buildTxInfo();
+        var raw = RawTx.of(tx).body(Era.Dijkstra);
+        var context = new DijkstraContext(raw, OptionalInt.of(2), info, List.of());
+        var redeemer = Transaction.deserialize(tx, Era.Dijkstra).getWitnessSet().getRedeemers().getFirst();
+        context.add(redeemer, converter, (p, i) -> fail("Guarding does not use a legacy purpose"));
+        assertThrows(IllegalArgumentException.class, context::checkLegacy);
+
+        var id = PlutusData.bytes(Blake2bUtil.blake2bHash256(b("a7" + fields)));
+        var hash = bytes("33".repeat(28));
+        var key = constr(0, bytes("11".repeat(28)));
+        var guard = constr(1, hash);
+        var recipient = constr(0, bytes("22".repeat(28)));
+        var none = constr(1);
+        var range = list(none, none);
+        var guards = list(key, guard);
+        var deposits = map(new PlutusData.Pair(recipient, integer(4)));
+        var balances = map(new PlutusData.Pair(recipient, constr(2, integer(3), integer(9))));
+        var required = map(new PlutusData.Pair(guard, constr(0, integer(7))));
+        var pointers = map(new PlutusData.Pair(constr(6, hash, integer(1)), integer(5)));
+        var child = list(id, constr(0, integer(2)), list(), list(), list(), map(), list(), map(), deposits,
+                balances, range, guards, required, pointers, map(), map(), list(), none, integer(0));
+        var expected = list(child, integer(5), constr(6, integer(1), none), hash);
+        assertArrayEquals(PlutusDataCborEncoder.encode(expected),
+                PlutusDataCborEncoder.encode(context.argument(context.entry(redeemer))));
+
+        var parent = new DijkstraContext(raw, OptionalInt.empty(), info, List.of());
+        parent.add(redeemer, converter, (p, i) -> fail("Unexpected legacy purpose"));
+        var summary = list(list(id), list(), list(), list(), map(), map(), list(), map(), deposits,
+                range, guards, list(guard), list(hash), map(), map(), list(), none, integer(0));
+        var top = list(list(), map(new PlutusData.Pair(id, integer(7))), map(), summary);
+        var argument = (PlutusData.ListData) parent.argument(parent.entry(redeemer));
+        assertEquals(constr(6, integer(1), constr(0, top)), argument.items().get(2));
+    }
+
+    // W51 transGuardingTopTxInfo folds children in body order, then the parent.
+    private static List<PlutusData> guardSummary(String parent) {
+        var bytes = b("84" + parent + "a105a18206008207820000f5f6");
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), new SlotConfig(0, 100, 10),
+                Map.of("33".repeat(28), PlutusLanguage.PLUTUS_V4));
+        assertEquals(1, args.size());
+        assertEquals(HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(b(parent))), args.getFirst().txId());
+        var ctx = (PlutusData.ListData) args.getFirst().arguments().getFirst();
+        var purpose = (PlutusData.ConstrData) ctx.items().get(2);
+        assertEquals(6, purpose.tag());
+        var present = (PlutusData.ConstrData) purpose.fields().get(1);
+        assertEquals(0, present.tag());
+        var top = (PlutusData.ListData) present.fields().getFirst();
+        return ((PlutusData.ListData) top.items().get(3)).items();
+    }
+
+    @Test
+    void topGuardSeesTheLastVoteForEachVoterAndAction() {
+        String drep = "13a18202" + h28("22");
+        String action = "825820" + "bb".repeat(32);
+        String yes = "8201f6", no = "8200f6", abstain = "8202f6";
+        String first = "83a300800180" + drep + "a2" + action + "00" + yes + action + "01" + no + "a0f6";
+        String second = "83a300800180" + drep + "a1" + action + "01" + abstain + "a0f6";
+        String parent = "a60080018002000ed9010281" + script("33") + drep + "a1" + action + "00" + no
+                + "17d9010282" + first + second;
+        var voter = constr(1, constr(0, bytes("22".repeat(28))));
+        var id = bytes("bb".repeat(32));
+        // Parent No replaces child Yes on action 0. Later sibling Abstain replaces No on action 1.
+        var votes = map(new PlutusData.Pair(list(id, integer(0)), constr(0)),
+                new PlutusData.Pair(list(id, integer(1)), constr(2)));
+        assertEquals(map(new PlutusData.Pair(voter, votes)), guardSummary(parent).get(14));
+    }
+
+    @Test
+    void topGuardAggregatesAmountsBoundsAndOriginalBodyIds() {
+        String account = account("e0", "22".repeat(28));
+        String mint = "09a1" + h28("44") + "a141aa";
+        String first = "a800800180031405a1" + account + "020803" + mint + "0716011819a1" + account + "04";
+        String second = "a900800180031205a1" + account + "030807" + mint + "2115186416021819a1" + account + "05";
+        String parent = "ab008001800200031005a1" + account + "060805" + mint + "050ed9010281" + script("33")
+                + "160317d901028283" + first + "a0f683" + second + "a0f61819a1" + account + "07";
+        var summary = guardSummary(parent);
+        assertEquals(list(PlutusData.bytes(Blake2bUtil.blake2bHash256(b(first))),
+                PlutusData.bytes(Blake2bUtil.blake2bHash256(b(second))),
+                PlutusData.bytes(Blake2bUtil.blake2bHash256(b(parent)))), summary.get(0));
+        var policy = bytes("44".repeat(28));
+        var token = bytes("aa");
+        var credential = constr(0, bytes("22".repeat(28)));
+        assertEquals(map(new PlutusData.Pair(policy, map(new PlutusData.Pair(token, integer(12))))), summary.get(4));
+        assertEquals(map(new PlutusData.Pair(policy, map(new PlutusData.Pair(token, integer(-2))))), summary.get(5));
+        assertEquals(map(new PlutusData.Pair(credential, integer(11))), summary.get(7));
+        assertEquals(map(new PlutusData.Pair(credential, integer(16))), summary.get(8));
+        // Intersection of [3,20), [7,18), [5,16) in slots, with slot zero at 100 ms and 10 ms per slot.
+        assertEquals(list(constr(0, integer(170)), constr(0, integer(260))), summary.get(9));
+        assertEquals(constr(0, integer(100)), summary.get(16));
+        assertEquals(integer(6), summary.get(17));
+    }
+
+    /** Product encoding vectors from Plutus 59be1926, plutus-ledger-api/test/Spec/V4/Encoding.hs. */
+    @Test
+    void dijkstraEncodesUpstreamCommitteeAndHardForkProposals() {
+        byte[] key = "key".getBytes(UTF_8);
+        byte[] tx = "transaction".getBytes(UTF_8);
+        var account = new Credential.PubKeyCredential(PubKeyHash.of(key));
+        var prev = Optional.of(new GovernanceActionId(TxId.of(tx), BigInteger.TWO));
+        var committee = new GovernanceAction.UpdateCommittee(prev, JulcList.of(account),
+                JulcMap.of(account, BigInteger.TWO), new Rational(BigInteger.ONE, BigInteger.TWO));
+        var cred = constr(0, PlutusData.bytes(key));
+        var previous = constr(0, list(PlutusData.bytes(tx), integer(2)));
+        var expected = constr(4, previous, list(cred), map(new PlutusData.Pair(cred, integer(2))),
+                list(integer(1), integer(2)));
+        var deposit = BigInteger.valueOf(17);
+        assertEquals(list(integer(17), cred, expected),
+                DijkstraContext.proposal(new ProposalProcedure(deposit, account, committee)));
+
+        var version = new ProtocolVersion(BigInteger.valueOf(11), BigInteger.ZERO);
+        var fork = new GovernanceAction.HardForkInitiation(prev, version);
+        assertEquals(list(integer(17), cred, constr(1, previous, list(integer(11), integer(0)))),
+                DijkstraContext.proposal(new ProposalProcedure(deposit, account, fork)));
     }
 }

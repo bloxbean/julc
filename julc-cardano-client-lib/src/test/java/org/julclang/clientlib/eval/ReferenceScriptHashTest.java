@@ -76,7 +76,7 @@ class ReferenceScriptHashTest {
     void nonCanonicalNativeReferenceScripts_hashTheirOriginalBytes() {
         for (var vector : NON_CANONICAL) {
             byte[] cbor = txBytes(List.of("8200" + vector.script()));
-            for (int pv : new int[]{7, 8, 9, 10, 11}) {
+            for (int pv : new int[]{7, 8, 9, 10, 11, 12}) {
                 TxInfo info = convert(cbor, pv);
                 var hash = info.outputs().get(0).referenceScript();
                 assertEquals(Optional.of(scriptHash(vector.hash())), hash, vector.name() + " at PV " + pv);
@@ -111,7 +111,7 @@ class ReferenceScriptHashTest {
         assertEquals(0xbf, cbor[RawTx.of(cbor).bodyField(1).orElseThrow().items().get(1).offset()] & 0xff,
                 "output 1 is an indefinite map");
 
-        for (int pv : new int[]{8, 10}) {
+        for (int pv : new int[]{8, 10, 12}) {
             TxInfo info = convert(cbor, pv);
             assertEquals(3, info.outputs().size());
             assertEquals(Optional.empty(), info.outputs().get(0).referenceScript());
@@ -166,8 +166,8 @@ class ReferenceScriptHashTest {
     }
 
     @Test
-    void chunkedScriptReferencePayload_failsTheEvaluation() {
-        // decodeNestedCborBytes = decodeNestedCborTag >> decodeBytes, and cborg's decodeBytes refuses 0x5f
+    void w51RejectsChunkedScriptReferencePayload() {
+        // The tag-24 payload uses the ledger's protocol-aware decodeBytes.
         byte[] cbor = txBytes(List.of("8200" + PUBKEY));
         CborSpan bytes = scriptRefPayload(cbor, 0);
         int start = bytes.offset();
@@ -180,8 +180,47 @@ class ReferenceScriptHashTest {
         System.arraycopy(cbor, end, chunked, end + 2, cbor.length - end);
         assertTrue(scriptRefPayload(chunked, 0).isIndefinite());
 
-        var error = assertThrows(IllegalStateException.class, () -> convert(chunked, 10));
-        assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        for (int pv : new int[]{10, 11, 12}) {
+            var error = assertThrows(IllegalStateException.class, () -> convert(chunked, pv));
+            assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        }
+    }
+
+    @Test
+    void w51RejectsChunkedPlutusBytesAndNativeKeysEvenInNestedScripts() {
+        String key = "82005f5818" + "11".repeat(24) + "44" + "11".repeat(4) + "ff";
+        for (String envelope : List.of("82025f4201024103ff", "8200" + key, "8200820181" + key)) {
+            var bytes = txBytes(List.of(envelope));
+            for (int pv : new int[]{11, 12}) {
+                assertThrows(IllegalStateException.class, () -> convert(bytes, pv), envelope);
+            }
+        }
+    }
+
+    @Test
+    void w51StillEnablesRequireGuard() {
+        var bytes = txBytes(List.of("820082068200581c" + KEY));
+        assertThrows(IllegalStateException.class, () -> convert(bytes, 11));
+        assertEquals(justHash("7c11fec0e82c325085e055b9d3e829f12d1bcb41c3e2dd6dec8e8f54"),
+                encodedReferenceScript(convert(bytes, 12), 0));
+    }
+
+    @Test
+    void pv12RejectsTaggedAndNonByteStringPlutusScripts() {
+        for (String envelope : List.of("8202c243010203", "820205")) {
+            var bytes = txBytes(List.of(envelope));
+            assertThrows(IllegalStateException.class, () -> convert(bytes, 12), envelope);
+        }
+    }
+
+    @Test
+    void pv12RejectsMalformedChunksInsideTheReferencePayload() {
+        // A chunk must itself be a definite byte string. The outer tag-24 payload is well formed.
+        for (String envelope : List.of("82025f6101ff", "82025f5f4101ffff", "82025f4101")) {
+            var original = new OriginalTxBytes(txBytes(List.of(envelope)));
+            var error = assertThrows(IllegalStateException.class, () -> original.outputReferenceScripts(12), envelope);
+            assertTrue(error.getMessage().contains("reference script of output 0"), error.getMessage());
+        }
     }
 
     @Test

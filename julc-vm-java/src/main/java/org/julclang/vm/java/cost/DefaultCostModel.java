@@ -59,6 +59,8 @@ public final class DefaultCostModel {
             case C -> defaultBuiltinCostModel();
             case D -> builtinCostModelD();
             case E -> builtinCostModelE();
+            case F -> batch7(builtinCostModelD());
+            case G -> batch7(builtinCostModelE());
         };
     }
 
@@ -71,7 +73,7 @@ public final class DefaultCostModel {
     public static MachineCosts defaultMachineCosts(PlutusLanguage language) {
         return switch (language) {
             case PLUTUS_V1, PLUTUS_V2 -> defaultMachineCostsV1V2();
-            case PLUTUS_V3 -> defaultMachineCosts();
+            case PLUTUS_V3, PLUTUS_V4 -> defaultMachineCosts();
         };
     }
 
@@ -85,6 +87,7 @@ public final class DefaultCostModel {
             case PLUTUS_V1 -> defaultBuiltinCostModelV1();
             case PLUTUS_V2 -> defaultBuiltinCostModelV2();
             case PLUTUS_V3 -> defaultBuiltinCostModel();
+            case PLUTUS_V4 -> defaultBuiltinCostModel(BuiltinSemanticsVariant.G);
         };
     }
 
@@ -631,6 +634,22 @@ public final class DefaultCostModel {
                 new ConstantCost(232010),
                 new ConstantCost(32)));
 
+        return new BuiltinCostModel(costs);
+    }
+
+    // Plutus 59be1926, builtinCostModelD/E.json. F/G reuse D/E with the batch 7 tail.
+    private static BuiltinCostModel batch7(BuiltinCostModel base) {
+        var costs = copy(base);
+        // The PV12 revision also reprices four existing Value builtins.
+        costs.put(DefaultFun.InsertCoin, pair(new LinearInU(390841, 30257), new LinearInU(47, 27)));
+        costs.put(DefaultFun.UnionValue, pair(new WithInteractionInXAndY(1000, 228052, 228052, 3), new AddedSizes(26, 29)));
+        costs.put(DefaultFun.UnValueData, pair(new QuadraticInX(1000, 128595, 1), new LinearInX(14, 18)));
+        costs.put(DefaultFun.ScaleValue, pair(new LinearInY(1000, 383231), new LinearInY(14, 29)));
+        costs.put(DefaultFun.MultiIndexArray, pair(new QuadraticInY(326163, 12304, 2), new LinearInY(4, 3)));
+        costs.put(DefaultFun.AssetCount, pair(new ConstantCost(129043), new ConstantCost(10)));
+        costs.put(DefaultFun.Policies, pair(new LinearInX(930912, 13220), new LinearInX(4, 3)));
+        costs.put(DefaultFun.KeepPolicies, pair(new MultipliedSizes(335279, 57077), new MultipliedSizes(32, 32)));
+        costs.put(DefaultFun.DropPolicies, pair(new MultipliedSizes(345402, 57932), new MultipliedSizes(32, 36)));
         return new BuiltinCostModel(costs);
     }
 

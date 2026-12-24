@@ -1,12 +1,16 @@
 package org.julclang.clientlib.eval;
 
 import com.bloxbean.cardano.client.api.ProtocolParamsSupplier;
+import com.bloxbean.cardano.client.api.common.OrderEnum;
 import com.bloxbean.cardano.client.api.ScriptSupplier;
 import com.bloxbean.cardano.client.api.UtxoSupplier;
 import com.bloxbean.cardano.client.api.model.Amount;
 import com.bloxbean.cardano.client.api.model.ProtocolParams;
 import com.bloxbean.cardano.client.api.model.Utxo;
+import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.client.plutus.spec.*;
+import com.bloxbean.cardano.client.spec.Era;
+import com.bloxbean.cardano.client.transaction.raw.RawTx;
 import com.bloxbean.cardano.client.transaction.spec.*;
 import com.bloxbean.cardano.client.transaction.spec.script.ScriptPubkey;
 import org.julclang.clientlib.JulcScriptAdapter;
@@ -16,6 +20,7 @@ import org.julclang.core.Program;
 import org.julclang.core.Term;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.JulcVm;
+import org.julclang.core.PlutusData.ListData;
 import org.julclang.vm.PlutusLanguage;
 import org.julclang.vm.java.cost.CostModelParser;
 import co.nstant.in.cbor.CborBuilder;
@@ -1309,37 +1314,524 @@ class JulcTransactionEvaluatorTest {
                 List.of(txInfo, purpose));
     }
 
+    private static final String V4_UNIT = "450102002499";
+    private static final PlutusV4Script V4_SCRIPT = JulcScriptAdapter.toPlutusV4Script(
+            Program.plutusV4(Term.lam("ctx", Term.const_(Constant.unit()))));
+    private static final String GUARD_REDEEMER = guardRedeemer("07");
+    private static final String V4_WITNESS = "08d901028146" + V4_UNIT;
+    // The existing BYRON_ADDR fixture as raw address bytes, carried by a redeemer-free sibling.
+    private static final String BYRON_SIBLING = "83a20080018182582b"
+            + "82d818582183581cba970ad36654d8dd8f74274b733452ddeab9a62a397746be3c42ccdda0001a9026da5b"
+            + "1a00989680a1" + V4_WITNESS + "f6";
+    private static final String GUARD_WITNESSES = "a2" + GUARD_REDEEMER + V4_WITNESS;
+    private static final String GUARD_ONLY = "a1" + GUARD_REDEEMER;
+    private static final String OUTPUT_WITH_SCRIPT = "a300581d60" + "12".repeat(28) + "011a0098968003d818";
+    private static final String V4_OUTPUT = OUTPUT_WITH_SCRIPT + "49820446" + V4_UNIT;
+    // Split the tag-24 payload, the Plutus byte string, or both. All carry the same V4_UNIT.
+    private static final List<String> CHUNKED_V4_OUTPUTS = List.of(
+            OUTPUT_WITH_SCRIPT + "5f4282044746" + V4_UNIT + "ff",
+            OUTPUT_WITH_SCRIPT + "4c82045f4245014402002499ff",
+            OUTPUT_WITH_SCRIPT + "5f4582045f424547014402002499ffff");
+
+    private static String guardRedeemer(String data) {
+        return "05a182060082" + data + "820000";
+    }
+
+    private static String guard() throws Exception {
+        return "8201581c" + HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+    }
+
+    private static byte[] batch(String datum) throws Exception {
+        // Each child executes Guarding[0] and requests a datum for the same top-level guard.
+        String body = "83a4008001800ed9010281" + guard() + "1818a1" + guard();
+        String first = body + datum + GUARD_WITNESSES + "f6";
+        String second = body + "09" + GUARD_WITNESSES + "f6";
+        return HexFormat.of().parseHex("84a50080018002000ed9010281" + guard() + "17d9010282"
+                + first + second + GUARD_WITNESSES + "f5f6");
+    }
+
+    @Test
+    void childUsesParentWitness() throws Exception {
+        checkSharedWitness(GUARD_ONLY, GUARD_WITNESSES);
+    }
+
+    @Test
+    void parentUsesChildWitness() throws Exception {
+        checkSharedWitness(GUARD_WITNESSES, GUARD_ONLY);
+    }
+
+    private void checkSharedWitness(String childWitnesses, String parentWitnesses) throws Exception {
+        String child = "83a4008001800ed9010281" + guard() + "1818a1" + guard() + "08" + childWitnesses + "f6";
+        byte[] bytes = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard()
+                + "17d9010281" + child + parentWitnesses + "f5f6");
+        String hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V4));
+        var result = createEvaluator(null, 12).evaluateDijkstra(bytes, Set.of());
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(2, result.getValue().size());
+        var ids = originalIds(bytes);
+        for (int i = 0; i < 2; i++) {
+            var estimate = result.getValue().get(i);
+            assertEquals(ids.get(i), args.get(i).txId());
+            assertEquals(ids.get(i), estimate.txId());
+            assertEquals(i == 0 ? OptionalInt.of(0) : OptionalInt.empty(), estimate.subTransactionIndex());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+        }
+    }
+
+    private static byte[] guardWithSibling(String sibling) throws Exception {
+        String first = "83a3008001800ed9010281" + guard() + GUARD_ONLY + "f6";
+        return HexFormat.of().parseHex("84a400800180020017d9010282" + first + sibling + "a0f5f6");
+    }
+
+    @Test
+    void laterSiblingWithoutRedeemersCanSupplyWitnessOrCreatedScript() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        for (String sibling : List.of("83a200800180a1" + V4_WITNESS + "f6", "83a200800181" + V4_OUTPUT + "a0f6")) {
+            var result = evaluator.evaluateDijkstra(guardWithSibling(sibling), Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+            assertEquals(OptionalInt.of(0), result.getValue().getFirst().subTransactionIndex());
+        }
+        var missing = evaluator.evaluateDijkstra(guardWithSibling("83a200800180a0f6"), Set.of());
+        assertFalse(missing.isSuccessful());
+        assertTrue(missing.getResponse().contains("child[0]") && missing.getResponse().contains("Script not found"),
+                missing.getResponse());
+    }
+
+    @Test
+    void standaloneGuardUsesCreatedOutputOrCollateralReturnWithoutSupplier() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        for (String body : List.of("a400800181" + V4_OUTPUT + "0200", "a500800180020010" + V4_OUTPUT)) {
+            var bytes = HexFormat.of().parseHex("84" + body + "0ed9010281" + guard() + GUARD_ONLY + "f5f6");
+            var result = evaluator.evaluateTx(bytes, Set.of());
+            assertTrue(result.isSuccessful(), result.getResponse());
+            assertEquals(1, result.getValue().size());
+        }
+    }
+
+    private static Map<String, PlutusLanguage> v4Languages() throws Exception {
+        return Map.of(HexFormat.of().formatHex(V4_SCRIPT.getScriptHash()), PlutusLanguage.PLUTUS_V4);
+    }
+
+    private static String originalId(RawTx member) {
+        return HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(member.body().bytes()));
+    }
+
+    private static List<String> originalIds(byte[] bytes) {
+        var parent = RawTx.of(bytes);
+        var ids = new ArrayList<String>();
+        for (var child : parent.body(Era.Dijkstra).subTransactions()) ids.add(originalId(child));
+        ids.add(originalId(parent));
+        return ids;
+    }
+
+    @Test
+    void childGuardDoesNotTranslateByronOutputOfWitnessOnlySibling() throws Exception {
+        var bytes = guardWithSibling(BYRON_SIBLING);
+        var evaluator = createEvaluator(null, 12);
+        var result = evaluator.evaluateDijkstra(bytes, Set.of());
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(1, result.getValue().size());
+        var expected = originalIds(bytes).getFirst();
+        assertEquals(expected, result.getValue().getFirst().txId());
+        var arguments = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, v4Languages());
+        assertEquals(1, arguments.size());
+        assertEquals(expected, arguments.getFirst().txId());
+        assertFalse(evaluator.evaluateTx(bytes, Set.of()).isSuccessful());
+    }
+
+    @Test
+    void parentGuardRequiresTheChildViewEvenWithoutChildRedeemers() throws Exception {
+        var bytes = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard()
+                + "17d9010281" + BYRON_SIBLING + GUARD_ONLY + "f5f6");
+        assertRejectedByBoth(bytes, "ByronTxOutInContext");
+    }
+
+    private void assertRejectedByBoth(byte[] bytes, String error) throws Exception {
+        var languages = v4Languages();
+        var result = createEvaluator(null, 12).evaluateDijkstra(bytes, Set.of());
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().contains(error), result.getResponse());
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, languages));
+        assertTrue(failure.getMessage().contains(error), failure.getMessage());
+    }
+
+    @Test
+    void w51RejectsChunkedReferencesInEveryOutputSource() throws Exception {
+        for (String output : CHUNKED_V4_OUTPUTS) {
+            var regular = HexFormat.of().parseHex("84a400800181" + output + "02000ed9010281"
+                    + guard() + GUARD_ONLY + "f5f6");
+            var collateral = HexFormat.of().parseHex("84a500800180020010" + output + "0ed9010281"
+                    + guard() + GUARD_ONLY + "f5f6");
+            assertRejectedByBoth(regular, "reference script");
+            assertRejectedByBoth(collateral, "reference script");
+            assertRejectedByBoth(guardWithSibling("83a200800181" + output + "a0f6"), "reference script");
+        }
+    }
+
+    @Test
+    void w51RejectsChunkedSiblingWitnessAndNestedNativeKey() throws Exception {
+        var witness = guardWithSibling("83a200800180a108d90102815f46" + V4_UNIT + "fff6");
+        assertRejectedByBoth(witness, "definite Plutus byte string");
+        // Even an unused native reference in the sibling supplying a valid V4 witness must decode.
+        var nativeRef = OUTPUT_WITH_SCRIPT + "5828820082018182005f5818" + "11".repeat(24) + "4411111111ff";
+        assertRejectedByBoth(guardWithSibling("83a200800181" + nativeRef + "a1" + V4_WITNESS + "f6"),
+                "a native script has an indefinite byte string");
+    }
+
+    @Test
+    void w51KeepsDefiniteReferencesAndOriginalIdsAcrossSources() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        // Include a wider definite header to distinguish original bytes from re-encoded output.
+        for (String output : List.of(V4_OUTPUT, OUTPUT_WITH_SCRIPT + "580a82045806" + V4_UNIT)) {
+            for (byte[] bytes : List.of(
+                    HexFormat.of().parseHex("84a400800181" + output + "02000ed9010281" + guard() + GUARD_ONLY + "f5f6"),
+                    HexFormat.of().parseHex("84a500800180020010" + output + "0ed9010281" + guard() + GUARD_ONLY + "f5f6"),
+                    guardWithSibling("83a200800181" + output + "a0f6"))) {
+                var result = evaluator.evaluateDijkstra(bytes, Set.of());
+                assertTrue(result.isSuccessful(), result.getResponse());
+                assertEquals(1, result.getValue().size());
+                var estimate = result.getValue().getFirst();
+                var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, v4Languages());
+                String id = originalIds(bytes).getFirst();
+                assertEquals(id, estimate.txId());
+                assertEquals(id, args.getFirst().txId());
+                assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+                assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+            }
+        }
+    }
+
+    private static byte[] batchWithSharedReference(String hash, String parentData) {
+        // Two children and their parent use one script advertised only by the parent's reference input.
+        String guard = "8201581c" + hash;
+        String child = "83a4008001800ed9010281" + guard + "1818a1" + guard;
+        return HexFormat.of().parseHex("84a60080018002000ed9010281" + guard
+                + "12d9010281825820" + DUMMY_TX_HASH + "0017d9010282"
+                + child + "08" + GUARD_ONLY + "f6" + child + "09" + GUARD_ONLY + "f6"
+                + "a1" + guardRedeemer(parentData) + "f5f6");
+    }
+
+    @Test
+    void suppliedScriptIsFetchedOnceAndExpiresAtTheBatchBoundary() throws Exception {
+        var hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var bytes = batchWithSharedReference(hash, "07");
+        var lookups = new ArrayList<String>();
+        var evaluator = createEvaluator(requested -> {
+            lookups.add(requested);
+            return lookups.size() == 1 ? Optional.of(V4_SCRIPT) : Optional.empty();
+        }, 12);
+
+        var result = evaluator.evaluateDijkstra(bytes, Set.of(input));
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(List.of(hash), lookups);
+        var estimates = result.getValue();
+        assertEquals(3, estimates.stream().map(JulcTransactionEvaluator.BodyEstimate::txId).distinct().count());
+        assertEquals(List.of(OptionalInt.of(0), OptionalInt.of(1), OptionalInt.empty()),
+                estimates.stream().map(JulcTransactionEvaluator.BodyEstimate::subTransactionIndex).toList());
+        for (var estimate : estimates) {
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+        }
+
+        var next = evaluator.evaluateDijkstra(bytes, Set.of(input));
+        assertFalse(next.isSuccessful());
+        assertTrue(next.getResponse().contains("Script not found"), next.getResponse());
+        assertEquals(List.of(hash, hash), lookups);
+    }
+
+    @Test
+    void cachedScriptStillEvaluatesEachRedeemer() throws Exception {
+        // V4 context field 1 is the redeemer. UnIData succeeds for the children and fails on the parent's bytes.
+        var fields = Term.apply(Term.builtin(DefaultFun.UnListData), Term.var(1));
+        var tail = Term.apply(Term.force(Term.builtin(DefaultFun.TailList)), fields);
+        var data = Term.apply(Term.force(Term.builtin(DefaultFun.HeadList)), tail);
+        var check = Term.apply(Term.builtin(DefaultFun.UnIData), data);
+        var body = Term.apply(Term.lam("ignored", Term.const_(Constant.unit())), check);
+        var script = JulcScriptAdapter.toPlutusV4Script(Program.plutusV4(Term.lam("ctx", body)));
+        var hash = HexFormat.of().formatHex(script.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var lookups = new ArrayList<String>();
+        var evaluator = createEvaluator(requested -> {
+            lookups.add(requested);
+            return Optional.of(script);
+        }, 12);
+
+        var result = evaluator.evaluateDijkstra(batchWithSharedReference(hash, "4107"), Set.of(input));
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().startsWith("parent ")
+                && result.getResponse().contains("Script evaluation failed for Guarding[0]"), result.getResponse());
+        assertEquals(List.of(hash), lookups);
+    }
+
+    @Test
+    void cachedWitnessCannotSatisfyAnotherScriptHash() throws Exception {
+        // The sibling supplies the first child's witness, then needs a different script at the same pointer.
+        var failing = JulcScriptAdapter.toPlutusV4Script(Program.plutusV4(Term.lam("ctx", Term.error())));
+        var hash = HexFormat.of().formatHex(failing.getScriptHash());
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(hash);
+        var bytes = guardWithSibling("83a4008001800ed90102818201581c" + hash
+                + "12d9010281825820" + DUMMY_TX_HASH + "00" + GUARD_WITNESSES + "f6");
+        var result = createEvaluator(requested -> {
+            assertEquals(hash, requested);
+            return Optional.of(failing);
+        }, 12).evaluateDijkstra(bytes, Set.of(input));
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().startsWith("child[1] ")
+                && result.getResponse().contains("Script evaluation failed for Guarding[0]"), result.getResponse());
+    }
+
+    @Test
+    void supplierMustMatchASpendingOrReferenceInputOfTheBatch() throws Exception {
+        var input = dummyUtxo(DUMMY_TX_HASH);
+        input.setReferenceScriptHash(HexFormat.of().formatHex(V4_SCRIPT.getScriptHash()));
+        var evaluator = createEvaluator(h -> Optional.of(V4_SCRIPT), 12);
+        String inputs = "81825820" + DUMMY_TX_HASH + "00";
+        for (String body : List.of("a200" + inputs + "0180", "a30080018012" + inputs)) {
+            var bytes = guardWithSibling("83" + body + "a0f6");
+            var result = evaluator.evaluateDijkstra(bytes, Set.of(input));
+            assertTrue(result.isSuccessful(), result.getResponse());
+            var wrong = createEvaluator(h -> Optional.of(alwaysTrueScript), 12)
+                    .evaluateDijkstra(bytes, Set.of(input));
+            assertFalse(wrong.isSuccessful());
+            assertTrue(wrong.getResponse().contains("mismatched reference"), wrong.getResponse());
+        }
+        // The caller's UTxO set may include unrelated scripts. Do not even query the supplier for them.
+        var unrelated = guardWithSibling("83a200800180a0f6");
+        var missing = createEvaluator(h -> fail("Unexpected lookup " + h), 12)
+                .evaluateDijkstra(unrelated, Set.of(input));
+        assertFalse(missing.isSuccessful());
+        assertTrue(missing.getResponse().contains("Script not found"), missing.getResponse());
+    }
+
+    @Test
+    void dijkstraEstimatesPreserveBodyIdentityAndDoNotFlatten() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        assertEquals("PlutusScriptV4", V4_SCRIPT.getType());
+        assertEquals("46" + V4_UNIT, V4_SCRIPT.getCborHex());
+        byte[] bytes = batch("08");
+        var flat = evaluator.evaluateTx(bytes, Set.of());
+        assertFalse(flat.isSuccessful());
+        assertTrue(flat.getResponse().contains("evaluateDijkstra"), flat.getResponse());
+        var result = evaluator.evaluateDijkstra(bytes, Set.of());
+        assertTrue(result.isSuccessful(), result.getResponse());
+        var estimates = result.getValue();
+        assertEquals(3, estimates.size());
+        assertEquals(3, estimates.stream().map(e -> e.txId()).distinct().count());
+        for (int i = 0; i < 3; i++) {
+            var estimate = estimates.get(i);
+            assertEquals(i == 2 ? OptionalInt.empty() : OptionalInt.of(i), estimate.subTransactionIndex());
+            assertEquals(RedeemerTag.Guarding, estimate.result().getRedeemerTag());
+            assertEquals(0, estimate.result().getIndex());
+            // CEK startup, apply, lambda, data constant and unit constant at one unit each.
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getSteps());
+            assertEquals(BigInteger.valueOf(5), estimate.result().getExUnits().getMem());
+        }
+        assertFalse(createEvaluator(null, 11).evaluateDijkstra(bytes, Set.of()).isSuccessful());
+    }
+
+    @Test
+    void startingBalanceIntervalsRejectOnlyLegacyContextsAtPv12() throws Exception {
+        // Node 11.3.0, ledger 3fba3781, Dijkstra/Imp/UtxosSpec.hs.
+        // Key 27 alone must trigger this error, independently of ordinary intervals (26).
+        String interval = "181ba1581de0" + "22".repeat(28) + "820309";
+        String mint = "00800180020009a1581c" + alwaysTrueHash + "a14001";
+        String witnesses = "a205a1820100820782000007d9010281" + alwaysTrueScript.getCborHex() + "f5f6";
+        var bytes = HexFormat.of().parseHex("84a5" + mint + interval + witnesses);
+        var expected = BadTranslationException.ContextError.StartingAccountBalanceIntervalsNotSupported;
+        for (var language : List.of(PlutusLanguage.PLUTUS_V1, PlutusLanguage.PLUTUS_V2, PlutusLanguage.PLUTUS_V3)) {
+            var failure = assertThrows(IllegalArgumentException.class, () ->
+                    JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of(alwaysTrueHash, language)));
+            assertEquals(expected, assertInstanceOf(BadTranslationException.class, failure.getCause()).contextError());
+        }
+
+        var params = new ProtocolParams();
+        params.setProtocolMajorVer(12);
+        params.setMaxTxExMem("14000000");
+        params.setMaxTxExSteps("10000000000");
+        params.setCostModelsRaw(new LinkedHashMap<>(Map.of("PlutusV3", Collections.nCopies(369, 1L))));
+        var evaluator = new JulcTransactionEvaluator(emptyUtxos(), () -> params, null);
+        var control = HexFormat.of().parseHex("84a4" + mint + witnesses);
+        assertTrue(evaluator.evaluateTx(control, Set.of()).isSuccessful());
+        for (var result : List.of(evaluator.evaluateTx(bytes, Set.of()), evaluator.evaluateDijkstra(bytes, Set.of()))) {
+            assertFalse(result.isSuccessful());
+            assertTrue(result.getResponse().contains(expected.name()), result.getResponse());
+        }
+
+        var v4 = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard() + interval + GUARD_WITNESSES + "f5f6");
+        assertEquals(1, JulcTransactionEvaluator.dijkstraArguments(v4, Set.of(), null, v4Languages()).size());
+        assertTrue(createEvaluator(null, 12).evaluateDijkstra(v4, Set.of()).isSuccessful());
+    }
+
+    @Test
+    void pv12MintArgumentsFollowTheResolvedLanguage() {
+        String hash = "ab".repeat(28);
+        var bytes = HexFormat.of().parseHex("84a400800180020009a1581c" + hash + "a14001a105a18201008207820000f5f6");
+        for (var language : List.of(PlutusLanguage.PLUTUS_V1, PlutusLanguage.PLUTUS_V2,
+                PlutusLanguage.PLUTUS_V3, PlutusLanguage.PLUTUS_V4)) {
+            var scripts = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of(hash, language));
+            assertEquals(1, scripts.size());
+            var script = scripts.getFirst();
+            assertEquals(hash, script.scriptHash());
+            assertTrue(script.subTransactionIndex().isEmpty());
+            assertEquals(RedeemerTag.Mint, script.tag());
+            assertEquals(language.requiresUnitResult() ? 1 : 2, script.arguments().size());
+            assertEquals(language == PlutusLanguage.PLUTUS_V4, script.arguments().getLast() instanceof ListData);
+        }
+    }
+
+    @Test
+    void dijkstraArgumentsPreserveMemberIdentityWithoutRunningTheVm() throws Exception {
+        var hash = HexFormat.of().formatHex(V4_SCRIPT.getScriptHash());
+        var bytes = batch("08");
+        var args = JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null,
+                Map.of(hash, PlutusLanguage.PLUTUS_V4));
+        var estimates = createEvaluator(null, 12).evaluateDijkstra(bytes, Set.of()).getValue();
+        var ids = originalIds(bytes);
+        assertEquals(3, args.size());
+        for (int i = 0; i < 3; i++) {
+            var item = args.get(i);
+            assertEquals(ids.get(i), estimates.get(i).txId());
+            assertEquals(ids.get(i), item.txId());
+            assertEquals(estimates.get(i).subTransactionIndex(), item.subTransactionIndex());
+            assertEquals(RedeemerTag.Guarding, item.tag());
+            assertEquals(0, item.index());
+            assertEquals(hash, item.scriptHash());
+            assertEquals(1, item.arguments().size());
+            assertEquals(4, assertInstanceOf(ListData.class, item.arguments().getFirst()).items().size());
+        }
+        assertNotEquals(args.getFirst().arguments(), args.getLast().arguments());
+        var missing = assertThrows(IllegalArgumentException.class,
+                () -> JulcTransactionEvaluator.dijkstraArguments(bytes, Set.of(), null, Map.of()));
+        assertTrue(missing.getMessage().contains("child[0]") && missing.getMessage().contains(hash));
+        var bad = assertThrows(IllegalArgumentException.class, () -> JulcTransactionEvaluator.dijkstraArguments(
+                batch("f6"), Set.of(), null, Map.of(hash, PlutusLanguage.PLUTUS_V4)));
+        assertTrue(bad.getMessage().contains("parent") && bad.getMessage().contains("Missing required guard datum"));
+    }
+
+    @Test
+    void dijkstraMissingGuardDatumIdentifiesTheParent() throws Exception {
+        var result = createEvaluator(null, 12).evaluateDijkstra(batch("f6"), Set.of());
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().contains("parent") && result.getResponse().contains("Missing required guard datum"),
+                result.getResponse());
+    }
+
+    @Test
+    void dijkstraReferenceRequiresTheAdvertisedV4Hash() throws Exception {
+        var utxo = dummyUtxo(DUMMY_TX_HASH);
+        utxo.setReferenceScriptHash(HexFormat.of().formatHex(V4_SCRIPT.getScriptHash()));
+        var tx = HexFormat.of().parseHex("84a50080018002000ed9010281" + guard()
+                + "12d9010281825820" + DUMMY_TX_HASH + "00a1" + GUARD_REDEEMER + "f5f6");
+        var evaluator = createEvaluator(h -> Optional.of(V4_SCRIPT), 12);
+        var result = evaluator.evaluateTx(tx, Set.of(utxo));
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(1, result.getValue().size());
+        var mismatch = createEvaluator(h -> Optional.of(alwaysTrueScript), 12).evaluateTx(tx, Set.of(utxo));
+        assertFalse(mismatch.isSuccessful());
+        assertTrue(mismatch.getResponse().contains("mismatched reference"), mismatch.getResponse());
+        utxo.setReferenceScriptHash(null);
+        assertFalse(evaluator.evaluateTx(tx, Set.of(utxo)).isSuccessful());
+    }
+
+    @Test
+    void dijkstraParentWithoutRedeemersStillEstimatesChildren() throws Exception {
+        var bytes = HexFormat.of().parseHex("84a400800180020017d901028183a3008001800ed9010281"
+                + guard() + GUARD_WITNESSES + "f6a0f5f6");
+        var evaluator = createEvaluator(null, 12);
+        assertFalse(evaluator.evaluateTx(bytes, Set.of()).isSuccessful());
+        var result = evaluator.evaluateDijkstra(bytes, Set.of());
+        assertTrue(result.isSuccessful(), result.getResponse());
+        assertEquals(1, result.getValue().size());
+        assertEquals(OptionalInt.of(0), result.getValue().getFirst().subTransactionIndex());
+    }
+
+    @Test
+    void dijkstraRejectsLegacyChildAndMissingModel() throws Exception {
+        var evaluator = createEvaluator(null, 12);
+        var legacy = HexFormat.of().parseHex("84a400800180020017d901028183a3008001800ed9010281"
+                + "8201581c" + alwaysTrueHash + "a2" + GUARD_REDEEMER + "07d9010281"
+                + alwaysTrueScript.getCborHex() + "f6a0f5f6");
+        var result = evaluator.evaluateDijkstra(legacy, Set.of());
+        assertFalse(result.isSuccessful());
+        assertTrue(result.getResponse().contains("child[0]") && result.getResponse().contains("legacy script context"),
+                result.getResponse());
+        var mint = mintTx(List.of(), List.of());
+        var missing = evaluator.evaluateTx(mint.serialize(), Set.of());
+        assertFalse(missing.isSuccessful());
+        assertTrue(missing.getResponse().contains("Missing ordered cost model for PlutusV3"), missing.getResponse());
+    }
+
+    @Test
+    void dijkstraDoesNotLeakModelIntoConway() throws Exception {
+        var params = new ProtocolParams();
+        params.setMaxTxExMem("14000000");
+        params.setMaxTxExSteps("10000000000");
+        var evaluator = new JulcTransactionEvaluator(emptyUtxos(), () -> params, null);
+        var tx = mintTx(List.of(), List.of()).serialize();
+        params.setProtocolMajorVer(11);
+        var before = evaluator.evaluateTx(tx, Set.of());
+        assertTrue(before.isSuccessful(), before.getResponse());
+        params.setProtocolMajorVer(12);
+        var costs = new LinkedHashMap<String, List<Long>>();
+        costs.put("PlutusV3", Collections.nCopies(369, 1L));
+        params.setCostModelsRaw(costs);
+        var during = evaluator.evaluateTx(tx, Set.of());
+        assertTrue(during.isSuccessful(), during.getResponse());
+        assertNotEquals(before.getValue().getFirst().getExUnits(), during.getValue().getFirst().getExUnits());
+        params.setProtocolMajorVer(11);
+        params.setCostModelsRaw(null);
+        var after = evaluator.evaluateTx(tx, Set.of());
+        assertTrue(after.isSuccessful(), after.getResponse());
+        assertEquals(before.getValue(), after.getValue());
+    }
+
     private JulcTransactionEvaluator createEvaluator(ScriptSupplier scriptSupplier) {
         return createEvaluator(scriptSupplier, null);
     }
 
     /** @param protocolMajor the protocol parameters' major version; {@code null} for the evaluator's default */
     private JulcTransactionEvaluator createEvaluator(ScriptSupplier scriptSupplier, Integer protocolMajor) {
-        UtxoSupplier utxoSupplier = new UtxoSupplier() {
-            @Override
-            public List<com.bloxbean.cardano.client.api.model.Utxo> getPage(
-                    String address, Integer nrOfItems, Integer page,
-                    com.bloxbean.cardano.client.api.common.OrderEnum order) {
-                return List.of();
-            }
-
-            @Override
-            public Optional<com.bloxbean.cardano.client.api.model.Utxo> getTxOutput(
-                    String txHash, int outputIndex) {
-                return Optional.empty();
-            }
-        };
-
+        var utxoSupplier = emptyUtxos();
         ProtocolParamsSupplier protocolParamsSupplier = () -> {
             var params = new ProtocolParams();
             params.setMaxTxExMem("14000000");
             params.setMaxTxExSteps("10000000000");
             params.setProtocolMajorVer(protocolMajor);
+            if (Integer.valueOf(12).equals(protocolMajor)) {
+                var raw = new LinkedHashMap<String, List<Long>>();
+                raw.put("PlutusV4", Collections.nCopies(369, 1L));
+                params.setCostModelsRaw(raw);
+            }
             return params;
         };
 
         return new JulcTransactionEvaluator(
                 utxoSupplier, protocolParamsSupplier, scriptSupplier);
+    }
+
+    private static UtxoSupplier emptyUtxos() {
+        return new UtxoSupplier() {
+            @Override
+            public List<Utxo> getPage(
+                    String address, Integer nrOfItems, Integer page,
+                    OrderEnum order) {
+                return List.of();
+            }
+
+            @Override
+            public Optional<Utxo> getTxOutput(
+                    String txHash, int outputIndex) {
+                return Optional.empty();
+            }
+        };
     }
 
     private static String tagInnerSerialisedScript(String outerCborHex) {

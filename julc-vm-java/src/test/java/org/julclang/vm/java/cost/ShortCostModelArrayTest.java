@@ -172,11 +172,11 @@ class ShortCostModelArrayTest {
     void unknownProfilesStillFail() {
 
         assertThrows(IllegalArgumentException.class, () -> CostModelParser.parse(
-                new long[0], PlutusLanguage.PLUTUS_V1, 12, 0));
+                new long[0], PlutusLanguage.PLUTUS_V1, 13, 0));
         assertThrows(IllegalArgumentException.class, () -> CostModelParser.parse(
-                new long[0], PlutusLanguage.PLUTUS_V2, 12, 0));
+                new long[0], PlutusLanguage.PLUTUS_V2, 13, 0));
         assertThrows(IllegalArgumentException.class, () -> CostModelParser.parse(
-                new long[0], PlutusLanguage.PLUTUS_V3, 12, 0));
+                new long[0], PlutusLanguage.PLUTUS_V3, 13, 0));
     }
 
     private static CostModelParser.CostModelParseWarning assertSingleWarning(

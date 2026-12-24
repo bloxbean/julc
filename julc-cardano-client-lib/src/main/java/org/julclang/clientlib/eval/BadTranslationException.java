@@ -9,7 +9,7 @@ package org.julclang.clientlib.eval;
  */
 public final class BadTranslationException extends UnsupportedOperationException {
 
-    /** The {@code ContextError} constructors (Alonzo, Babbage and Conway {@code TxInfo.hs}) JuLC detects. */
+    /** The {@code ContextError} constructors (Alonzo through Dijkstra {@code TxInfo.hs}) JuLC detects. */
     public enum ContextError {
         /** A Byron address in an input, reference input or output ({@code transTxOutV1}/{@code transTxOutV2}). */
         ByronTxOutInContext,
@@ -30,7 +30,13 @@ public final class BadTranslationException extends UnsupportedOperationException
         /** PlutusV1/V2: a non-zero treasury donation ({@code guardConwayFeaturesForPlutusV1V2}). */
         TreasuryDonationFieldNotSupported,
         /** PlutusV1/V2: a current treasury value ({@code guardConwayFeaturesForPlutusV1V2}). */
-        CurrentTreasuryFieldNotSupported
+        CurrentTreasuryFieldNotSupported,
+        /** PV12 V3/V4: an input is also used as a reference in this body. */
+        ReferenceInputsNotDisjointFromInputs,
+        /** PlutusV4 cannot represent pointer addresses in its output context. */
+        PointerPresentInOutput,
+        /** PV12 V1–V3 cannot represent starting account balance intervals on the parent. */
+        StartingAccountBalanceIntervalsNotSupported
     }
 
     private final ContextError contextError;

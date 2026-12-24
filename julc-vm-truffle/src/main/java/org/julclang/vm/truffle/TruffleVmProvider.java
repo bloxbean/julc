@@ -43,7 +43,7 @@ public class TruffleVmProvider implements JulcVmProvider {
                                    int protocolMajorVersion, int protocolMinorVersion) {
         var target = new LedgerEvaluationTarget(
                 language, new ProtocolVersion(protocolMajorVersion, protocolMinorVersion));
-        var profile = ProtocolFeatureRegistry.resolve(target);
+        var profile = supportedProfile(target);
         var parsed = CostModelParser.parse(costModelValues, language, protocolMajorVersion, protocolMinorVersion);
         parsed.warnings().forEach(warning ->
                 LOGGER.log(System.Logger.Level.WARNING, warning.message()));
@@ -52,6 +52,7 @@ public class TruffleVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> this.customV1CostModel = configured;
             case PLUTUS_V2 -> this.customV2CostModel = configured;
             case PLUTUS_V3 -> this.customV3CostModel = configured;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Truffle does not support Plutus V4");
         }
     }
 
@@ -88,7 +89,7 @@ public class TruffleVmProvider implements JulcVmProvider {
         ProtocolFeatureProfile profile;
         ConfiguredCostModel configured;
         try {
-            profile = ProtocolFeatureRegistry.resolve(target);
+            profile = supportedProfile(target);
             ProgramValidator.validate(program, profile);
             configured = getCustomCostModel(target.ledgerLanguage());
             if (configured != null
@@ -166,6 +167,7 @@ public class TruffleVmProvider implements JulcVmProvider {
             case PLUTUS_V1 -> customV1CostModel;
             case PLUTUS_V2 -> customV2CostModel;
             case PLUTUS_V3 -> customV3CostModel;
+            case PLUTUS_V4 -> throw new UnsupportedLedgerTargetException("Truffle does not support Plutus V4");
         };
     }
 
@@ -189,5 +191,13 @@ public class TruffleVmProvider implements JulcVmProvider {
     @Override
     public int priority() {
         return 200;
+    }
+
+    private static ProtocolFeatureProfile supportedProfile(LedgerEvaluationTarget target) {
+        var profile = ProtocolFeatureRegistry.resolve(target);
+        if (target.protocolVersion().major() >= 12) {
+            throw new UnsupportedLedgerTargetException("Truffle does not support PV12");
+        }
+        return profile;
     }
 }

@@ -1,20 +1,35 @@
 package org.julclang.vm.java;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.julclang.vm.ExBudget;
+import org.julclang.vm.java.cost.CostModelParser;
+import org.junit.jupiter.api.Test;
 import org.julclang.core.*;
+import org.julclang.core.flat.FlatDecodingException;
+import org.julclang.core.flat.UplcFlatDecoder;
+import org.julclang.core.text.UplcParseException;
 import org.julclang.core.text.UplcParser;
 import org.julclang.core.text.UplcPrinter;
 import org.julclang.vm.EvalResult;
 import org.julclang.vm.LedgerEvaluationTarget;
 import org.julclang.vm.PlutusLanguage;
+import org.julclang.vm.ProgramValidator;
 import org.julclang.vm.ProtocolFeatureRegistry;
+import org.julclang.vm.UnsupportedLedgerTargetException;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Runs the official Plutus conformance test suite against the pure Java CEK machine.
@@ -52,6 +67,128 @@ class PlutusConformanceTest {
      */
     private static final Set<String> SKIP_BUDGET_DIRS = Set.of(
     );
+
+    @AutoClose
+    private FileSystem official;
+
+    private Path pv12Corpus() throws IOException, URISyntaxException {
+        var archive = Path.of(Objects.requireNonNull(getClass().getResource(
+                "/conformance-pv12/plutus-1.73.0.0.zip")).toURI());
+        official = FileSystems.newFileSystem(archive);
+        return official.getPath("/plutus-conformance/test-cases/uplc/evaluation");
+    }
+
+    private long[] musashi(PlutusLanguage language) throws IOException {
+        try (var input = getClass().getResourceAsStream("/cost-model/musashi-60.json")) {
+            var mapper = new ObjectMapper();
+            var models = mapper.readTree(input);
+            return mapper.treeToValue(models.required(language.name().replace("PLUTUS_", "Plutus")), long[].class);
+        }
+    }
+
+    @Test
+    void historicalPricesAndMissingTails() throws Exception {
+        var root = pv12Corpus().resolve("builtin/semantics");
+        var basic = UplcParser.parseProgram(Files.readString(root.resolve("addInteger/addInteger-01/addInteger-01.uplc")));
+        var batch5 = UplcParser.parseProgram(Files.readString(root.resolve("andByteString/case-01/case-01.uplc")));
+        var batch7 = UplcParser.parseProgram(Files.readString(root.resolve("assetCount/assetCount-01/assetCount-01.uplc")));
+        var budget = new ExBudget(10_000_000_000L, 14_000_000);
+        for (var language : PlutusLanguage.values()) {
+            var target = LedgerEvaluationTarget.pv12(language);
+            var prices = musashi(language);
+            var parsed = CostModelParser.parse(prices, language, 12, 0);
+            var expanded = CostModelParser.toFlatArray(parsed.machineCosts(), parsed.builtinCostModel(), language, 12);
+            assertArrayEquals(prices, Arrays.copyOf(expanded, prices.length));
+            for (int i = prices.length; i < expanded.length; i++) assertEquals(Long.MAX_VALUE, expanded[i]);
+            var vm = new JavaVmProvider();
+            vm.setCostModelParams(prices, language, 12, 0);
+            assertEquals(new ExBudget(181308, 602), assertInstanceOf(EvalResult.Success.class,
+                    vm.evaluate(basic, target, budget)).consumed());
+            assertEquals(new ExBudget(213726, 801), assertInstanceOf(EvalResult.Success.class,
+                    vm.evaluate(batch5, target, budget)).consumed());
+            if (language == PlutusLanguage.PLUTUS_V3) {
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch7, target, budget));
+            }
+            if (language == PlutusLanguage.PLUTUS_V4) {
+                assertEquals(new ExBudget(177143, 410), assertInstanceOf(EvalResult.Success.class,
+                        vm.evaluate(batch7, target, budget)).consumed());
+                // The historical 11.2 genesis and epoch 61 both contain this exact 251-price prefix.
+                var shortModel = Arrays.copyOf(prices, 251);
+                var words = ByteBuffer.allocate(shortModel.length * Long.BYTES);
+                for (long price : shortModel) words.putLong(price);
+                assertEquals("aa719d699ee15a3f536d875bdc2f493db72a8731a9fe0a5d3e70fdedccdfa2ab",
+                        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(words.array())));
+                vm.setCostModelParams(shortModel, language, 12, 0);
+                assertEquals(new ExBudget(181308, 602), assertInstanceOf(EvalResult.Success.class,
+                        vm.evaluate(basic, target, budget)).consumed());
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch5, target, budget));
+                assertInstanceOf(EvalResult.BudgetExhausted.class, vm.evaluate(batch7, target, budget));
+            }
+        }
+    }
+
+    @TestFactory
+    Stream<DynamicTest> musashiV4() throws Exception {
+        var vm = new JavaVmProvider();
+        vm.setCostModelParams(musashi(PlutusLanguage.PLUTUS_V4), PlutusLanguage.PLUTUS_V4, 12, 0);
+        return dijkstraV4(vm);
+    }
+
+    @TestFactory
+    Stream<DynamicTest> dijkstraV4() throws Exception {
+        return dijkstraV4(PROVIDER);
+    }
+
+    private Stream<DynamicTest> dijkstraV4(JavaVmProvider vm) throws Exception {
+        var root = pv12Corpus();
+        var target = LedgerEvaluationTarget.pv12(PlutusLanguage.PLUTUS_V4);
+        var cases = new ArrayList<DynamicTest>();
+        for (String extension : List.of(".uplc", ".flat")) {
+            boolean binary = extension.equals(".flat");
+            List<Path> inputs;
+            try (var paths = Files.walk(root)) {
+                inputs = paths.filter(p -> p.toString().endsWith(extension)).sorted().toList();
+            }
+            requireCount(binary ? 999 : 1102, inputs.size(), "PV12 " + extension);
+            int numeric = 0;
+            for (var input : inputs) {
+                var expected = input.resolveSibling(input.getFileName() + ".expected");
+                var budget = pv12Budget(input);
+                if (BUDGET_PATTERN.matcher(Files.readString(budget)).find()) numeric++;
+                cases.add(DynamicTest.dynamicTest("V4/" + root.relativize(input),
+                        () -> runConformanceTest(input, expected, budget, target, vm)));
+            }
+            requireCount(binary ? 752 : 796, numeric, "PV12 numeric budgets for " + extension);
+        }
+        return cases.stream();
+    }
+
+    @TestFactory
+    Stream<DynamicTest> dijkstraBatch7() throws IOException, URISyntaxException {
+        var root = pv12Corpus().resolve("builtin/semantics");
+        var files = new ArrayList<Path>();
+        for (var name : List.of("assetCount", "policies", "keepPolicies", "dropPolicies", "multiIndexArray")) {
+            files.addAll(findInputFiles(root.resolve(name)));
+        }
+        requireCount(91, files.size(), "PV12 batch 7 cases");
+        int numeric = 0;
+        for (var input : files) {
+            if (BUDGET_PATTERN.matcher(Files.readString(pv12Budget(input))).find()) numeric++;
+        }
+        requireCount(73, numeric, "PV12 batch 7 numeric budgets");
+        return Arrays.stream(PlutusLanguage.values()).flatMap(language -> {
+            var target = LedgerEvaluationTarget.pv12(language);
+            var profile = ProtocolFeatureRegistry.resolve(target);
+            requireCount(106, profile.availableBuiltins().size(), "PV12 builtins");
+            return files.stream().map(input -> DynamicTest.dynamicTest(language + "/" + input.getFileName(),
+                    () -> runConformanceTest(input, input.resolveSibling(input.getFileName() + ".expected"), pv12Budget(input), target)));
+        });
+    }
+
+    private static Path pv12Budget(Path input) {
+        String name = input.getFileName().toString();
+        return input.resolveSibling(name.substring(0, name.lastIndexOf('.')) + ".budget.expected");
+    }
 
     @TestFactory
     Stream<DynamicTest> plutusConformanceTests() throws IOException, URISyntaxException {
@@ -124,31 +261,47 @@ class PlutusConformanceTest {
             Path expectedFile,
             Path budgetFile,
             LedgerEvaluationTarget target) throws IOException {
-        String input = Files.readString(uplcFile).trim();
-        String expected = Files.readString(expectedFile).trim();
+        runConformanceTest(uplcFile, expectedFile, budgetFile, target, PROVIDER);
+    }
+
+    private void runConformanceTest(Path uplcFile, Path expectedFile, Path budgetFile,
+                                    LedgerEvaluationTarget target, JavaVmProvider vm) throws IOException {
+        boolean binary = uplcFile.toString().endsWith(".flat");
+        String input = binary ? uplcFile.toString() : Files.readString(uplcFile).trim();
+        byte[] reference = Files.readAllBytes(expectedFile);
+        String expected = binary ? expectedFile.toString() : new String(reference, StandardCharsets.UTF_8).trim();
+        boolean parseError = binary ? Arrays.equals(reference, "parse/decode error".getBytes(StandardCharsets.US_ASCII))
+                : "parse error".equals(expected) || "parse/decode error".equals(expected);
+        boolean evaluationFailure = binary ? Arrays.equals(reference, "evaluation failure".getBytes(StandardCharsets.US_ASCII))
+                : "evaluation failure".equals(expected);
+        byte[] flat = binary ? Files.readAllBytes(uplcFile) : null;
+        var profile = ProtocolFeatureRegistry.resolve(target);
 
         // Step 1: Parse input
         Program program;
         try {
-            program = UplcParser.parseProgram(input);
-        } catch (Exception e) {
-            if ("parse error".equals(expected)) {
+            program = binary ? UplcFlatDecoder.decodeProgram(flat, profile.decodeLimits().toFlatDecodeLimits())
+                    : UplcParser.parseProgram(input);
+            // The upstream harness classifies free variables and unavailable syntax before CEK evaluation.
+            if (target.protocolVersion().major() == 12) ProgramValidator.validate(program, profile);
+        } catch (UplcParseException | FlatDecodingException | UnsupportedLedgerTargetException e) {
+            if (parseError) {
                 return; // Parse error expected — PASS
             }
             throw new AssertionError(
                     "Unexpected parse error: " + e.getMessage() + "\nInput: " + input, e);
         }
 
-        if ("parse error".equals(expected)) {
+        if (parseError) {
             throw new AssertionError(
                     "Expected parse error but parsing succeeded.\nInput: " + input);
         }
 
         // Step 2: Evaluate
-        EvalResult result = PROVIDER.evaluate(program, target, null);
+        EvalResult result = vm.evaluate(program, target, null);
 
         // Step 3: Compare
-        if ("evaluation failure".equals(expected)) {
+        if (evaluationFailure) {
             if (result.isSuccess()) {
                 var success = (EvalResult.Success) result;
                 throw new AssertionError(
@@ -172,6 +325,14 @@ class PlutusConformanceTest {
         var success = (EvalResult.Success) result;
         Program actualProgram = new Program(program.major(), program.minor(), program.patch(),
                 success.resultTerm());
+        if (binary) {
+            var resultProgram = UplcFlatDecoder.decodeProgram(reference);
+            if (!termsEqual(resultProgram.term(), success.resultTerm())) {
+                throw new AssertionError("FLAT result mismatch for " + input);
+            }
+            verifyBudget(uplcFile, budgetFile, result, input);
+            return;
+        }
         String actualOutput = UplcPrinter.print(actualProgram);
 
         try {
