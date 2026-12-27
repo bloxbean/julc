@@ -28,7 +28,7 @@ provides a layered testing approach so you can catch bugs early:
 
 ### Gradle
 
-`<version>` below is the JuLC release, currently `0.1.0-pre21`, from Maven Central.
+`<version>` below is the JuLC release, currently `0.1.0-pre23`, from Maven Central.
 
 Add these test dependencies to your `build.gradle`:
 
