@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "julcVersion": "0.1.0-pre22",
-  "generatedAt": "2026-12-25T17:00:53.689Z",
+  "julcVersion": "0.1.0-pre23",
+  "generatedAt": "2026-12-28T03:23:45.045Z",
   "counts": {
     "stdlibClasses": 16,
     "stdlibMethods": 188,
@@ -4250,7 +4250,7 @@
   },
   "diagnostics": {
     "schemaVersion": 1,
-    "julcVersion": "0.1.0-pre22",
+    "julcVersion": "0.1.0-pre23",
     "$comment": "Authoritative catalog of JuLC compiler diagnostics. Each entry has a stable JULC#### code, a generated Java constant, an emitted-message template, a one-line root cause, a canonical fix snippet, and optionally example bad/good code. Consumed by: (1) generated DiagnosticCodes.java, (2) the MCP julc_explain_diagnostic tool, (3) docs/AI catalog resources, (4) future full compiler diagnostic coverage tests.",
     "categories": {
       "SYNTAX": "Java syntax forms not supported in the on-chain subset",
