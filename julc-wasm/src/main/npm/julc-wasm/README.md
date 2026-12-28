@@ -27,7 +27,7 @@ The npm version is the JuLC release version. Dist-tags:
   after a `-preN` on `latest`, or a `-betaN` after a `-preN` of the same `X.Y.Z`, which semver orders below it) is on a
   `release-<major>.<minor>` or `release-<version>` tag instead. Such a backfilled final leaves `latest` on that older
   prerelease, and later `-preN`s go to `preview`, until a final higher than it is published.
-- Pin a prerelease exactly (`"@julclang/julc-wasm": "0.1.0-pre23"`): a caret range such as `^0.1.0-pre22` also
+- Pin a prerelease exactly (`"@julclang/julc-wasm": "0.1.0-pre24"`): a caret range such as `^0.1.0-pre23` also
   matches a later `0.1.0-rcN`.
 
 ## Use

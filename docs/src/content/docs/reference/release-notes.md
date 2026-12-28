@@ -5,6 +5,16 @@ description: "JuLC release notes and migration guidance"
 
 Each section below is a release, newest first.
 
+## 0.1.0-pre24
+
+### The VM-only WebAssembly engine starts again
+
+The VM-only WebAssembly engine of 0.1.0-pre23 stopped at start-up with
+`Could not initialize class org.julclang.tools.uplc.UplcToolsService`, so
+0.1.0-pre23 has Maven artifacts only: no GitHub release, npm packages or
+Homebrew formulas. 0.1.0-pre24 fixes the engine and is otherwise the same
+as 0.1.0-pre23. Compiled scripts do not change between the two.
+
 ## 0.1.0-pre23
 
 ### cardano-client-lib 0.8.0-pre9
