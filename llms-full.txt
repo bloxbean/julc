@@ -2,8 +2,8 @@
 
 > Single-file dump of the JuLC docsite, suitable for AI agent ingestion.
 
-julcVersion: 0.1.0-pre23
-Generated: 2026-12-28T03:23:45.014Z
+julcVersion: 0.1.0-pre24
+Generated: 2026-12-28T15:44:46.235Z
 Site: https://julc.dev
 Repo: https://github.com/bloxbean/julc
 Examples: https://github.com/bloxbean/julc-examples
@@ -2109,10 +2109,10 @@ machine.
 
 #### 2. Project Setup
 
-> **Current release:** `0.1.0-pre23`, on Maven Central. `mavenCentral()` is all a release needs.
+> **Current release:** `0.1.0-pre24`, on Maven Central. `mavenCentral()` is all a release needs.
 >
 > **Snapshot versions**: Snapshot builds include the Git commit hash in the version string
-> (e.g. `0.1.0-pre23-1a2b3c4-SNAPSHOT`).
+> (e.g. `0.1.0-pre24-1a2b3c4-SNAPSHOT`).
 > The snapshot repository configuration below is only needed for snapshot versions.
 
 ##### Build Artifacts
@@ -2134,7 +2134,7 @@ group = 'com.example'
 version = '1.0-SNAPSHOT'
 
 ext {
-    julcVersion = '0.1.0-pre23'
+    julcVersion = '0.1.0-pre24'
     cardanoClientLibVersion = '0.8.0-pre9'
 }
 
@@ -2183,7 +2183,7 @@ test {
 
 ```xml
 <properties>
-    <julc.version>0.1.0-pre23</julc.version>
+    <julc.version>0.1.0-pre24</julc.version>
     <ccl.version>0.8.0-pre9</ccl.version>
 </properties>
 
@@ -3291,7 +3291,7 @@ For projects that prefer separate validator source files, apply the Gradle plugi
 ```groovy
 // build.gradle
 plugins {
-    id 'org.julclang.julc' version '0.1.0-pre23'
+    id 'org.julclang.julc' version '0.1.0-pre24'
 }
 ```
 
@@ -6227,7 +6227,7 @@ provides a layered testing approach so you can catch bugs early:
 
 ##### Gradle
 
-`<version>` below is the JuLC release, currently `0.1.0-pre23`, from Maven Central.
+`<version>` below is the JuLC release, currently `0.1.0-pre24`, from Maven Central.
 
 Add these test dependencies to your `build.gradle`:
 
@@ -14887,6 +14887,16 @@ Source: https://julc.dev/reference/release-notes/
 > JuLC release notes and migration guidance
 
 Each section below is a release, newest first.
+
+#### 0.1.0-pre24
+
+##### The VM-only WebAssembly engine starts again
+
+The VM-only WebAssembly engine of 0.1.0-pre23 stopped at start-up with
+`Could not initialize class org.julclang.tools.uplc.UplcToolsService`, so
+0.1.0-pre23 has Maven artifacts only: no GitHub release, npm packages or
+Homebrew formulas. 0.1.0-pre24 fixes the engine and is otherwise the same
+as 0.1.0-pre23. Compiled scripts do not change between the two.
 
 #### 0.1.0-pre23
 
