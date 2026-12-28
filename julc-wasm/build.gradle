@@ -278,6 +278,12 @@ registerPack('wasmClientPack', '@julclang/wasm-client', 'wasmClientPackage', cli
 
 // Strip full-toolchain reflection roots from the VM's copy of julc-tools. The
 // per-variant metadata in julc-wasm explicitly registers its reachable API records.
+// The jars of the VM-only image, besides this module's jar and julc-tools' classes (vmToolsJar). It has no compiler,
+// decompiler or cardano-client-lib: a class it loads must not name a type of theirs where the JVM resolves it at
+// link time (a catch clause, a supertype). VmImageClassPathTest runs every VM operation on this class path.
+def vmImageJarPrefixes = ['julc-core-', 'julc-vm-', 'julc-bls-', 'cbor-', 'bcprov-', 'jackson-', 'slf4j-']
+tasks.named('test') { systemProperty 'julc.vmImageJarPrefixes', vmImageJarPrefixes.join(',') }
+
 tasks.register('vmToolsJar', Jar) {
     dependsOn ':julc-tools:classes'
     from project(':julc-tools').sourceSets.main.output
@@ -307,10 +313,7 @@ tasks.register('vmToolsJar', Jar) {
             dir.mkdirs()
             def files = cp.files.findAll { it.name.endsWith('.jar') }
             if (vmOnly) {
-                files = files.findAll { f ->
-                    ['julc-core-', 'julc-vm-', 'julc-bls-', 'cbor-', 'bcprov-', 'jackson-', 'slf4j-']
-                            .any { f.name.startsWith(it) }
-                }
+                files = files.findAll { f -> vmImageJarPrefixes.any { f.name.startsWith(it) } }
                 files += tasks.named('vmToolsJar').get().archiveFile.get().asFile
             }
             files = [tasks.named('jar').get().archiveFile.get().asFile] + files
