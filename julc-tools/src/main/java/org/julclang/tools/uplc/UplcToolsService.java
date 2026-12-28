@@ -1,6 +1,5 @@
 package org.julclang.tools.uplc;
 
-import org.julclang.decompiler.input.UnsupportedScriptException;
 import org.julclang.core.Constant;
 import org.julclang.tools.uplc.EvaluationPreparation.Prepared;
 import org.julclang.tools.model.VmModels.Target;
@@ -13,8 +12,6 @@ import org.julclang.core.source.SourceMap;
 import org.julclang.core.text.UplcParseException;
 import org.julclang.core.text.UplcPrettyPrinter;
 import org.julclang.core.text.UplcPrinter;
-import org.julclang.decompiler.DecompileOptions;
-import org.julclang.decompiler.JulcDecompiler;
 import org.julclang.tools.model.MockTransaction;
 import org.julclang.tools.model.UplcModels.Breakpoints;
 import org.julclang.tools.model.UplcModels.DebugRequest;
@@ -95,19 +92,7 @@ public final class UplcToolsService {
     // ---------------------------------------------------------------- decompile
 
     public ServiceResult<DecompileResponse> decompile(DecompileRequest req) {
-        try {
-            var decoded = ScriptDecoder.decode(req.script());
-            var result = JulcDecompiler.decompile(decoded.program(), DecompileOptions.defaults());
-            return ServiceResult.ok(new DecompileResponse(true, null, result.javaSource(), result.stats().summary()));
-        } catch (IllegalArgumentException | UplcParseException | UnsupportedScriptException e) {
-            // A script the decompiler declines says why, and that its disassembly is available.
-            return ServiceResult.ok(new DecompileResponse(false, e.getMessage(), null, null));
-        } catch (StackOverflowError e) {
-            return ServiceResult.ok(new DecompileResponse(false,
-                    "The script is nested too deeply to decompile here", null, null));
-        } catch (Exception e) {
-            return ServiceResult.failed(500, new DecompileResponse(false, "Decompilation failed", null, null), e);
-        }
+        return ScriptDecompiler.decompile(req);
     }
 
     // ---------------------------------------------------------------- evaluate
