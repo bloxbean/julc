@@ -5,7 +5,7 @@ description: "JuLC release notes and migration guidance"
 
 Each section below is a release, newest first.
 
-## Unreleased
+## 0.1.0-pre23
 
 ### cardano-client-lib 0.8.0-pre9
 

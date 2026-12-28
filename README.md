@@ -218,10 +218,10 @@ silently change this default.
 
 ### Current Preview Version
 
-**`0.1.0-pre21`**
+**`0.1.0-pre23`**
 
 ```groovy
-ext.julcVersion = '0.1.0-pre21'
+ext.julcVersion = '0.1.0-pre23'
 ```
 
 Releases are on Maven Central, so `mavenCentral()` is the only repository a release needs.

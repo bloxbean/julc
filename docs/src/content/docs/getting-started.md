@@ -23,10 +23,10 @@ machine.
 
 ## 2. Project Setup
 
-> **Current release:** `0.1.0-pre21`, on Maven Central. `mavenCentral()` is all a release needs.
+> **Current release:** `0.1.0-pre23`, on Maven Central. `mavenCentral()` is all a release needs.
 >
 > **Snapshot versions**: Snapshot builds include the Git commit hash in the version string
-> (e.g. `0.1.0-pre21-1a2b3c4-SNAPSHOT`).
+> (e.g. `0.1.0-pre23-1a2b3c4-SNAPSHOT`).
 > The snapshot repository configuration below is only needed for snapshot versions.
 
 ### Build Artifacts
@@ -48,7 +48,7 @@ group = 'com.example'
 version = '1.0-SNAPSHOT'
 
 ext {
-    julcVersion = '0.1.0-pre21'
+    julcVersion = '0.1.0-pre23'
     cardanoClientLibVersion = '0.8.0-pre9'
 }
 
@@ -97,7 +97,7 @@ test {
 
 ```xml
 <properties>
-    <julc.version>0.1.0-pre21</julc.version>
+    <julc.version>0.1.0-pre23</julc.version>
     <ccl.version>0.8.0-pre9</ccl.version>
 </properties>
 
@@ -1205,7 +1205,7 @@ For projects that prefer separate validator source files, apply the Gradle plugi
 ```groovy
 // build.gradle
 plugins {
-    id 'org.julclang.julc' version '0.1.0-pre21'
+    id 'org.julclang.julc' version '0.1.0-pre23'
 }
 ```
 
