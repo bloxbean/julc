@@ -35,8 +35,19 @@ public class JavaVmProvider implements JulcVmProvider {
                 language, new ProtocolVersion(protocolMajorVersion, protocolMinorVersion));
         var profile = ProtocolFeatureRegistry.resolve(target);
         var parsed = CostModelParser.parse(costModelValues, language, protocolMajorVersion, protocolMinorVersion);
-        parsed.warnings().forEach(warning ->
-                LOGGER.log(System.Logger.Level.WARNING, warning.message()));
+        for (var warning : parsed.warnings()) {
+            // PV12 can carry forward the PV11 vector for V1–V3. Keep the parser warning and padding.
+            if (warning instanceof CostModelParser.TooFewParametersWarning shortModel
+                    && protocolMajorVersion == 12 && language != PlutusLanguage.PLUTUS_V4
+                    && shortModel.actual() == CostModelParser.expectedParameterCount(language, 11)) {
+                LOGGER.log(System.Logger.Level.DEBUG,
+                        "{0} PV12 received a PV11-length cost model ({1} of {2}). "
+                                + "Missing trailing parameters were set to Long.MAX_VALUE",
+                        language, shortModel.actual(), shortModel.expected());
+            } else {
+                LOGGER.log(System.Logger.Level.WARNING, warning.message());
+            }
+        }
         var configured = new ConfiguredCostModel(parsed, target, profile);
         switch (language) {
             case PLUTUS_V1 -> this.customV1CostModel = configured;
