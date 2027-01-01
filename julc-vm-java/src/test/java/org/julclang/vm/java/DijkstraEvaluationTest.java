@@ -16,7 +16,13 @@ import org.julclang.vm.java.cost.DefaultCostModel;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.stream.LongStream;
 
 import static org.julclang.vm.PlutusLanguage.PLUTUS_V3;
@@ -79,6 +85,52 @@ class DijkstraEvaluationTest {
             assertEquals(Long.MAX_VALUE, CostModelParser.toFlatArray(shortModel.machineCosts(),
                     shortModel.builtinCostModel(), lang, 12)[count - 1]);
         }
+    }
+
+    @Test
+    void pv11LengthAtPv12RetainsParserWarningAndHaskellPadding() {
+        for (var lang : List.of(PlutusLanguage.PLUTUS_V1, PlutusLanguage.PLUTUS_V2, PLUTUS_V3)) {
+            int count = lang == PLUTUS_V3 ? 350 : 332;
+            var values = LongStream.rangeClosed(1, count).toArray();
+            var model = CostModelParser.parse(values, lang, 12, 0);
+            assertEquals(List.of(new CostModelParser.TooFewParametersWarning(lang, 12, count + 19, count)),
+                    model.warnings());
+            var padded = Arrays.copyOf(values, count + 19);
+            Arrays.fill(padded, count, padded.length, Long.MAX_VALUE);
+            assertArrayEquals(padded, CostModelParser.toFlatArray(
+                    model.machineCosts(), model.builtinCostModel(), lang, 12));
+        }
+    }
+
+    @Test
+    void onlyPv11LengthsForExistingLanguagesAtPv12LogAtDebug() {
+        var logger = Logger.getLogger(JavaVmProvider.class.getName());
+        var previous = logger.getLevel();
+        var records = new ArrayList<LogRecord>();
+        var handler = new Handler() {
+            @Override public void publish(LogRecord record) { records.add(record); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        logger.addHandler(handler);
+        try {
+            logger.setLevel(Level.ALL);
+            vm.setCostModelParams(new long[332], PlutusLanguage.PLUTUS_V1, 12, 0);
+            vm.setCostModelParams(new long[332], PlutusLanguage.PLUTUS_V2, 12, 0);
+            vm.setCostModelParams(new long[350], PLUTUS_V3, 12, 0);
+            vm.setCostModelParams(new long[349], PLUTUS_V3, 12, 0);
+            vm.setCostModelParams(new long[351], PLUTUS_V3, 12, 0);
+            vm.setCostModelParams(new long[350], PLUTUS_V4, 12, 0);
+            vm.setCostModelParams(new long[370], PLUTUS_V4, 12, 0);
+            vm.setCostModelParams(new long[349], PLUTUS_V3, 11, 0);
+            vm.setCostModelParams(new long[369], PLUTUS_V4, 12, 0);
+        } finally {
+            logger.setLevel(previous);
+            logger.removeHandler(handler);
+        }
+        assertEquals(List.of(Level.FINE, Level.FINE, Level.FINE, Level.WARNING, Level.WARNING,
+                Level.WARNING, Level.WARNING, Level.WARNING), records.stream().map(LogRecord::getLevel).toList());
+        assertTrue(records.getFirst().getMessage().contains("PV11-length"));
     }
 
     @Test
